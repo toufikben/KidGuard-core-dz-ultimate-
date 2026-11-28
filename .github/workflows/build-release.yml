@@ -83,7 +83,7 @@ jobs:
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
         cd android
-        ./gradlew assembleRelease bundleRelease --no-daemon --retry-tasks 2
+        ./gradlew assembleRelease bundleRelease --no-daemon
 
     - name: Upload Web Build Artifacts
       uses: actions/upload-artifact@v4
