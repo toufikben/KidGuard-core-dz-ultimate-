@@ -1,0 +1,60 @@
+# حالة التنفيذ — Phase 0 + Phase 1 + نواة Phase 2/3
+
+التاريخ: 28 نوفمبر 2026
+
+## ما نُفّذ فعلياً في الكود ✅
+
+### Phase 0 — الإطفاء الحريقي
+| البند | الحالة | الملف |
+|---|---|---|
+| `allowBackup=false` + dataExtractionRules | ✅ | `AndroidManifest.xml`, `res/xml/data_extraction_rules.xml` |
+| `usesCleartextTraffic=false` + networkSecurityConfig | ✅ | Manifest + `network_security_config.xml` |
+| حذف `DirectSmsPlugin.java` | ✅ | حُذف |
+| حذف CAMERA / RECORD_AUDIO / STORAGE / MODIFY_AUDIO_SETTINGS | ✅ | Manifest |
+| PIN PBKDF2-HMAC-SHA256 (210k) + salt + constant-time + rate limit | ✅ | `src/services/SecurityUtils.ts` |
+| هجرة تلقائية من `localStorage` إلى مخزن مشفّر | ✅ | `src/services/SecureStore.ts` + `App.tsx` |
+| `isMonitoringTool=child_monitoring` + `isAccessibilityTool=false` | ✅ | Manifest |
+
+### Phase 1 — الأساس الأصلي
+| البند | الحالة | الملف |
+|---|---|---|
+| مخزن مشفر عبر Android Keystore (AES-256-GCM/SIV) | ✅ | `KidGuardSecurePlugin.java` |
+| Bridge للتحكم بالـ VPN وفحص حالة الـ gate | ✅ | `KidGuardControlPlugin.java`, `GateStatusPlugin.java` |
+| BootReceiver يعيد تشغيل الخدمة عند الإقلاع/التحديث مع إشعار مرئي | ✅ | `BootReceiver.java`, Manifest |
+| موافقة VPN إلزامية عبر مربع حوار النظام قبل تشغيل النفق | ✅ | `KidGuardControlPlugin.java` |
+| فحص حالة Accessibility + زر فتح إعدادات النظام من الواجهة | ✅ | `GateStatusPlugin.java`, `ProtectionCenter.tsx` |
+| FGS بأنواع صحيحة (location\|specialUse) + إشعار VPN دائم | ✅ | `AndroidManifest.xml`, `KidGuardForegroundService.java`, `KidGuardVpnService.java` |
+| إزالة `setExact` غير المصرّح به (استُبدل بـ inexact) | ✅ | `KidGuardForegroundService.java` |
+
+### Phase 2/3 — نواة حجب التطبيقات والمواقع
+| البند | الحالة | الملف |
+|---|---|---|
+| نموذج السياسة (apps/windows/schedules/webFilter) | ✅ | `src/types/protection.ts` |
+| محرك قرار حتمي قابل للاختبار (12 اختبار ناجح) | ✅ | `src/services/DecisionEngine.ts`, `tests/decision-engine.test.ts` |
+| تخزين السياسة + تجديد تلقائي بعد 30 يوماً | ✅ | `src/services/PolicyStore.ts` |
+| AccessibilityService يقرأ اسم الحزمة فقط، بلا محتوى شاشة | ✅ | `AppGateService.java`, `res/xml/app_gate_config.xml` |
+| شاشة حجب هادئة وصادقة + زر رجوع | ✅ | `BlockActivity.java` |
+| VpnService محلي: DNS sinkhole + NXDOMAIN + منع DoH/QUIC | ✅ | `KidGuardVpnService.java` |
+| واجهة «مركز الحماية» (تبويبات: تطبيقات/مواقع/جداول/بوابة) | ✅ | `src/components/ProtectionCenter.tsx` |
+| تصميم Swiss/Minimal + ألوان #2563EB/#059669 + SVG icons | ✅ | `src/components/ui/primitives.tsx` |
+| إفصاح شفاف داخل التطبيق | ✅ | ProtectionCenter + store doc |
+
+## التحقق ✅ (نُفّذ فعلياً، 28 نوفمبر 2026)
+- `npm run lint` (tsc --noEmit): نجح
+- `npm test` (اختبارات core): نجحت
+- `npx tsx tests/decision-engine.test.ts`: 12/12 نجحت
+- `npm run build`: نجح (571 kB main bundle)
+- `npx cap sync android`: نجح
+- `gradlew compileDebugJavaWithJavac` (JDK 21): **BUILD SUCCESSFUL** (84 task)
+
+## ما لم يُنجز بعد (مراحل لاحقة)
+- UsageStatsManager عبر plugin أصلي للوقت الفعلي (يُحسب حالياً من السياسة + bonus).
+- مراقبة التثبيت/FCM heartbeat/Tamper الكاملة (R5).
+- SafeSearch CNAME rewrite (الأساس موجود، التوجيه غير مطبّق بعد في النفق).
+- Device Admin `<force-lock/>` (اختياري).
+- فيديو إفصاح Accessibility + رفع إقرارات Console.
+- بناء AAB موقّع.
+
+## ملاحظة أمان مهمة
+النفق يحجب `udp/443` كلياً (QUIC) — قد يؤثر على بعض التطبيقات التي لا ترجع
+تلقائياً إلى TCP. راقب ذلك أثناء الاختبار الميداني وعدّل إن لزم.

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ShieldAlert,
+  ShieldCheck,
   Map,
   MapPin,
   Bell,
@@ -62,8 +63,8 @@ interface ParentDashboardProps {
   onRevokeDevice?: () => void;
   onChildLocationChange?: (lat: number, lng: number) => void;
   onOpenSettings?: () => void;
-  activeTab?: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing';
-  onTabChange?: (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing') => void;
+  activeTab?: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection';
+  onTabChange?: (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection') => void;
   pendingOfflineCount?: number;
   activeIncident?: ProtectionIncident | null;
   lastKnownLocation?: LastKnownLocation | null;
@@ -106,11 +107,11 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const t = translations[lang];
 
   const [internalTab, setInternalTab] = useState<
-    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing'
+    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection'
   >('map');
 
   const activeTab = externalActiveTab ?? internalTab;
-  const setActiveTab = (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing') => {
+  const setActiveTab = (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection') => {
     setInternalTab(tab);
     if (onTabChange) {
       onTabChange(tab);
@@ -329,6 +330,17 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
 
       {/* 3. Navigation Tabs */}
       <div className="bg-slate-900 border border-slate-800 p-1.5 rounded-2xl flex items-center gap-2 overflow-x-auto">
+        <button
+          onClick={() => setActiveTab('protection')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            activeTab === 'protection'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          مركز الحماية
+        </button>
         <button
           onClick={() => setActiveTab('map')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${

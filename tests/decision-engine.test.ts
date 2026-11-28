@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import {
+  DecisionEngine,
+  defaultPolicy,
+  windowContains,
+  scheduleMatches,
+  usageFromRecords,
+} from '../src/services/DecisionEngine';
+import { PolicyBundle, Schedule, TimeWindow, UsageRecord } from '../src/types/protection';
+
+const MON = new Date(2026, 10, 23, 10, 0, 0); // Monday 10:00 local
+const NIGHT = new Date(2026, 10, 23, 22, 30, 0);
+const MORNING = new Date(2026, 10, 24, 3, 0, 0);
+
+function policy(overrides: Partial<PolicyBundle> = {}): PolicyBundle {
+  return { ...defaultPolicy(), issuedAt: MON.getTime(), expiresAt: MON.getTime() + 86_400_000, ...overrides };
+}
+
+function eng(p: PolicyBundle, now: Date, usageMs = 0) {
+  return new DecisionEngine(p, {
+    now: () => now,
+    usageForPackage: () => usageMs,
+  });
+}
+
+console.log('DecisionEngine tests');
+
+// 1) Core always-allowed packages win over everything.
+{
+  const p = policy({
+    mode: 'ALLOWLIST',
+    expiresAt: MON.getTime() - 1,
+  });
+  assert.deepEqual(eng(p, MON).evaluate('com.android.dialer'), { kind: 'ALLOW' });
+  assert.equal(eng(p, MON).evaluate('com.game.x').kind, 'BLOCK');
+}
+
+// 2) Dialer remains available even when not in the policy list.
+{
+  const p = policy({ mode: 'ALLOWLIST', apps: [] });
+  assert.deepEqual(eng(p, MON).evaluate('com.google.android.dialer'), { kind: 'ALLOW' });
+}
+
+// 3) ALLOWLIST blocks unknown apps.
+{
+  const p = policy({ mode: 'ALLOWLIST' });
+  const d = eng(p, MON).evaluate('com.unknown.app');
+  assert.equal(d.kind, 'BLOCK');
+  if (d.kind === 'BLOCK') assert.equal(d.reason, 'NOT_ALLOWED');
+}
+
+// 4) BLOCKLIST blocks only explicitly blocked apps.
+{
+  const p = policy({
+    mode: 'BLOCKLIST',
+    apps: [{
+      packageName: 'com.game.x', label: 'Game', blocked: true, windows: [],
+      bonusMinutesToday: 0, category: 'GAME', addedAt: 0,
+    }],
+  });
+  assert.equal(eng(p, MON).evaluate('com.game.x').kind, 'BLOCK');
+  assert.equal(eng(p, MON).evaluate('com.other.app').kind, 'ALLOW');
+}
+
+// 5) Daily limit + bonus.
+{
+  const rule = {
+    packageName: 'com.game.x', label: 'Game', blocked: false, windows: [],
+    dailyLimitMinutes: 30, bonusMinutesToday: 15, category: 'GAME' as const, addedAt: 0,
+  };
+  const p = policy({ apps: [rule] });
+  assert.equal(eng(p, MON, 44 * 60_000).evaluate('com.game.x').kind, 'ALLOW');
+  assert.equal(eng(p, MON, 46 * 60_000).evaluate('com.game.x').kind, 'BLOCK');
+}
+
+// 6) Time windows.
+{
+  const w: TimeWindow = {
+    startMinuteOfDay: 16 * 60, endMinuteOfDay: 19 * 60, daysOfWeek: [1, 2, 3, 4, 5],
+  };
+  const p = policy({
+    apps: [{
+      packageName: 'com.game.x', label: 'Game', blocked: false, windows: [w],
+      bonusMinutesToday: 0, category: 'GAME', addedAt: 0,
+    }],
+  });
+  const blocked = eng(p, new Date(2026, 10, 23, 20, 0)).evaluate('com.game.x');
+  assert.equal(blocked.kind, 'BLOCK');
+  if (blocked.kind === 'BLOCK') assert.equal(blocked.reason, 'OUTSIDE_WINDOW');
+}
+
+// 7) Windows wrapping midnight (22:00 -> 06:00).
+{
+  const w: TimeWindow = { startMinuteOfDay: 22 * 60, endMinuteOfDay: 6 * 60, daysOfWeek: [1, 2, 3, 4, 5, 6, 7] };
+  assert.equal(windowContains(w, NIGHT), true);       // 22:30 Monday
+  assert.equal(windowContains(w, MORNING), true);     // 03:00 Tuesday (previous day active)
+  assert.equal(windowContains(w, MON), false);        // 10:00 Monday
+}
+
+// 8) Bedtime schedule overrides per-app rules.
+{
+  const s: Schedule = {
+    id: 's1', name: 'Bedtime', enabled: true, behavior: 'BLOCK_ALL',
+    windows: [{ startMinuteOfDay: 21 * 60 + 30, endMinuteOfDay: 6 * 60 + 30, daysOfWeek: [1, 2, 3, 4, 5, 6, 7] }],
+    exceptPackages: [],
+  };
+  const p = policy({ schedules: [s] });
+  assert.equal(scheduleMatches(s, NIGHT), true);
+  const d = eng(p, NIGHT).evaluate('com.game.x');
+  assert.equal(d.kind, 'BLOCK');
+  if (d.kind === 'BLOCK') assert.equal(d.reason, 'SCHEDULE_ACTIVE');
+}
+
+// 9) BLOCK_INTERNET_ONLY does not gate app launches.
+{
+  const s: Schedule = {
+    id: 's2', name: 'School', enabled: true, behavior: 'BLOCK_INTERNET_ONLY',
+    windows: [{ startMinuteOfDay: 8 * 60, endMinuteOfDay: 15 * 60, daysOfWeek: [1, 2, 3, 4, 5] }],
+    exceptPackages: [],
+  };
+  const p = policy({ schedules: [s] });
+  assert.equal(eng(p, MON).evaluate('com.game.x').kind, 'ALLOW');
+}
+
+// 10) POLICY_EXPIRED.
+{
+  const p = policy({ expiresAt: MON.getTime() - 1000 });
+  const d = eng(p, MON).evaluate('com.game.x');
+  assert.equal(d.kind, 'BLOCK');
+  if (d.kind === 'BLOCK') assert.equal(d.reason, 'POLICY_EXPIRED');
+}
+
+// 11) Usage aggregation helper.
+{
+  const day = new Date(2026, 10, 23).getTime();
+  const records: UsageRecord[] = [
+    { packageName: 'a', dayEpoch: day, foregroundMs: 1000, updatedAt: 0 },
+    { packageName: 'a', dayEpoch: day, foregroundMs: 2000, updatedAt: 0 },
+    { packageName: 'a', dayEpoch: day + 1, foregroundMs: 9999, updatedAt: 0 },
+  ];
+  assert.equal(usageFromRecords(records)('a', day), 3000);
+}
+
+// 12) No usage provider -> timed rules throw, untimed rules work.
+{
+  const p = policy({
+    apps: [{
+      packageName: 'com.game.x', label: 'Game', blocked: false, windows: [],
+      dailyLimitMinutes: 30, bonusMinutesToday: 0, category: 'GAME', addedAt: 0,
+    }],
+  });
+  const bare = new DecisionEngine(p, { now: () => MON });
+  assert.throws(() => bare.evaluate('com.game.x'));
+  assert.equal(bare.evaluate('com.other.app').kind, 'ALLOW');
+}
+
+console.log('All 12 DecisionEngine tests passed.');

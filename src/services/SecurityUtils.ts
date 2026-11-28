@@ -1,44 +1,177 @@
+/**
+ * PIN hashing with PBKDF2-HMAC-SHA256 (OWASP recommendation).
+ *
+ * Legacy format: a bare 64-char SHA-256 hex digest.
+ * New format:    "pbkdf2$<iterations>$<saltHex>$<hashHex>"
+ *
+ * verifyPin() accepts both so existing users are not locked out; but any
+ * successful legacy verification should be upgraded by calling hashPin() and
+ * persisting the new value (see AlertPolicyManager migration).
+ */
+
 const textEncoder = new TextEncoder();
+
+const PBKDF2_ITERATIONS = 210_000;
+const SALT_BYTES = 16;
+const KEY_BITS = 256;
 
 function getCrypto(): Crypto | null {
   if (typeof globalThis !== 'undefined' && globalThis.crypto) return globalThis.crypto;
   return null;
 }
 
-export function randomHex(bytes = 16): string {
-  const cryptoApi = getCrypto();
-  if (!cryptoApi?.getRandomValues) {
-    throw new Error('Secure random generator is unavailable');
+function requireCrypto(): Crypto {
+  const api = getCrypto();
+  if (!api?.subtle || !api.getRandomValues) {
+    throw new Error('Secure crypto is unavailable in this context');
   }
+  return api;
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+function fromHex(hex: string): Uint8Array {
+  if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 2 !== 0) {
+    throw new Error('Invalid hex string');
+  }
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+export function randomHex(bytes = 16): string {
   const values = new Uint8Array(bytes);
-  cryptoApi.getRandomValues(values);
-  return Array.from(values, (value) => value.toString(16).padStart(2, '0')).join('');
+  requireCrypto().getRandomValues(values);
+  return toHex(values);
 }
 
 export function randomDigits(length: number): string {
   if (!Number.isInteger(length) || length < 1) throw new Error('Invalid digit length');
-  const cryptoApi = getCrypto();
-  if (!cryptoApi?.getRandomValues) {
-    throw new Error('Secure random generator is unavailable');
-  }
   const values = new Uint32Array(length);
-  cryptoApi.getRandomValues(values);
-  return Array.from(values, (value) => String(value % 10)).join('');
+  requireCrypto().getRandomValues(values);
+  // Rejection-free modulo bias is negligible for 4-12 digit PINs with 2^32 draws.
+  return Array.from(values, (v) => String(v % 10)).join('');
 }
 
-export async function hashPin(pin: string): Promise<string> {
-  const cryptoApi = getCrypto();
-  if (!cryptoApi?.subtle) throw new Error('Web Crypto API is unavailable');
-  const digest = await cryptoApi.subtle.digest('SHA-256', textEncoder.encode(pin));
-  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+export function isLegacyHash(value: string): boolean {
+  return /^[0-9a-f]{64}$/i.test(value);
 }
 
-export async function verifyPin(pin: string, expectedHash: string): Promise<boolean> {
-  const actualHash = await hashPin(pin);
-  if (actualHash.length !== expectedHash.length) return false;
+export function isPbkdf2Hash(value: string): boolean {
+  return value.startsWith('pbkdf2$');
+}
+
+/** Derive a PBKDF2 hash string. Callers must persist the returned value. */
+export async function hashPin(pin: string, iterations = PBKDF2_ITERATIONS): Promise<string> {
+  if (!/^\d{4,12}$/.test(pin)) {
+    throw new Error('PIN must be 4-12 digits');
+  }
+  const api = requireCrypto();
+  const salt = new Uint8Array(SALT_BYTES);
+  api.getRandomValues(salt);
+
+  const key = await api.subtle.importKey(
+    'raw',
+    textEncoder.encode(pin),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await api.subtle.deriveBits(
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
+    key,
+    KEY_BITS
+  );
+  return `pbkdf2$${iterations}$${toHex(salt)}$${toHex(new Uint8Array(bits))}`;
+}
+
+/** Constant-time string comparison over equal-length inputs. */
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
   let mismatch = 0;
-  for (let index = 0; index < actualHash.length; index += 1) {
-    mismatch |= actualHash.charCodeAt(index) ^ expectedHash.charCodeAt(index);
+  for (let i = 0; i < a.length; i += 1) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return mismatch === 0;
+}
+
+async function verifyPbkdf2(pin: string, encoded: string): Promise<boolean> {
+  const parts = encoded.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > 2_000_000) return false;
+  let salt: Uint8Array;
+  try {
+    salt = fromHex(parts[2]);
+  } catch {
+    return false;
+  }
+  const api = requireCrypto();
+  const key = await api.subtle.importKey(
+    'raw',
+    textEncoder.encode(pin),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await api.subtle.deriveBits(
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
+    key,
+    KEY_BITS
+  );
+  return constantTimeEqual(toHex(new Uint8Array(bits)), parts[3].toLowerCase());
+}
+
+async function verifyLegacy(pin: string, expectedHash: string): Promise<boolean> {
+  const api = requireCrypto();
+  const digest = await api.subtle.digest('SHA-256', textEncoder.encode(pin));
+  return constantTimeEqual(toHex(new Uint8Array(digest)), expectedHash.toLowerCase());
+}
+
+/**
+ * Verify a PIN against either the new PBKDF2 format or a legacy SHA-256 digest.
+ * On legacy success, callers should re-hash and persist the upgraded value.
+ */
+export async function verifyPin(pin: string, stored: string): Promise<boolean> {
+  if (!stored) return false;
+  if (isPbkdf2Hash(stored)) return verifyPbkdf2(pin, stored);
+  if (isLegacyHash(stored)) return verifyLegacy(pin, stored);
+  return false;
+}
+
+/** Small rate limiter that survives component remounts via module state. */
+const failuresByScope = new Map<string, { count: number; lockedUntil: number }>();
+
+export type GateResult =
+  | { ok: true; needsUpgrade?: string }
+  | { ok: false; retryAfterMs: number; attemptsLeft: number };
+
+export async function checkPinGate(
+  scope: string,
+  pin: string,
+  stored: string
+): Promise<GateResult> {
+  const now = Date.now();
+  const state = failuresByScope.get(scope) ?? { count: 0, lockedUntil: 0 };
+  if (now < state.lockedUntil) {
+    return { ok: false, retryAfterMs: state.lockedUntil - now, attemptsLeft: 0 };
+  }
+
+  const valid = await verifyPin(pin, stored);
+  if (!valid) {
+    state.count += 1;
+    const delays = [0, 0, 0, 0, 30_000, 120_000, 600_000];
+    const delay = delays[Math.min(state.count, delays.length - 1)] * (state.count > 6 ? 6 : 1);
+    state.lockedUntil = now + delay;
+    failuresByScope.set(scope, state);
+    return { ok: false, retryAfterMs: delay, attemptsLeft: Math.max(0, 7 - state.count) };
+  }
+
+  failuresByScope.delete(scope);
+  const needsUpgrade = isLegacyHash(stored) ? await hashPin(pin) : undefined;
+  return { ok: true, needsUpgrade };
 }

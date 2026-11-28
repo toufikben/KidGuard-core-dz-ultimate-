@@ -1,0 +1,73 @@
+# KidGuard — Play Console disclosures (required for this build)
+
+Copy these texts verbatim into the store listing and the App content declarations.
+They are not optional: the manifest uses `isMonitoringTool`, `AccessibilityService`,
+`VpnService`, background location and a `specialUse` foreground service.
+
+---
+
+## 1. Target audience
+- Select **18+ (Adults)** only.
+- Do **not** select any children age band. KidGuard is bought and operated by the
+  parent; the child's device is the monitored device, not the app user.
+- Do not use child imagery or childlike wording in screenshots or the short
+  description — Google may re-classify the audience regardless of your selection.
+
+## 2. Store listing — monitoring disclosure (required by Stalkerware policy)
+> KidGuard is a parental-control tool intended exclusively for parents to
+> supervise their own minor children's devices. It is not a covert monitoring
+> tool: it shows a permanent notification on the child's device, keeps a visible
+> app icon, and never hides its activity. KidGuard cannot be used to monitor a
+> spouse, partner, or any other adult, even with their consent. Google Play
+> Protect may show a monitoring warning on the child's device — this is expected.
+
+## 3. Store listing — Accessibility disclosure (required)
+> **Accessibility Service:** With the parent's explicit permission, KidGuard uses
+> Android's Accessibility API to detect when a restricted app is opened and show
+> a block screen according to parent-defined rules (daily limits, allowed time
+> windows, bedtime schedules). KidGuard reads only the name of the foreground
+> app — it does **not** read screen text, messages, or passwords
+> (`canRetrieveWindowContent=false`). The parent can disable the service at any
+> time in Android Settings → Accessibility.
+
+### Video requirement
+Upload a 30–60s video showing:
+1. The in-app Accessibility disclosure screen.
+2. The parent tapping "I agree".
+3. Android Settings → Accessibility → KidGuard toggle being enabled.
+4. A blocked app opening and the block screen appearing.
+
+## 4. Store listing — VPN disclosure (required)
+> **Local VPN:** KidGuard creates a VPN connection that stays entirely on the
+> device. It is used only to filter web domains (adult content, custom block
+> lists, SafeSearch enforcement). No browsing history is sent to our servers and
+> no remote tunnel is created. The parent can disable filtering at any time.
+
+## 5. Foreground service — specialUse
+Console asks why `FOREGROUND_SERVICE_SPECIAL_USE` is needed. Answer:
+> The app runs a single persistent foreground service that combines continuous
+> location tracking for geofence safety with the local content-filtering VPN.
+> Both features are the core parental-control functionality requested by the
+> user and must remain active while the device is in use. A persistent, visible
+> notification is always shown and the user can stop the service at any time.
+
+## 6. App content declarations
+| Declaration | Value |
+|---|---|
+| Accessibility API | Declared + video uploaded |
+| VPN | Declared + store text above |
+| Background location | Declared — "geofence safety alerts to parent" |
+| `ACCESS_FINE_LOCATION` | Declared — coarse cannot resolve school/home geofences |
+| Data safety | Location, App activity, Device ID (FCM token), Diagnostics. No third-party sharing. |
+
+## 7. What must NOT appear in the listing
+- "Uninstall-proof", "cannot be disabled", "hidden mode", "stealth".
+- Any link to an APK outside Google Play with "more powerful" features
+  (explicit Stalkerware-policy violation).
+- Claims of reading messages, calls, or AI-based risk decisions.
+
+## 8. January 27, 2027 change
+Apps targeting API 37+ must declare why `ACCESS_FINE_LOCATION` is needed and use
+the Android location button for one-time requests. KidGuard's requests are
+continuous geofence monitoring, not one-time. Keep target SDK at 35/36 until the
+declaration text above is submitted and approved.

@@ -20,7 +20,19 @@ public class BootReceiver extends BroadcastReceiver {
             
             if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
                 "android.intent.action.QUICKBOOT_POWERON".equals(action) ||
-                "com.htc.intent.action.QUICKBOOT_POWERON".equals(action)) {
+                "com.htc.intent.action.QUICKBOOT_POWERON".equals(action) ||
+                Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+
+                // Launch MainActivity on every boot/update so the user sees the
+                // persistent, transparent status — never a silent background revival.
+                Intent launchIntent = new Intent(context, MainActivity.class);
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                try {
+                    context.startActivity(launchIntent);
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed to launch MainActivity: " + e.getMessage(), e);
+                }
+
                 
                 Log.i(TAG, "Device reboot detected. Starting KidGuard Foreground Service and MainActivity...");
 
@@ -51,17 +63,6 @@ public class BootReceiver extends BroadcastReceiver {
                     }
                 } else {
                     Log.i(TAG, "Location permission not yet granted - skipping foreground service start on boot.");
-                }
-
-                // Launch MainActivity
-                Intent launchIntent = new Intent(context, MainActivity.class);
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                
-                try {
-                    context.startActivity(launchIntent);
-                } catch (Exception e) {
-                    Log.e(TAG, "Failed to launch MainActivity on boot: " + e.getMessage(), e);
                 }
             }
         }

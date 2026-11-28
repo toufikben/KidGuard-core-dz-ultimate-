@@ -4,4 +4,8 @@
     <string name="title_activity_main">KidGuard</string>
     <string name="package_name">com.kidguard.app</string>
     <string name="custom_url_scheme">com.kidguard.app</string>
+    <string name="app_gate_description">يمنع KidGuard فتح التطبيقات المحجوبة أو خارج الوقت المسموح، بموافقة الوالد. لا يقرأ محتوى الشاشة.</string>
+    <string name="block_title">هذا التطبيق غير متاح الآن</string>
+    <string name="protection_notification_title">KidGuard — الحماية تعمل</string>
+    <string name="fg_special_use_description">ينشئ KidGuard اتصال VPN محلياً على الجهاز لفلترة المواقع وفق إعدادات الوالد. لا يُرسل أي بيانات إلى خادم خارجي.</string>
 </resources>

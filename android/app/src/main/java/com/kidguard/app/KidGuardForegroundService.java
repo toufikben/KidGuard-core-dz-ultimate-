@@ -84,7 +84,8 @@ public class KidGuardForegroundService extends Service {
 
         android.app.AlarmManager alarmService = (android.app.AlarmManager) getApplicationContext().getSystemService(Context.ALARM_SERVICE);
         if (alarmService != null) {
-            alarmService.setExact(
+            // Inexact restart: no SCHEDULE_EXACT_ALARM permission, no battery abuse.
+            alarmService.set(
                 android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 android.os.SystemClock.elapsedRealtime() + 1000,
                 restartServicePendingIntent
@@ -125,14 +126,16 @@ public class KidGuardForegroundService extends Service {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build();
 
-        // The manifest declares this service with
-        // android:foregroundServiceType="location", so on Android 10+ (API 29+)
-        // that same type must be passed explicitly here - the plain
-        // startForeground(id, notification) overload (no type) throws
-        // MissingForegroundServiceTypeException on Android 14+ and crashes the
-        // app the instant this service starts.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+        // Manifest declares location|specialUse. The typed overload must pass
+        // exactly the declared bits or Android 14+ throws
+        // MissingForegroundServiceTypeException and kills the process.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                            | ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }

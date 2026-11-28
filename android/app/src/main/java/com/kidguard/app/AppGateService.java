@@ -1,0 +1,201 @@
+package com.kidguard.app;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityEvent;
+import androidx.security.crypto.EncryptedSharedPreferences;
+import androidx.security.crypto.MasterKey;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Parental-control app gate (R3 §5 / R1 §5).
+ *
+ * Reads only the foreground package name (canRetrieveWindowContent=false).
+ * All decisions are deterministic, offline and rule-based. No network, no AI,
+ * no screen-content reading — this is exactly the exception Google Play allows
+ * for parental-control apps.
+ */
+public class AppGateService extends AccessibilityService {
+    private static final String PREFS = "kidguard_secure";
+    private static final String POLICY_KEY = "kidguard.policy.v1";
+    private static final long DEDUP_MS = 400L;
+
+    private SharedPreferences prefs;
+    private String lastPkg = "";
+    private long lastAt = 0L;
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        try {
+            MasterKey key = new MasterKey.Builder(this)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+            prefs = EncryptedSharedPreferences.create(this, PREFS, key,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+        } catch (Exception e) {
+            prefs = null;
+        }
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        CharSequence cs = event.getPackageName();
+        if (cs == null) return;
+        String pkg = cs.toString();
+        if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
+
+        long now = SystemClock.elapsedRealtime();
+        if (pkg.equals(lastPkg) && now - lastAt < DEDUP_MS) return;
+        lastPkg = pkg;
+        lastAt = now;
+
+        String decision = evaluate(pkg, System.currentTimeMillis());
+        if (decision != null) {
+            showBlockScreen(pkg, decision);
+            performGlobalAction(GLOBAL_ACTION_HOME);
+        }
+    }
+
+    /** Returns a BlockReason string, or null when the app may be opened. */
+    private String evaluate(String pkg, long nowMs) {
+        if (prefs == null) return null; // fail open: never lock the child out
+        String raw;
+        try {
+            raw = prefs.getString(POLICY_KEY, null);
+        } catch (Exception e) {
+            return null;
+        }
+        if (raw == null) return null;
+        try {
+            JSONObject p = new JSONObject(raw);
+            long expires = p.optLong("expiresAt", 0);
+            if (expires != 0 && expires < nowMs) {
+                if (!isAlwaysAllowed(p, pkg)) return "POLICY_EXPIRED";
+                return null;
+            }
+            if (isAlwaysAllowed(p, pkg)) return null;
+
+            // Active schedule takes priority.
+            JSONArray schedules = p.optJSONArray("schedules");
+            if (schedules != null) {
+                for (int i = 0; i < schedules.length(); i++) {
+                    JSONObject s = schedules.getJSONObject(i);
+                    if (!s.optBoolean("enabled", false)) continue;
+                    String behavior = s.optString("behavior", "");
+                    if (!behavior.equals("BLOCK_ALL") && !behavior.equals("BLOCK_ALL_EXCEPT")) continue;
+                    if (!matchesWindows(s.optJSONArray("windows"), nowMs)) continue;
+                    if (behavior.equals("BLOCK_ALL_EXCEPT")) {
+                        JSONArray except = s.optJSONArray("exceptPackages");
+                        if (except != null && contains(except, pkg)) return null;
+                    }
+                    return "SCHEDULE_ACTIVE";
+                }
+            }
+
+            JSONObject rule = findRule(p.optJSONArray("apps"), pkg);
+            String mode = p.optString("mode", "BLOCKLIST");
+            if (mode.equals("ALLOWLIST")) {
+                if (rule == null || rule.optBoolean("blocked", true)) return "NOT_ALLOWED";
+            } else if (rule != null && rule.optBoolean("blocked", false)) {
+                return "BLOCKED_BY_PARENT";
+            }
+            if (rule != null && !matchesWindows(rule.optJSONArray("windows"), nowMs)) {
+                return "OUTSIDE_WINDOW";
+            }
+            // Daily limits are tracked by the web layer / UsageStats plugin and
+            // written into the bundle as bonusMinutesToday. The native gate uses
+            // the precomputed "limitReached" flag when present.
+            if (rule != null && rule.optBoolean("limitReached", false)) return "LIMIT_REACHED";
+            return null;
+        } catch (Exception e) {
+            return null; // malformed policy -> fail open, never trap the device
+        }
+    }
+
+    private boolean isAlwaysAllowed(JSONObject policy, String pkg) {
+        try {
+            JSONObject g = policy.optJSONObject("global");
+            if (g != null) {
+                JSONArray always = g.optJSONArray("alwaysAllowedPackages");
+                if (always != null && contains(always, pkg)) return true;
+            }
+        } catch (Exception ignored) { }
+        String lower = pkg.toLowerCase();
+        return lower.contains("dialer") || lower.contains("emergency") || lower.contains("phone");
+    }
+
+    private JSONObject findRule(JSONArray apps, String pkg) {
+        if (apps == null) return null;
+        for (int i = 0; i < apps.length(); i++) {
+            try {
+                JSONObject a = apps.getJSONObject(i);
+                if (pkg.equals(a.optString("packageName"))) return a;
+            } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
+    private boolean contains(JSONArray arr, String value) {
+        for (int i = 0; i < arr.length(); i++) {
+            if (value.equals(arr.optString(i))) return true;
+        }
+        return false;
+    }
+
+    private boolean matchesWindows(JSONArray windows, long nowMs) {
+        if (windows == null || windows.length() == 0) return true; // no window = always
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(nowMs);
+        int day = c.get(java.util.Calendar.DAY_OF_WEEK) - 1; // 1=Mon .. 7=Sun
+        if (day == 0) day = 7;
+        int minute = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+        for (int i = 0; i < windows.length(); i++) {
+            try {
+                JSONObject w = windows.getJSONObject(i);
+                JSONArray days = w.optJSONArray("daysOfWeek");
+                if (days != null && days.length() > 0 && !containsInt(days, day)) continue;
+                int start = w.optInt("startMinuteOfDay", 0);
+                int end = w.optInt("endMinuteOfDay", 0);
+                if (start == end) continue;
+                if (start < end) {
+                    if (minute >= start && minute < end) return true;
+                } else {
+                    if (minute >= start) return true;
+                    if (minute < end) {
+                        int prev = day == 1 ? 7 : day - 1;
+                        if (days == null || days.length() == 0 || containsInt(days, prev)) return true;
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
+
+    private boolean containsInt(JSONArray arr, int value) {
+        for (int i = 0; i < arr.length(); i++) if (arr.optInt(i) == value) return true;
+        return false;
+    }
+
+    private void showBlockScreen(String pkg, String reason) {
+        Intent intent = new Intent(this, BlockActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        intent.putExtra("pkg", pkg);
+        intent.putExtra("reason", reason);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startActivity(intent, null);
+        } else {
+            startActivity(intent);
+        }
+    }
+
+    @Override
+    public void onInterrupt() { }
+}

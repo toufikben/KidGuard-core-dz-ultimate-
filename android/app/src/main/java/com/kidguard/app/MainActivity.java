@@ -17,6 +17,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SmtpEmailPlugin.class);
+        registerPlugin(KidGuardSecurePlugin.class);
+        registerPlugin(KidGuardControlPlugin.class);
+        registerPlugin(GateStatusPlugin.class);
         super.onCreate(savedInstanceState);
         configureSystemBars();
         maybeRequestNotificationPermission();

@@ -27,7 +27,7 @@ jobs:
         cache: gradle
 
     - name: Install dependencies
-      run: npm install
+      run: npm ci
 
     - name: Type check
       run: npx tsc --noEmit
@@ -37,6 +37,9 @@ jobs:
 
     - name: Run Unit Tests & Coverage
       run: npm run test:coverage
+
+    - name: Run DecisionEngine tests
+      run: npx tsx tests/decision-engine.test.ts
 
     - name: Upload Coverage Report Artifact
       uses: actions/upload-artifact@v4

@@ -32,8 +32,11 @@ import { PairingService } from './services/PairingService';
 import { OfflineQueueService } from './services/OfflineQueueService';
 import { BackgroundLocationService } from './services/BackgroundLocationService';
 import { SmsService } from './services/SmsService';
-import { verifyPin } from './services/SecurityUtils';
+import { checkPinGate } from './services/SecurityUtils';
 import { ProtectionStateService } from './services/ProtectionStateService';
+import { ProtectionCenter } from './components/ProtectionCenter';
+import { migrateLegacyStorage } from './services/SecureStore';
+import { BlockEvent } from './types/protection';
 
 const SAFE_ZONES_KEY = 'kidguard_safe_zones';
 const ROLE_KEY = 'kidguard_role';
@@ -108,8 +111,9 @@ export default function App() {
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
   const [isSimulatingOutside, setIsSimulatingOutside] = useState(false);
   const [parentActiveTab, setParentActiveTab] = useState<
-    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing'
+    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection'
   >('map');
+  const [blockEvents, setBlockEvents] = useState<BlockEvent[]>([]);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [locationPermissionReady, setLocationPermissionReady] = useState(!Capacitor.isNativePlatform());
@@ -141,6 +145,11 @@ export default function App() {
   const [healthStatus, setHealthStatus] = useState(
     healthMonitor.getHealthDiagnostics(location)
   );
+
+  // One-time migration of legacy plaintext WebView storage into the encrypted store.
+  useEffect(() => {
+    void migrateLegacyStorage();
+  }, []);
 
   // Persist role & language
   useEffect(() => {
@@ -581,33 +590,42 @@ export default function App() {
     }
   };
 
+  const askParentPin = async (scope: string): Promise<boolean> => {
+    if (!alertPolicy.parentPinHash || pinUnlocked) return true;
+    const entered = window.prompt(
+      lang === 'ar' ? 'أدخل رمز PIN الخاص بالوالد:' : lang === 'fr' ? 'Entrez le code PIN parent :' : 'Enter parent PIN:'
+    );
+    if (!entered) return false;
+    const res = await checkPinGate(scope, entered, alertPolicy.parentPinHash);
+    if (res.ok === false) {
+      const msg =
+        res.retryAfterMs > 0
+          ? lang === 'ar'
+            ? `محاولات كثيرة. حاول مرة أخرى بعد ${Math.ceil(res.retryAfterMs / 1000)} ثانية.`
+            : `Too many attempts. Try again in ${Math.ceil(res.retryAfterMs / 1000)}s.`
+          : lang === 'ar'
+          ? 'رمز PIN غير صحيح'
+          : lang === 'fr'
+          ? 'Code PIN incorrect'
+          : 'Incorrect PIN';
+      window.alert(msg);
+      return false;
+    }
+    // Transparently upgrade legacy SHA-256 hashes to PBKDF2.
+    if (res.needsUpgrade) handleUpdateAlertPolicy({ parentPinHash: res.needsUpgrade });
+    setPinUnlocked(true);
+    return true;
+  };
+
   const handleRoleChange = async (nextRole: DeviceRole) => {
     if (nextRole === role) return;
-    if (nextRole === 'PARENT' && alertPolicy.parentPinHash && !pinUnlocked) {
-      const entered = window.prompt(
-        lang === 'ar' ? 'أدخل رمز PIN الخاص بالوالد:' : lang === 'fr' ? 'Entrez le code PIN parent :' : 'Enter parent PIN:'
-      );
-      if (!entered || !(await verifyPin(entered, alertPolicy.parentPinHash))) {
-        window.alert(lang === 'ar' ? 'رمز PIN غير صحيح' : lang === 'fr' ? 'Code PIN incorrect' : 'Incorrect PIN');
-        return;
-      }
-      setPinUnlocked(true);
-    }
+    if (nextRole === 'PARENT' && !(await askParentPin('role-switch'))) return;
     setRole(nextRole);
   };
 
   // PIN-protected open settings
   const handleOpenSettings = async () => {
-    if (alertPolicy.parentPinHash && !pinUnlocked) {
-      const entered = window.prompt(
-        lang === 'ar' ? 'أدخل رمز PIN الخاص بالوالد:' : lang === 'fr' ? 'Entrez le code PIN parent :' : 'Enter parent PIN:'
-      );
-      if (!entered || !(await verifyPin(entered, alertPolicy.parentPinHash))) {
-        window.alert(lang === 'ar' ? 'رمز PIN غير صحيح' : lang === 'fr' ? 'Code PIN incorrect' : 'Incorrect PIN');
-        return;
-      }
-      setPinUnlocked(true);
-    }
+    if (!(await askParentPin('settings'))) return;
     setIsSettingsModalOpen(true);
   };
 
@@ -711,7 +729,36 @@ export default function App() {
           </button>
         </div>
 
-        {role === 'PARENT' ? (
+        {role === 'PARENT' && parentActiveTab === 'protection' ? (
+          <ProtectionCenter
+            lang={lang}
+            pinHash={alertPolicy.parentPinHash}
+            onPinChange={(hash) => handleUpdateAlertPolicy({ parentPinHash: hash })}
+            onVpnToggle={(enabled) => {
+              const bridge = (window as unknown as {
+                KidGuardVpn?: { start: () => Promise<void>; stop: () => Promise<void> };
+              }).KidGuardVpn;
+              if (!Capacitor.isNativePlatform() || !bridge) return;
+              void (enabled ? bridge.start() : bridge.stop()).catch((error) =>
+                console.warn('[VPN] toggle failed', error)
+              );
+            }}
+            onAccessibilityCheck={async () => {
+              if (!Capacitor.isNativePlatform()) return null;
+              try {
+                const bridge = (window as unknown as {
+                  KidGuardGate?: { isEnabled: () => Promise<{ enabled: boolean }> };
+                }).KidGuardGate;
+                if (!bridge) return false;
+                const res = await bridge.isEnabled();
+                return res.enabled;
+              } catch {
+                return false;
+              }
+            }}
+            blockEvents={blockEvents}
+          />
+        ) : role === 'PARENT' ? (
           <ParentDashboard
             location={location}
             riskAssessment={riskAssessment}
