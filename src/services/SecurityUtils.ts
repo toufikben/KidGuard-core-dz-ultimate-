@@ -146,6 +146,45 @@ export async function verifyPin(pin: string, stored: string): Promise<boolean> {
 /** Small rate limiter that survives component remounts via module state. */
 const failuresByScope = new Map<string, { count: number; lockedUntil: number }>();
 
+const GATE_STORAGE_KEY = 'kidguard.pin.gate.v1';
+
+/**
+ * The in-memory map alone is not enough: restarting the app cleared it, which
+ * made the lockout trivially bypassable by a child. Persist it instead.
+ */
+function loadGateState(): Record<string, { count: number; lockedUntil: number }> {
+  try {
+    const raw = globalThis.localStorage?.getItem(GATE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, { count?: number; lockedUntil?: number }>;
+    const out: Record<string, { count: number; lockedUntil: number }> = {};
+    for (const [scope, v] of Object.entries(parsed)) {
+      out[scope] = { count: Number(v.count ?? 0), lockedUntil: Number(v.lockedUntil ?? 0) };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveGateState(): void {
+  try {
+    const obj: Record<string, { count: number; lockedUntil: number }> = {};
+    for (const [scope, v] of failuresByScope.entries()) obj[scope] = v;
+    globalThis.localStorage?.setItem(GATE_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Storage unavailable: the in-memory limiter still applies this session.
+  }
+}
+
+function getScopeState(scope: string): { count: number; lockedUntil: number } {
+  const existing = failuresByScope.get(scope);
+  if (existing) return existing;
+  const restored = loadGateState()[scope] ?? { count: 0, lockedUntil: 0 };
+  failuresByScope.set(scope, restored);
+  return restored;
+}
+
 export type GateResult =
   | { ok: true; needsUpgrade?: string }
   | { ok: false; retryAfterMs: number; attemptsLeft: number };
@@ -156,7 +195,7 @@ export async function checkPinGate(
   stored: string
 ): Promise<GateResult> {
   const now = Date.now();
-  const state = failuresByScope.get(scope) ?? { count: 0, lockedUntil: 0 };
+  const state = getScopeState(scope);
   if (now < state.lockedUntil) {
     return { ok: false, retryAfterMs: state.lockedUntil - now, attemptsLeft: 0 };
   }
@@ -168,10 +207,12 @@ export async function checkPinGate(
     const delay = delays[Math.min(state.count, delays.length - 1)] * (state.count > 6 ? 6 : 1);
     state.lockedUntil = now + delay;
     failuresByScope.set(scope, state);
+    saveGateState();
     return { ok: false, retryAfterMs: delay, attemptsLeft: Math.max(0, 7 - state.count) };
   }
 
   failuresByScope.delete(scope);
+  saveGateState();
   const needsUpgrade = isLegacyHash(stored) ? await hashPin(pin) : undefined;
   return { ok: true, needsUpgrade };
 }

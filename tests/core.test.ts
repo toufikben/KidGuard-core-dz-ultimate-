@@ -10,6 +10,7 @@ import { ProtectionStateService } from '../src/services/ProtectionStateService';
 import { PairingService } from '../src/services/PairingService';
 import { privacyDataService } from '../src/services/PrivacyDataService';
 import { GpsFreshnessService } from '../src/services/GpsFreshnessService';
+import { hashPin, checkPinGate } from '../src/services/SecurityUtils';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -278,5 +279,21 @@ assert(queue.getAllEvents().some((event) => event.id === queuedEvent.id && event
   assert(privacyExport.data.kidguard_alert_history !== undefined, 'Privacy export must include non-secret local history');
   privacyDataService.deleteLocalData();
   assert(privacyDataService.getManagedStorageKeys().every((key) => localStorage.getItem(key) === null), 'Delete local data must remove every managed key');
+
+  // PIN gate: the lockout must survive a reload, otherwise restarting the app
+  // resets the attempt counter and the rate limit is meaningless.
+  localStorage.clear();
+  const pin = '4321';
+  const stored = await hashPin(pin);
+  for (let i = 0; i < 5; i += 1) {
+    const bad = await checkPinGate('test-scope', '0000', stored);
+    assert(bad.ok === false, 'A wrong PIN must be rejected');
+  }
+  const locked = await checkPinGate('test-scope', pin, stored);
+  assert(locked.ok === false && locked.retryAfterMs > 0, 'The gate must stay locked after repeated failures');
+  const persisted = JSON.parse(localStorage.getItem('kidguard.pin.gate.v1') ?? '{}') as Record<string, { count: number; lockedUntil: number }>;
+  assert(persisted['test-scope']?.count >= 4, 'Lockout state must be persisted so a restart cannot clear it');
+  assert(persisted['test-scope'].lockedUntil > Date.now(), 'A persisted lockout must carry a future unlock time');
+  assert((await checkPinGate('other-scope', pin, stored)).ok === true, 'Scopes must not share a lockout');
 
 console.log('core unit tests passed');
