@@ -41,13 +41,6 @@ jobs:
     - name: Run DecisionEngine tests
       run: npx tsx tests/decision-engine.test.ts
 
-    - name: Upload Coverage Report Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: coverage-report
-        path: coverage/
-        retention-days: 14
-      continue-on-error: true
 
     - name: Build Web App
       run: npm run build
@@ -81,7 +74,6 @@ jobs:
       with:
         gradle-version: '8.10.2'
         validate-wrappers: false
-        build-root-directory: android
 
     - name: Build Android APK & AAB (Release)
       env:
@@ -91,7 +83,7 @@ jobs:
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
         cd android
-        ./gradlew assembleRelease bundleRelease
+        ./gradlew assembleRelease bundleRelease --no-daemon --retry-tasks 2
 
     - name: Upload Web Build Artifacts
       uses: actions/upload-artifact@v4
