@@ -122,7 +122,12 @@ public class AppGateService extends AccessibilityService {
                 long bonus = 0;
                 if (rule != null) {
                     limit = rule.optLong("dailyLimitMinutes", -1);
-                    bonus = rule.optLong("bonusMinutesToday", 0);
+                    // Bonus minutes are a per-day grant: honour them only on the
+                    // day they were approved, matching PolicyStore's reset.
+                    String bonusDay = rule.optString("bonusDay", "");
+                    if (bonusDay.isEmpty() || bonusDay.equals(todayKey())) {
+                        bonus = rule.optLong("bonusMinutesToday", 0);
+                    }
                 }
                 if (limit < 0) {
                     JSONObject g = p.optJSONObject("global");
@@ -131,8 +136,7 @@ public class AppGateService extends AccessibilityService {
                 if (limit >= 0) {
                     long usedMinutes = foregroundMinutesToday(pkg);
                     if (usedMinutes >= limit + bonus) return "LIMIT_REACHED";
-                }
-            }
+                }            }
             return null;
         } catch (Exception e) {
             return null; // malformed policy -> fail open, never trap the device
@@ -215,6 +219,14 @@ public class AppGateService extends AccessibilityService {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    /** Local YYYY-M-D, matching the day the parent approved bonus minutes. */
+    private String todayKey() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        return c.get(java.util.Calendar.YEAR) + "-"
+                + (c.get(java.util.Calendar.MONTH) + 1) + "-"
+                + c.get(java.util.Calendar.DAY_OF_MONTH);
     }
 
     private long foregroundMinutesToday(String pkg) {

@@ -88,6 +88,8 @@ const L = {
     windows: 'النوافذ المسموحة', addWindow: 'إضافة نافذة',
     from: 'من', to: 'إلى', days: 'الأيام', save: 'حفظ السياسة',
     saved: 'تم الحفظ', blocked: 'محجوب', allowed: 'مسموح', bonus: 'وقت إضافي اليوم',
+    bonusTitle: 'طلبات وقت إضافي', bonusHint: 'طلبات واردة من شاشة الحجب على هذا الجهاز.',
+    bonusApprove: 'موافقة', bonusDeny: 'رفض', bonusGranted: 'تم منح الوقت', bonusEmpty: 'لا توجد طلبات معلّقة',
     webTitle: 'فلترة المواقع', webHint: 'تحدث محلياً على الجهاز — لا يُرسل أي سجل تصفّح إلينا.',
     domain: 'نطاق', addDomain: 'إضافة نطاق', blockedDomains: 'نطاقات محجوبة',
     allowedDomains: 'نطاقات مسموحة (استثناء)', safeSearch: 'فرض البحث الآمن',
@@ -149,6 +151,8 @@ const L = {
     windows: 'Plages autorisées', addWindow: 'Ajouter une plage',
     from: 'De', to: 'À', days: 'Jours', save: 'Enregistrer', saved: 'Enregistré',
     blocked: 'Bloquée', allowed: 'Autorisée', bonus: 'Temps bonus aujourd’hui',
+    bonusTitle: 'Demandes de temps bonus', bonusHint: 'Demandes venant de l’écran de blocage de cet appareil.',
+    bonusApprove: 'Accepter', bonusDeny: 'Refuser', bonusGranted: 'Temps accordé', bonusEmpty: 'Aucune demande en attente',
     webTitle: 'Filtrage web', webHint: 'Filtrage local — aucun historique n’est envoyé.',
     domain: 'Domaine', addDomain: 'Ajouter un domaine', blockedDomains: 'Domaines bloqués',
     allowedDomains: 'Domaines autorisés (exception)', safeSearch: 'Recherche sécurisée',
@@ -210,6 +214,8 @@ const L = {
     windows: 'Allowed windows', addWindow: 'Add window',
     from: 'From', to: 'To', days: 'Days', save: 'Save policy', saved: 'Saved',
     blocked: 'Blocked', allowed: 'Allowed', bonus: 'Bonus time today',
+    bonusTitle: 'Extra-time requests', bonusHint: 'Requests coming from the block screen on this device.',
+    bonusApprove: 'Approve', bonusDeny: 'Deny', bonusGranted: 'Time granted', bonusEmpty: 'No pending requests',
     webTitle: 'Web filtering', webHint: 'On-device only — no browsing history is sent.',
     domain: 'Domain', addDomain: 'Add domain', blockedDomains: 'Blocked domains',
     allowedDomains: 'Allowed domains (exceptions)', safeSearch: 'Enforce SafeSearch',
@@ -308,6 +314,9 @@ export const ProtectionCenter: React.FC<Props> = ({
     Array<{ id: string; type: string; label: string; detail: string; warning: boolean; at: number }>
   >([]);
   const [health, setHealth] = useState<Record<string, boolean | number> | null>(null);
+  const [bonusRequests, setBonusRequests] = useState<
+    Array<{ id: string; packageName: string; label: string; requestedMinutes: number; at: number }>
+  >([]);
   const [adminActive, setAdminActive] = useState<boolean | null>(null);
 
   const adminBridge = () =>
@@ -330,6 +339,8 @@ export const ProtectionCenter: React.FC<Props> = ({
         events: () => Promise<{ events: Array<Record<string, unknown>> }>;
         health: () => Promise<Record<string, boolean | number>>;
         clear: () => Promise<void>;
+        bonusRequests: () => Promise<{ requests: Array<Record<string, unknown>> }>;
+        resolveBonusRequest: (o: { id: string; approve: boolean; minutes?: number }) => Promise<void>;
       };
     }).KidGuardWatch;
 
@@ -356,6 +367,22 @@ export const ProtectionCenter: React.FC<Props> = ({
       })
       .catch(() => undefined);
     void bridge.health().then(setHealth).catch(() => setHealth(null));
+    void bridge
+      .bonusRequests()
+      .then(({ requests }) => {
+        setBonusRequests(
+          (requests ?? [])
+            .filter((r) => String(r.status) === 'PENDING')
+            .map((r) => ({
+              id: String(r.id),
+              packageName: String(r.packageName ?? ''),
+              label: String(r.label ?? ''),
+              requestedMinutes: Number(r.requestedMinutes ?? 15),
+              at: Number(r.at ?? 0),
+            }))
+        );
+      })
+      .catch(() => setBonusRequests([]));
   };
 
   const refreshUsage = () => {
@@ -663,6 +690,57 @@ export const ProtectionCenter: React.FC<Props> = ({
       {/* APPS TAB */}
       {tab === 'apps' && (
         <div className="space-y-4">
+          {bonusRequests.length > 0 && (
+            <Card tone="accent">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t.bonusTitle}</h3>
+              <p className="mt-1 text-[11px] text-slate-500">{t.bonusHint}</p>
+              <ul className="mt-3 space-y-2">
+                {bonusRequests.map((r) => (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {r.label}
+                      </span>
+                      <span className="block truncate font-mono text-[10px] text-slate-500" dir="ltr">
+                        {r.packageName} · {r.requestedMinutes}m
+                      </span>
+                    </span>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void watchBridge()
+                          ?.resolveBonusRequest({ id: r.id, approve: false })
+                          .then(() => {
+                            refreshWatch();
+                            void store.load().then(setPolicy);
+                          })
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {t.bonusDeny}
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        void watchBridge()
+                          ?.resolveBonusRequest({ id: r.id, approve: true, minutes: r.requestedMinutes })
+                          .then(() => {
+                            refreshWatch();
+                            void store.load().then(setPolicy);
+                          })
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {t.bonusApprove}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           <Card>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>

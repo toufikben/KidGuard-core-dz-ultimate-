@@ -97,6 +97,81 @@ public class KidGuardWatchPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Extra-time requests raised by the child from the block screen. */
+    @PluginMethod
+    public void bonusRequests(PluginCall call) {
+        JSObject r = new JSObject();
+        SharedPreferences p = store();
+        String raw = p == null ? null : p.getString("kidguard.bonus.requests.v1", "[]");
+        try {
+            r.put("requests", new JSArray(raw == null ? "[]" : raw));
+        } catch (Exception e) {
+            r.put("requests", new JSArray());
+        }
+        call.resolve(r);
+    }
+
+    /**
+     * Resolve a request. Approval grants minutes by raising bonusMinutesToday on
+     * the matching app rule inside the policy bundle, so the native gate picks
+     * it up on the next launch without a second source of truth.
+     */
+    @PluginMethod
+    public void resolveBonusRequest(PluginCall call) {
+        String id = call.getString("id");
+        Boolean approve = call.getBoolean("approve");
+        Integer minutes = call.getInt("minutes");
+        if (id == null || approve == null) {
+            call.reject("id and approve are required");
+            return;
+        }
+        int granted = minutes == null ? 15 : Math.max(1, Math.min(minutes, 180));
+        SharedPreferences p = store();
+        if (p == null) { call.reject("store unavailable"); return; }
+
+        boolean approved = approve;
+        try {
+            JSONArray arr = new JSONArray(p.getString("kidguard.bonus.requests.v1", "[]"));
+            String pkg = null;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject e = arr.getJSONObject(i);
+                if (id.equals(e.optString("id"))) {
+                    pkg = e.optString("packageName");
+                    e.put("status", approved ? "APPROVED" : "DENIED");
+                    e.put("resolvedAt", System.currentTimeMillis());
+                    e.put("grantedMinutes", approved ? granted : 0);
+                    break;
+                }
+            }
+            p.edit().putString("kidguard.bonus.requests.v1", arr.toString()).apply();
+
+            if (approved && pkg != null) {
+                String rawPolicy = p.getString("kidguard.policy.v1", null);
+                if (rawPolicy != null) {
+                    JSONObject policy = new JSONObject(rawPolicy);
+                    JSONArray apps = policy.optJSONArray("apps");
+                    if (apps != null) {
+                        for (int i = 0; i < apps.length(); i++) {
+                            JSONObject a = apps.getJSONObject(i);
+                            if (pkg.equals(a.optString("packageName"))) {
+                                int bonus = a.optInt("bonusMinutesToday", 0) + granted;
+                                a.put("bonusMinutesToday", bonus);
+                                a.put("bonusDay", KidGuardWatchPlugin.todayKey());
+                                break;
+                            }
+                        }
+                    }
+                    policy.put("version", policy.optInt("version", 0) + 1);
+                    p.edit().putString("kidguard.policy.v1", policy.toString()).apply();
+                }
+            }
+        } catch (Exception e) {
+            call.reject("failed to resolve");
+            return;
+        }
+        call.resolve();
+    }
+
     /**
      * Snapshot used as the local heartbeat: are the protections still running?
      * The parent's dashboard shows this instead of waiting for a server.

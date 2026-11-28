@@ -187,4 +187,27 @@ console.log('DecisionEngine tests');
   if (d.kind === 'BLOCK') assert.equal(d.reason, 'LIMIT_REACHED');
 }
 
-console.log('All 14 DecisionEngine tests passed.');
+// 15) Bonus minutes expire at midnight — a yesterday grant must not carry over.
+{
+  const day = new Date(2026, 10, 23).getTime();
+  const base = {
+    packageName: 'com.game.x', label: 'Game', blocked: false, windows: [] as TimeWindow[],
+    dailyLimitMinutes: 30, category: 'GAME' as const, addedAt: 0,
+  };
+  const records: UsageRecord[] = [
+    { packageName: 'com.game.x', dayEpoch: day, foregroundMs: 40 * 60_000, updatedAt: 0 },
+  ];
+  const withTodayBonus = policy({ apps: [{ ...base, bonusMinutesToday: 15, bonusDay: '2026-11-23' }] });
+  assert.equal(
+    new DecisionEngine(withTodayBonus, { now: () => MON, usageForPackage: usageFromRecords(records) })
+      .evaluate('com.game.x').kind,
+    'ALLOW'
+  );
+  const withYesterdayBonus = policy({ apps: [{ ...base, bonusMinutesToday: 15, bonusDay: '2026-11-22' }] });
+  const d = new DecisionEngine(withYesterdayBonus, { now: () => MON, usageForPackage: usageFromRecords(records) })
+    .evaluate('com.game.x');
+  assert.equal(d.kind, 'BLOCK');
+  if (d.kind === 'BLOCK') assert.equal(d.reason, 'LIMIT_REACHED');
+}
+
+console.log('All 15 DecisionEngine tests passed.');

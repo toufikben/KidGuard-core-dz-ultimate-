@@ -18,6 +18,8 @@ export interface AppRule {
   dailyLimitMinutes?: number | null;
   windows: TimeWindow[];
   bonusMinutesToday: number;
+  /** Local day the bonus was granted (YYYY-M-D). Older grants are ignored. */
+  bonusDay?: string;
   category: AppCategory;
   addedAt: number;
 }

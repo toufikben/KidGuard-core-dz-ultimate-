@@ -109,12 +109,13 @@ export class DecisionEngine {
       return { kind: 'BLOCK', reason: 'OUTSIDE_WINDOW', detail: rule.label };
     }
 
-    // 6) Daily limit + bonus.
+    // 6) Daily limit + bonus (bonus only counts on the day it was granted).
     const limit = rule?.dailyLimitMinutes ?? this.policy.global.defaultDailyLimitMinutes;
     if (limit != null && limit >= 0) {
       const dayEpoch = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       const usedMs = this.usageForPackage(packageName, dayEpoch);
-      const allowedMinutes = limit + (rule?.bonusMinutesToday ?? 0);
+      const bonus = bonusForToday(rule, now);
+      const allowedMinutes = limit + bonus;
       if (usedMs / 60_000 >= allowedMinutes) {
         return { kind: 'BLOCK', reason: 'LIMIT_REACHED', detail: rule?.label };
       }
@@ -177,6 +178,19 @@ export function usageFromRecords(records: UsageRecord[]) {
     records
       .filter((r) => r.packageName === pkg && r.dayEpoch === dayEpoch)
       .reduce((sum, r) => sum + r.foregroundMs, 0);
+}
+
+/**
+ * Bonus minutes count only on the day the parent granted them. A grant without
+ * a day stamp is treated as today's (older builds did not stamp it).
+ */
+function bonusForToday(rule: AppRule | undefined, now: Date): number {
+  if (!rule || !rule.bonusMinutesToday) return 0;
+  if (!rule.bonusDay) return rule.bonusMinutesToday;
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const d = now.getDate();
+  return rule.bonusDay === `${y}-${m}-${d}` ? rule.bonusMinutesToday : 0;
 }
 
 export function blockReasonLabel(reason: BlockReason, lang: 'ar' | 'fr' | 'en'): string {
