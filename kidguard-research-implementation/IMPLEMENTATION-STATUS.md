@@ -58,11 +58,12 @@
 - استبدال `window.prompt` لنقطة دخول PIN بحوار داخل التطبيق (متوافق مع WebView).
 - زر رجوع أندرويد يتنقل داخل التطبيق بدل إغلاقه فجأة.
 - إزالة مسافتين زائدتين من قائمة النطاقات المحجوبة (`porn.com`, `adult.com`).
+- SafeSearch CNAME rewrite محلي في النفق: استعلامات Google/Bing/YouTube/DuckDuckGo
+  تُجاب محلياً بـ CNAME+A يشيران إلى نقاط البحث الآمنة — لا وكيل، لا سجلات، لا إرسال للخارج.
 - 14/14 اختبار DecisionEngine، منها اختبارات جديدة للجدول والحد اليومي.
 
 ## ما لم يُنجز بعد (مراحل لاحقة)
 - مراقبة التثبيت/FCM heartbeat/Tamper الكاملة (R5).
-- SafeSearch CNAME rewrite (الأساس موجود، التوجيه غير مطبّق بعد في النفق).
 - Device Admin `<force-lock/>` (اختياري).
 - فيديو إفصاح Accessibility + رفع إقرارات Console.
 - رفع AAB الموقّع إلى Play Console (تم البناء في Actions فقط).

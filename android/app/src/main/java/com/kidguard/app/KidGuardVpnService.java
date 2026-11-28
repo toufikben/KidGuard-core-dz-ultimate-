@@ -41,6 +41,14 @@ public class KidGuardVpnService extends VpnService {
     private static final String PREFS = "kidguard_secure";
     private static final String POLICY_KEY = "kidguard.policy.v1";
 
+    // SafeSearch CNAME endpoints. DNS answers are rewritten locally; no traffic
+    // is proxied and no query is logged or sent to a third party.
+    private static final String SAFE_GOOGLE = "forcesafesearch.google.com";
+    private static final String SAFE_BING = "strict.bing.com";
+    private static final String SAFE_YOUTUBE_STRICT = "restrict.youtube.com";
+    private static final String SAFE_YOUTUBE_MODERATE = "restrictmoderate.youtube.com";
+    private static final String SAFE_DUCKDUCKGO = "safe.duckduckgo.com";
+
     private Thread worker;
     private volatile boolean running = false;
     private volatile boolean blockAllInternet = false;
@@ -152,6 +160,16 @@ public class KidGuardVpnService extends VpnService {
         FileOutputStream out = new FileOutputStream(tun.getFileDescriptor());
         ByteBuffer packet = ByteBuffer.allocate(32767);
         Set<String> blocked = loadBlockedDomains();
+        boolean safeSearchEnabled = false;
+        String safeSearchMode = "OFF";
+        JSONObject policyForSafe = readPolicy();
+        if (policyForSafe != null) {
+            JSONObject wf = policyForSafe.optJSONObject("webFilter");
+            if (wf != null) {
+                safeSearchEnabled = wf.optBoolean("safeSearch", false);
+                safeSearchMode = wf.optString("mode", "OFF");
+            }
+        }
         InetAddress upstream = null;
         try { upstream = InetAddress.getByName("1.1.1.1"); } catch (Exception ignored) { }
 
@@ -184,6 +202,17 @@ public class KidGuardVpnService extends VpnService {
                                 byte[] reply = buildUdpReply(raw, response);
                                 if (reply != null) out.write(reply);
                                 continue;
+                            }
+                        }
+                        if (safeSearchEnabled && name != null) {
+                            String target = safeCname(name, safeSearchMode);
+                            if (target != null) {
+                                byte[] answer = safeCnameResponse(payload, target);
+                                if (answer != null) {
+                                    byte[] reply = buildUdpReply(raw, answer);
+                                    if (reply != null) out.write(reply);
+                                    continue;
+                                }
                             }
                         }
                         try {
@@ -270,6 +299,77 @@ public class KidGuardVpnService extends VpnService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Map a search engine hostname to its SafeSearch CNAME target. */
+    private String safeCname(String host, String mode) {
+        boolean strict = "STRICT".equalsIgnoreCase(mode);
+        String h = host.toLowerCase(Locale.ROOT);
+        if (h.equals("google.com") || h.endsWith(".google.com")) return SAFE_GOOGLE;
+        if (h.equals("bing.com") || h.endsWith(".bing.com")) return SAFE_BING;
+        if (h.equals("youtube.com") || h.endsWith(".youtube.com") || h.equals("youtu.be")) {
+            return strict ? SAFE_YOUTUBE_STRICT : SAFE_YOUTUBE_MODERATE;
+        }
+        if (h.equals("duckduckgo.com") || h.endsWith(".duckduckgo.com")) return SAFE_DUCKDUCKGO;
+        return null;
+    }
+
+    /**
+     * Build a local DNS answer: CNAME to the SafeSearch endpoint plus its A
+     * record. Resolving the endpoint happens in the app process, which is
+     * excluded from the tunnel, so there is no recursion.
+     */
+    private byte[] safeCnameResponse(byte[] query, String target) {
+        try {
+            InetAddress addr = InetAddress.getByName(target);
+            byte[] ip = addr.getAddress();
+            if (ip.length != 4) return null;
+            int qEnd = 12;
+            while (qEnd < query.length && (query[qEnd] & 0xff) != 0) qEnd += (query[qEnd] & 0xff) + 1;
+            qEnd += 1;
+            int questionLen = Math.max(0, Math.min(query.length - qEnd, 4));
+            byte[] cname = encodeName(target);
+            byte[] question = Arrays.copyOfRange(query, qEnd, qEnd + questionLen);
+            int targetOffset = 12 + questionLen + 16;
+            int total = targetOffset + cname.length + 16 + 4;
+            ByteBuffer b = ByteBuffer.allocate(total);
+            b.put(query, 0, 2);                       // ID
+            b.put(new byte[]{ (byte)0x81, (byte)0x80 }); // QR=1, RD=1, RA=1, NOERROR
+            b.put(new byte[]{0, 1});                  // QDCOUNT
+            b.put(new byte[]{0, 2});                  // ANCOUNT
+            b.put(new byte[]{0, 0});                  // NSCOUNT
+            b.put(new byte[]{0, 0});                  // ARCOUNT
+            b.put(question);
+            // CNAME answer
+            b.put(new byte[]{ (byte)0xc0, 0x0c });    // NAME = pointer to question
+            b.put(new byte[]{0, 5});                  // TYPE CNAME
+            b.put(new byte[]{0, 1});                  // CLASS IN
+            b.putInt(300);                            // TTL 5 min
+            b.putShort((short) cname.length);
+            b.put(cname);
+            // A answer for the SafeSearch endpoint
+            int ptr = 0xc000 | targetOffset;
+            b.put(new byte[]{ (byte)((ptr >>> 8) & 0xff), (byte)(ptr & 0xff) });
+            b.put(new byte[]{0, 1});                  // TYPE A
+            b.put(new byte[]{0, 1});                  // CLASS IN
+            b.put(new byte[]{0, 0, 0, (byte)300});
+            b.put(new byte[]{0, 4});
+            b.put(ip);
+            return b.array();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private byte[] encodeName(String fqdn) {
+        String[] labels = fqdn.split("\\.");
+        ByteBuffer b = ByteBuffer.allocate(fqdn.length() + 2);
+        for (String label : labels) {
+            b.put((byte) label.length());
+            b.put(label.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        }
+        b.put((byte) 0);
+        return b.array();
     }
 
     /** Policy is stored encrypted by the WebView layer — read the same store. */
