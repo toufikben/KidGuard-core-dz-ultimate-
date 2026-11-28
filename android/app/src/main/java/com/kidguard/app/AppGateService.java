@@ -62,8 +62,10 @@ public class AppGateService extends AccessibilityService {
 
         String decision = evaluate(pkg, System.currentTimeMillis());
         if (decision != null) {
-            showBlockScreen(pkg, decision);
+            // Leave the blocked app first, then present the explanation on top.
+            // Reversed order would push the block screen straight to the back.
             performGlobalAction(GLOBAL_ACTION_HOME);
+            showBlockScreen(pkg, decision);
         }
     }
 
