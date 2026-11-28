@@ -253,4 +253,13 @@ public class AppGateService extends AccessibilityService {
 
     @Override
     public void onInterrupt() { }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        // Accessibility was switched off by the parent or the system. Record it
+        // so the dashboard shows the gate is no longer protecting.
+        KidGuardWatchPlugin.recordEvent(this, "GATE_DISABLED", getPackageName(),
+                "KidGuard", "أُوقفت خدمة إمكانية الوصول", true);
+        return super.onUnbind(intent);
+    }
 }

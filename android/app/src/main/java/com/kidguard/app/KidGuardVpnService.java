@@ -155,6 +155,19 @@ public class KidGuardVpnService extends VpnService {
         super.onDestroy();
     }
 
+    /**
+     * The parent (or the system) revoked VPN consent, or another VPN took over.
+     * Record it so the dashboard shows that filtering stopped — never restart
+     * silently, the parent must re-consent.
+     */
+    @Override
+    public void onRevoke() {
+        KidGuardWatchPlugin.recordEvent(this, "VPN_REVOKED", getPackageName(),
+                "KidGuard", "أُوقف اتصال الفلترة (سحب الموافقة أو VPN آخر)", true);
+        stopVpn();
+        super.onRevoke();
+    }
+
     private void runLoop() {
         FileInputStream in = new FileInputStream(tun.getFileDescriptor());
         FileOutputStream out = new FileOutputStream(tun.getFileDescriptor());

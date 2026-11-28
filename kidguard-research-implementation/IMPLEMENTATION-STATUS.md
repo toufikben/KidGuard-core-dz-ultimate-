@@ -61,10 +61,17 @@
 - SafeSearch CNAME rewrite محلي في النفق: استعلامات Google/Bing/YouTube/DuckDuckGo
   تُجاب محلياً بـ CNAME+A يشيران إلى نقاط البحث الآمنة — لا وكيل، لا سجلات، لا إرسال للخارج.
 - 14/14 اختبار DecisionEngine، منها اختبارات جديدة للجدول والحد اليومي.
+- R5 محلي (بلا خادم): `PackageWatchReceiver` يرصد التثبيت/الإزالة/التحديث من
+  بث `PACKAGE_ADDED`/`PACKAGE_REMOVED` (بلا `QUERY_ALL_PACKAGES`)، ويُسجّل
+  إيقاف البوابة (`onUnbind`) وسحب VPN (`onRevoke`) في المخزن المشفّر، ويعرضها
+  مركز الحماية تحت «إشارات الحماية» مع لقطة حالة الخدمات وعدّاد الإقلاع.
+- Device Admin اختياري بقفل الشاشة فقط (`<force-lock/>`) عبر `KidGuardAdminPlugin`،
+  بتفعيل صريح من حوار Android — لا مسح بيانات ولا سياسة كلمات مرور.
 
 ## ما لم يُنجز بعد (مراحل لاحقة)
-- مراقبة التثبيت/FCM heartbeat/Tamper الكاملة (R5).
-- Device Admin `<force-lock/>` (اختياري).
+- مراقبة التثبيت/FCM heartbeat عبر خادم (النسخة الحالية محلية بالكامل: الغياب
+  يُكتشف من حالة الخدمات وإشارات الإزالة، لا من نبض شبكي).
+- رفع AAB الموقّع إلى Play Console (تم البناء في Actions فقط).
 - فيديو إفصاح Accessibility + رفع إقرارات Console.
 - رفع AAB الموقّع إلى Play Console (تم البناء في Actions فقط).
 

@@ -105,6 +105,27 @@ const L = {
     usageGrant: 'منح الإذن', usageGranted: 'ممنوح', usageOpenSettings: 'فتح الإعدادات',
     usageMinutes: (n: number) => `${n} دقيقة اليوم`, usageUnknown: 'الوقت غير متاح',
     scheduleHint2: 'قطع الإنترنت فقط يعمل عبر VPN المحلي عند تفعيل فلترة المواقع.',
+    watchTitle: 'إشارات الحماية (R5)',
+    watchHint: 'تثبيت/إزالة التطبيقات، وسحب صلاحيات الحماية. رصد فقط — القرار لك.',
+    watchEmpty: 'لا توجد إشارات جديدة',
+    watchClear: 'مسح السجل',
+    healthTitle: 'حالة الخدمات الآن',
+    healthGate: 'حجب التطبيقات',
+    healthUsage: 'إحصاءات الاستخدام',
+    healthVpn: 'فلترة المواقع (VPN)',
+    healthDev: 'وضع المطوّر مفعّل',
+    healthUnknown: 'تثبيت من مصادر غير معروفة مفعّل',
+    on: 'يعمل', off: 'متوقف', warn: 'انتبه',
+    adminTitle: 'قفل الشاشة عن بُعد (اختياري)',
+    adminHint: 'يُفعّل بإذن صريح من إعدادات Android. الصلاحية الوحيدة: قفل الشاشة. لا مسح بيانات ولا تغيير كلمة مرور.',
+    adminEnable: 'تفعيل', adminActive: 'مفعّل', adminLock: 'قفل الشاشة الآن',
+    watchTypes: {
+      PACKAGE_INSTALLED: 'تثبيت تطبيق',
+      PACKAGE_REMOVED: 'إزالة تطبيق',
+      PACKAGE_UPDATED: 'تحديث تطبيق',
+      GATE_DISABLED: 'إيقاف بوابة الحجب',
+      VPN_REVOKED: 'إيقاف فلترة المواقع',
+    } as Record<string, string>,
   },
   fr: {
     title: 'Centre de protection', subtitle: 'Gérez ce que votre enfant peut ouvrir et voir',
@@ -140,6 +161,27 @@ const L = {
     usageGrant: 'Accorder', usageGranted: 'Accordé', usageOpenSettings: 'Ouvrir les réglages',
     usageMinutes: (n: number) => `${n} min aujourd’hui`, usageUnknown: 'Temps indisponible',
     scheduleHint2: 'Couper Internet seulement fonctionne via le VPN local quand le filtrage web est actif.',
+    watchTitle: 'Signaux de protection (R5)',
+    watchHint: 'Installations, désinstallations et retrait des protections. Détection seulement — vous décidez.',
+    watchEmpty: 'Aucun nouveau signal',
+    watchClear: 'Effacer',
+    healthTitle: 'État des services',
+    healthGate: 'Blocage des apps',
+    healthUsage: 'Statistiques d’usage',
+    healthVpn: 'Filtrage web (VPN)',
+    healthDev: 'Mode développeur activé',
+    healthUnknown: 'Installation de sources inconnues activée',
+    on: 'Actif', off: 'Inactif', warn: 'Attention',
+    adminTitle: 'Verrouillage à distance (optionnel)',
+    adminHint: 'Activé via l’écran Android, avec votre accord explicite. Seule permission : verrouiller l’écran. Pas d’effacement, pas de mot de passe.',
+    adminEnable: 'Activer', adminActive: 'Activé', adminLock: 'Verrouiller maintenant',
+    watchTypes: {
+      PACKAGE_INSTALLED: 'Application installée',
+      PACKAGE_REMOVED: 'Application retirée',
+      PACKAGE_UPDATED: 'Application mise à jour',
+      GATE_DISABLED: 'Blocage désactivé',
+      VPN_REVOKED: 'Filtrage web arrêté',
+    } as Record<string, string>,
   },
   en: {
     title: 'Protection Center', subtitle: 'Control what your child can open and view',
@@ -175,6 +217,27 @@ const L = {
     usageGrant: 'Grant access', usageGranted: 'Granted', usageOpenSettings: 'Open settings',
     usageMinutes: (n: number) => `${n} min today`, usageUnknown: 'Time unavailable',
     scheduleHint2: 'Cut internet only works through the local VPN when web filtering is enabled.',
+    watchTitle: 'Protection signals (R5)',
+    watchHint: 'App installs, removals and protection being switched off. Detection only — you decide.',
+    watchEmpty: 'No new signals',
+    watchClear: 'Clear log',
+    healthTitle: 'Service status now',
+    healthGate: 'App blocking',
+    healthUsage: 'Usage stats',
+    healthVpn: 'Web filtering (VPN)',
+    healthDev: 'Developer mode enabled',
+    healthUnknown: 'Unknown-source installs enabled',
+    on: 'Active', off: 'Inactive', warn: 'Attention',
+    adminTitle: 'Remote screen lock (optional)',
+    adminHint: 'Activated through Android’s own dialog with your explicit consent. Only permission: lock the screen. No wipe, no password change.',
+    adminEnable: 'Enable', adminActive: 'Enabled', adminLock: 'Lock screen now',
+    watchTypes: {
+      PACKAGE_INSTALLED: 'App installed',
+      PACKAGE_REMOVED: 'App removed',
+      PACKAGE_UPDATED: 'App updated',
+      GATE_DISABLED: 'App blocking disabled',
+      VPN_REVOKED: 'Web filtering stopped',
+    } as Record<string, string>,
   },
 };
 
@@ -220,6 +283,59 @@ export const ProtectionCenter: React.FC<Props> = ({
   const [nativeGate, setNativeGate] = useState<boolean | null>(null);
   const [usageGranted, setUsageGranted] = useState<boolean | null>(null);
   const [usageMinutes, setUsageMinutes] = useState<Record<string, number>>({});
+  const [watchEvents, setWatchEvents] = useState<
+    Array<{ id: string; type: string; label: string; detail: string; warning: boolean; at: number }>
+  >([]);
+  const [health, setHealth] = useState<Record<string, boolean | number> | null>(null);
+  const [adminActive, setAdminActive] = useState<boolean | null>(null);
+
+  const adminBridge = () =>
+    (window as unknown as {
+      KidGuardAdmin?: {
+        status: () => Promise<{ active: boolean }>;
+        request: () => Promise<void>;
+        lockNow: () => Promise<{ locked: boolean; reason?: string }>;
+      };
+    }).KidGuardAdmin;
+
+  const refreshAdmin = () => {
+    if (!Capacitor.isNativePlatform()) return;
+    void adminBridge()?.status().then((s) => setAdminActive(s.active)).catch(() => setAdminActive(null));
+  };
+
+  const watchBridge = () =>
+    (window as unknown as {
+      KidGuardWatch?: {
+        events: () => Promise<{ events: Array<Record<string, unknown>> }>;
+        health: () => Promise<Record<string, boolean | number>>;
+        clear: () => Promise<void>;
+      };
+    }).KidGuardWatch;
+
+  const refreshWatch = () => {
+    if (!Capacitor.isNativePlatform()) return;
+    const bridge = watchBridge();
+    if (!bridge) return;
+    void bridge
+      .events()
+      .then(({ events }) => {
+        setWatchEvents(
+          (events ?? [])
+            .filter((e) => typeof e.id === 'string')
+            .map((e) => ({
+              id: String(e.id),
+              type: String(e.type ?? ''),
+              label: String(e.label ?? ''),
+              detail: String(e.detail ?? ''),
+              warning: Boolean(e.warning),
+              at: Number(e.at ?? 0),
+            }))
+            .slice(0, 30)
+        );
+      })
+      .catch(() => undefined);
+    void bridge.health().then(setHealth).catch(() => setHealth(null));
+  };
 
   const refreshUsage = () => {
     if (!Capacitor.isNativePlatform()) return;
@@ -252,6 +368,8 @@ export const ProtectionCenter: React.FC<Props> = ({
       .then((v) => { if (alive) setNativeGate(v ?? null); })
       .catch(() => { if (alive) setNativeGate(null); });
     refreshUsage();
+    refreshWatch();
+    refreshAdmin();
     return () => { alive = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -981,6 +1099,117 @@ export const ProtectionCenter: React.FC<Props> = ({
                   </Button>
                 )}
               </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t.watchTitle}</h3>
+                <p className="mt-1 text-[11px] leading-5 text-slate-500">{t.watchHint}</p>
+              </div>
+              {watchEvents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void watchBridge()?.clear().then(refreshWatch).catch(() => undefined);
+                  }}
+                  className="min-h-[44px] shrink-0 rounded-lg px-3 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {t.watchClear}
+                </button>
+              )}
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+              <span className={`rounded-lg px-2 py-1.5 font-semibold ${
+                health?.gateEnabled ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+              }`}>
+                {t.healthGate}: {health?.gateEnabled ? t.on : t.off}
+              </span>
+              <span className={`rounded-lg px-2 py-1.5 font-semibold ${
+                health?.vpnConfigured ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}>
+                {t.healthVpn}: {health?.vpnConfigured ? t.on : t.off}
+              </span>
+              <span className={`rounded-lg px-2 py-1.5 font-semibold ${
+                health?.usageAccess ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}>
+                {t.healthUsage}: {health?.usageAccess ? t.on : t.off}
+              </span>
+              {health?.developerMode ? (
+                <span className="rounded-lg bg-amber-50 px-2 py-1.5 font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  {t.healthDev}
+                </span>
+              ) : null}
+              {health?.unknownSources ? (
+                <span className="rounded-lg bg-amber-50 px-2 py-1.5 font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  {t.healthUnknown}
+                </span>
+              ) : null}
+            </div>
+
+            {watchEvents.length === 0 ? (
+              <p className="mt-3 rounded-lg border border-dashed border-slate-300 p-3 text-center text-xs text-slate-500 dark:border-slate-700">
+                {t.watchEmpty}
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {watchEvents.slice(0, 12).map((e) => (
+                  <li
+                    key={e.id}
+                    className={`rounded-lg border p-2 text-xs ${
+                      e.warning
+                        ? 'border-amber-200 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/30'
+                        : 'border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {t.watchTypes[e.type] ?? e.type}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-slate-400">
+                        {e.at ? new Date(e.at).toLocaleString() : ''}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-slate-600 dark:text-slate-300" dir="auto">
+                      {e.label}
+                    </p>
+                    {e.detail && (
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{e.detail}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t.adminTitle}</h3>
+            <p className="mt-1 text-[11px] leading-5 text-slate-500">{t.adminHint}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {adminActive ? (
+                <>
+                  <Badge tone="success">{t.adminActive}</Badge>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void adminBridge()?.lockNow().then(refreshAdmin).catch(() => undefined);
+                    }}
+                  >
+                    {t.adminLock}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    void adminBridge()?.request().catch(() => undefined);
+                  }}
+                >
+                  {t.adminEnable}
+                </Button>
+              )}
             </div>
           </Card>
 

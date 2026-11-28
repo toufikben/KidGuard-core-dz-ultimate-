@@ -75,6 +75,32 @@
             </intent-filter>
         </receiver>
 
+        <!-- R2 §6: optional force-lock Device Admin. Force-lock only. -->
+        <receiver
+            android:name=".KidGuardDeviceAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- R5: install/removal signals (detection only, no auto-action) -->
+        <receiver
+            android:name=".PackageWatchReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <!-- Unified protection foreground service (R2 §3) -->
         <service
             android:name=".KidGuardForegroundService"

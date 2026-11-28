@@ -21,6 +21,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KidGuardControlPlugin.class);
         registerPlugin(GateStatusPlugin.class);
         registerPlugin(KidGuardUsagePlugin.class);
+        registerPlugin(KidGuardWatchPlugin.class);
+        registerPlugin(KidGuardAdminPlugin.class);
         super.onCreate(savedInstanceState);
         configureSystemBars();
         maybeRequestNotificationPermission();

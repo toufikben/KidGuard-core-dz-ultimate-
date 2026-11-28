@@ -67,6 +67,8 @@ Console asks why `FOREGROUND_SERVICE_SPECIAL_USE` is needed. Answer:
 | Background location | Declared — "geofence safety alerts to parent" |
 | `ACCESS_FINE_LOCATION` | Declared — coarse cannot resolve school/home geofences |
 | Usage access (`PACKAGE_USAGE_STATS`) | Declared — "aggregate daily foreground duration per app for parent-set screen-time limits. No event-level history, no screen content, no sharing." Parent grants in Settings → Usage access via in-app button. |
+| Device Admin | **Not** a Device Owner. Optional `force-lock` only, activated by the parent in Android's own dialog. No wipe-data, no password policy, no camera policy, no app suspension. Explain in the declaration: "parent-initiated remote screen lock". **Risk note:** Play restricts `BIND_DEVICE_ADMIN` to enterprise/security use cases; if review objects, remove the receiver from the manifest — nothing else in the app depends on it. |
+| Package visibility | No `QUERY_ALL_PACKAGES`. Install/removal detection uses the `PACKAGE_ADDED`/`PACKAGE_REMOVED` broadcast, which names a single package; no package enumeration. |
 | Data safety | Location, App activity, Device ID (FCM token), Diagnostics. No third-party sharing. |
 
 ## 7. What must NOT appear in the listing
