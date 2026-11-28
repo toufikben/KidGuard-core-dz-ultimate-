@@ -1,0 +1,136 @@
+# KidGuard v1.5 — Coverage Ledger
+
+Build: GitHub Actions run 46152237729, commit 81f8104, signed release APK.
+Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell getprop ro.build.version.release`.
+
+## Screens (S)
+- S-01 Splash / role gate (App.tsx role state, persisted)
+- S-02 Parent Dashboard — map tab (`ParentDashboard.tsx`)
+- S-03 Parent Dashboard — zones tab
+- S-04 Parent Dashboard — alerts tab
+- S-05 Parent Dashboard — health tab
+- S-06 Parent Dashboard — pairing tab
+- S-07 Parent Dashboard — settings tab / SettingsModal
+- S-08 **Protection Center** (`ProtectionCenter.tsx`) — apps tab
+- S-09 Protection Center — web tab
+- S-10 Protection Center — schedules tab
+- S-11 Protection Center — gate tab
+- S-12 Child view / SOS (`ChildView.tsx`)
+- S-13 Location rationale modal
+- S-14 Block screen (`BlockActivity.java`)
+- S-15 Android VPN consent dialog (system)
+- S-16 Android accessibility settings (system)
+
+## Controls (C) — enumerated from source
+### Global / Nav
+- C-01 Role switch PARENT ↔ CHILD (Navbar)
+- C-02 Language selector AR/FR/EN (Navbar)
+- C-03 Theme selector light/dark/system (Navbar)
+- C-04 Settings icon → PIN gate → SettingsModal
+- C-05 Online/offline indicator (read-only)
+- C-06 Back / hardware back (Android)
+
+### Parent Dashboard
+- C-07..C-11 Tab buttons: map / zones / alerts / health / pairing / **protection**
+- C-12 Add safe zone (SafeZoneForm)
+- C-13 Delete safe zone
+- C-14 Alert policy toggles (AlertPolicySettings)
+- C-15 Sync now
+- C-16 Siren toggle
+- C-17 Audio recording start/stop
+- C-18 Ping location / re-evaluate
+- C-19 Generate pairing code
+- C-20 Pair with code
+- C-21 Revoke device
+- C-22 Simulate-outside toggle (test affordance)
+- C-23 Health diagnostics modal
+
+### Protection Center (new)
+- C-24 Save policy button
+- C-25 Renew 30 days button
+- C-26 Mode toggle BLOCKLIST ↔ ALLOWLIST
+- C-27 App search input
+- C-28 Add app input + add button
+- C-29 Per-app block/allow toggle
+- C-30 Per-app daily limit numeric input
+- C-31 Per-app category select
+- C-32 Add time window button
+- C-33 Time window from/to selects
+- C-34 Time window day chips (7)
+- C-35 Delete window button
+- C-36 Web filter master toggle → triggers VPN bridge
+- C-37 Filter category toggles (7)
+- C-38 SafeSearch toggle
+- C-39 Block DoH toggle
+- C-40 Block QUIC toggle
+- C-41 Add custom blocked domain (input + enter/button)
+- C-42 Delete blocked domain
+- C-43 Delete allowed domain
+- C-44 Add schedule button (`window.confirm`)
+- C-45 Schedule name input
+- C-46 Schedule behavior select (4 values)
+- C-47 Schedule enabled toggle
+- C-48 Delete schedule
+- C-49 Verify PIN button
+- C-50 Open accessibility settings button (conditional: gate disabled)
+- C-51 VPN stop action in notification
+
+## Features (F)
+- F-01 Role/persistence (localStorage role key)
+- F-02 Geofence + risk engine + alerts
+- F-03 Location tracking (Geolocation + background service + notification)
+- F-04 Safe zones CRUD
+- F-05 Pairing / device revocation
+- F-06 Health diagnostics / offline queue
+- F-07 Siren + audio recording
+- F-08 **PBKDF2 PIN + rate limit + legacy migration**
+- F-09 **Encrypted policy store (Android Keystore) + web fallback**
+- F-10 **Deterministic DecisionEngine (policy expiry, allowlist, schedules, windows, limits)**
+- F-11 **AppGate AccessibilityService + BlockActivity**
+- F-12 **Local VPN DNS sinkhole + DoH/QUIC blocking**
+- F-13 **Transparency disclosures in-app and store listing**
+- F-14 **FGS restart on boot/update + notification**
+
+## Relationships (R) — shared state
+- R-01 C-24 Save policy → F-10 DecisionEngine → F-11 AppGateService (native reads `kidguard.policy.v1`)
+- R-02 C-26 mode / C-29 block toggle → F-10 → Block screen S-14
+- R-03 C-36 web toggle → F-12 VPN start/stop → Android consent S-15 → notification C-51
+- R-04 C-25 renew expiry → F-10 expiry branch (`POLICY_EXPIRED`)
+- R-05 C-04 PIN gate → F-08 → SettingsModal + Protection Center gate tab
+- R-06 C-01 role switch → F-01 → visible screens S-08..S-12
+- R-07 C-12/13 safe zones → F-02 risk → S-04 alerts
+- R-08 C-15 sync → F-06 offline queue → C-04 health
+- R-09 C-46 schedule behavior BLOCK_INTERNET_ONLY → F-12 VPN (currently NOT wired — gap)
+- R-10 C-49 legacy PIN verify → F-08 migration → persisted PBKDF2 hash
+
+## Scenarios (SC)
+- SC-01 Cold start → PARENT → map → protection center
+- SC-02 Cold start → CHILD view
+- SC-03 App backgrounded → foreground → state preserved
+- SC-04 Process death (`am force-stop`) → relaunch → policy persisted
+- SC-05 VPN consent granted → tunnel starts → notification visible → stop
+- SC-06 VPN consent denied → filtering off → no crash
+- SC-07 Accessibility disabled → gate card red → open settings button
+- SC-08 Accessibility enabled → launch blocked app → block screen
+- SC-09 Policy expired → all non-core apps blocked; dialer works
+- SC-10 Rotation (portrait ↔ landscape) on Protection Center
+- SC-11 Wrong PIN 5× → rate-limit lockout
+- SC-12 Offline → policy edits still saved locally
+- SC-13 Boot / MY_PACKAGE_REPLACED → service restarts with notification
+- SC-14 Logcat clean after every significant action (no crash/ANR)
+
+## First pass — executed 28 Nov 2026 (build 81f8104 / Actions 46152237729)
+| Case | Status | Evidence | Notes |
+|---|---|---|---|
+| TC-01 | PASS | `qa/artifacts/pc-apps-tab.png`, `pc-apps-tab.xml`, `tc01-saved.png`, `tc01-saved.txt` | Installed signed v1.5 (code 6), granted notifications + precise location, opened PARENT → Protection Center → apps tab. |
+| TC-02 | PASS | UI dump after `am force-stop` + relaunch showed `com.facebook.lite` still present with `محجوب: lite` | Policy persisted in encrypted store across process death. |
+| TC-03 / TC-04 | NOT VERIFIED | — | VPN consent flow not exercised in first pass. |
+| TC-05 | PARTIAL | `tc05-gate-tab.png`, `tc05-gate-tab.txt` | PIN gate card visible; accessibility status card exists below fold, not reached before device handoff. |
+| TC-06..TC-14 | NOT VERIFIED | — | — |
+| Global | FAIL → FIXED | repeated taps after back key opened `com.nabd.journal` / `com.facebook.lite` | Hardware back closed app; replaced with in-app back handling in `App.tsx`. Needs re-test. |
+| Native policy read | FAIL → FIXED | code review | VPN read plain prefs while `PolicyStore` writes encrypted prefs. Fixed; needs re-test. |
+| PIN entry | FAIL → FIXED | role switch produced no visible dialog | `window.prompt` replaced by in-app modal; needs re-test. |
+
+Device was released to launcher at user request before completing pass; full sweep resumes when device is available again.
+
+Status legend: NOT RUN / PASS(path) / FAIL(path) / BLOCKED(reason).

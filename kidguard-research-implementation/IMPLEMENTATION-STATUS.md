@@ -47,13 +47,25 @@
 - `npx cap sync android`: نجح
 - `gradlew compileDebugJavaWithJavac` (JDK 21): **BUILD SUCCESSFUL** (84 task)
 
+## ما أُنجز لاحقاً (بعد فحص الجهاز 28 نوفمبر)
+- UsageStatsManager عبر `KidGuardUsagePlugin` أصلي: إجمالي وقت الاستخدام اليومي
+  يُعرض داخل بطاقة كل تطبيق، ويُستخدم في `AppGateService` لتطبيق الحد اليومي
+  والوقت الإضافي (مع فشل آمن مفتوح عند غياب الإذن). إقرار الاستخدام مضاف للـ Play Console.
+- ربط `BLOCK_INTERNET_ONLY` بـ VPN المحلي: `App.tsx` يبدأ/يوقف النفق عند تطابق
+  الجدول، و`KidGuardVpnService` يسقط كل الحزم أثناء الجدول.
+- إصلاح خلل حقيقي: النفق كان يقرأ السياسة من تخزين غير مشفّر بينما `PolicyStore`
+  يكتب في `EncryptedSharedPreferences` — النطاقات المخصصة لم تُطبّق أبداً.
+- استبدال `window.prompt` لنقطة دخول PIN بحوار داخل التطبيق (متوافق مع WebView).
+- زر رجوع أندرويد يتنقل داخل التطبيق بدل إغلاقه فجأة.
+- إزالة مسافتين زائدتين من قائمة النطاقات المحجوبة (`porn.com`, `adult.com`).
+- 14/14 اختبار DecisionEngine، منها اختبارات جديدة للجدول والحد اليومي.
+
 ## ما لم يُنجز بعد (مراحل لاحقة)
-- UsageStatsManager عبر plugin أصلي للوقت الفعلي (يُحسب حالياً من السياسة + bonus).
 - مراقبة التثبيت/FCM heartbeat/Tamper الكاملة (R5).
 - SafeSearch CNAME rewrite (الأساس موجود، التوجيه غير مطبّق بعد في النفق).
 - Device Admin `<force-lock/>` (اختياري).
 - فيديو إفصاح Accessibility + رفع إقرارات Console.
-- بناء AAB موقّع.
+- رفع AAB الموقّع إلى Play Console (تم البناء في Actions فقط).
 
 ## ملاحظة أمان مهمة
 النفق يحجب `udp/443` كلياً (QUIC) — قد يؤثر على بعض التطبيقات التي لا ترجع

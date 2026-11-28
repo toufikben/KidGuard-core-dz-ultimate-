@@ -36,7 +36,10 @@ import { checkPinGate } from './services/SecurityUtils';
 import { ProtectionStateService } from './services/ProtectionStateService';
 import { ProtectionCenter } from './components/ProtectionCenter';
 import { migrateLegacyStorage } from './services/SecureStore';
+import { PolicyStore } from './services/PolicyStore';
+import { isInternetBlockingSchedule } from './services/DecisionEngine';
 import { BlockEvent } from './types/protection';
+import { Button, inputClass } from './components/ui/primitives';
 
 const SAFE_ZONES_KEY = 'kidguard_safe_zones';
 const ROLE_KEY = 'kidguard_role';
@@ -115,6 +118,12 @@ export default function App() {
   >('map');
   const [blockEvents, setBlockEvents] = useState<BlockEvent[]>([]);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [pinRequest, setPinRequest] = useState<{
+    scope: string;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinError, setPinError] = useState('');
   const [geoError, setGeoError] = useState<string | null>(null);
   const [locationPermissionReady, setLocationPermissionReady] = useState(!Capacitor.isNativePlatform());
   const [showLocationRationale, setShowLocationRationale] = useState(false);
@@ -447,6 +456,68 @@ export default function App() {
     };
   }, [isSimulatingOutside, safeZones, runEvaluation, lang, locationPermissionReady]);
 
+  // R6: a BLOCK_INTERNET_ONLY schedule drives the local VPN. The VPN is still
+  // started only with the parent's explicit Android consent — this effect just
+  // requests/stops the tunnel, never bypasses that consent.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const bridge = (window as unknown as {
+      KidGuardVpn?: { start: () => Promise<void>; stop: () => Promise<void> };
+    }).KidGuardVpn;
+    if (!bridge) return;
+    let disposed = false;
+    let wasBlocking = false;
+    let appStateHandleRef: { remove: () => void } | null = null;
+
+    const sync = async () => {
+      if (disposed) return;
+      const policy = await PolicyStore.getInstance().load();
+      const blocking = policy.webFilter.enabled || isInternetBlockingSchedule(policy, new Date());
+      if (blocking === wasBlocking) return;
+      wasBlocking = blocking;
+      try {
+        await (blocking ? bridge.start() : bridge.stop());
+      } catch (error) {
+        console.warn('[VPN] schedule sync failed', error);
+      }
+    };
+
+    void sync();
+    const timer = window.setInterval(() => void sync(), 60_000);
+    const onActive = () => void sync();
+    CapApp.addListener('appStateChange', onActive).then((h) => {
+      if (!disposed) appStateHandleRef = h;
+      else h.remove();
+    });
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      appStateHandleRef?.remove();
+    };
+  }, []);
+
+  // Android hardware back: unwind in-app surfaces before exiting. Without this
+  // the WebView finishes the activity immediately and the launcher/other apps
+  // appear, which users experience as "the app closed by itself".
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => void } | null = null;
+    CapApp.addListener('backButton', () => {
+      if (pinRequest) {
+        cancelPinRequest();
+      } else if (isSettingsModalOpen) {
+        setIsSettingsModalOpen(false);
+      } else if (showLocationRationale) {
+        setShowLocationRationale(false);
+      } else if (role === 'PARENT' && parentActiveTab !== 'map') {
+        setParentActiveTab('map');
+      } else {
+        void CapApp.exitApp();
+      }
+    }).then((h) => { handle = h; });
+    return () => handle?.remove();
+  }, [pinRequest, isSettingsModalOpen, showLocationRationale, role, parentActiveTab]);
+
   useEffect(() => {
     const checkDeviceHealth = () => {
       const diagnostics = healthMonitor.getHealthDiagnostics(location);
@@ -592,29 +663,43 @@ export default function App() {
 
   const askParentPin = async (scope: string): Promise<boolean> => {
     if (!alertPolicy.parentPinHash || pinUnlocked) return true;
-    const entered = window.prompt(
-      lang === 'ar' ? 'أدخل رمز PIN الخاص بالوالد:' : lang === 'fr' ? 'Entrez le code PIN parent :' : 'Enter parent PIN:'
-    );
-    if (!entered) return false;
-    const res = await checkPinGate(scope, entered, alertPolicy.parentPinHash);
+    setPinDraft('');
+    setPinError('');
+    return new Promise<boolean>((resolve) => {
+      setPinRequest({ scope, resolve });
+    });
+  };
+
+  const submitPinRequest = async () => {
+    if (!pinRequest) return;
+    const res = await checkPinGate(pinRequest.scope, pinDraft, alertPolicy.parentPinHash ?? '');
     if (res.ok === false) {
-      const msg =
+      setPinError(
         res.retryAfterMs > 0
           ? lang === 'ar'
-            ? `محاولات كثيرة. حاول مرة أخرى بعد ${Math.ceil(res.retryAfterMs / 1000)} ثانية.`
+            ? `محاولات كثيرة. حاول بعد ${Math.ceil(res.retryAfterMs / 1000)} ثانية.`
             : `Too many attempts. Try again in ${Math.ceil(res.retryAfterMs / 1000)}s.`
           : lang === 'ar'
           ? 'رمز PIN غير صحيح'
           : lang === 'fr'
           ? 'Code PIN incorrect'
-          : 'Incorrect PIN';
-      window.alert(msg);
-      return false;
+          : 'Incorrect PIN'
+      );
+      return;
     }
-    // Transparently upgrade legacy SHA-256 hashes to PBKDF2.
     if (res.needsUpgrade) handleUpdateAlertPolicy({ parentPinHash: res.needsUpgrade });
     setPinUnlocked(true);
-    return true;
+    setPinRequest(null);
+    setPinDraft('');
+    pinRequest.resolve(true);
+  };
+
+  const cancelPinRequest = () => {
+    if (!pinRequest) return;
+    pinRequest.resolve(false);
+    setPinRequest(null);
+    setPinDraft('');
+    setPinError('');
   };
 
   const handleRoleChange = async (nextRole: DeviceRole) => {
@@ -659,6 +744,49 @@ export default function App() {
         isOnline={healthStatus.networkConnected}
         onOpenSettings={handleOpenSettings}
       />
+
+      {pinRequest && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang === 'ar' ? 'رمز PIN الخاص بالوالد' : 'Parent PIN'}
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+            <h2 className="text-lg font-bold text-slate-50">
+              {lang === 'ar' ? 'رمز PIN الخاص بالوالد' : lang === 'fr' ? 'Code PIN parent' : 'Parent PIN'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              {lang === 'ar'
+                ? 'مطلوب للمتابعة إلى إعدادات الوالد.'
+                : lang === 'fr'
+                ? 'Requis pour accéder aux réglages parentaux.'
+                : 'Required to continue to parent settings.'}
+            </p>
+            <input
+              autoFocus
+              type="password"
+              inputMode="numeric"
+              value={pinDraft}
+              onChange={(e) => { setPinDraft(e.target.value); setPinError(''); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') void submitPinRequest(); }}
+              aria-label={lang === 'ar' ? 'رمز PIN' : 'PIN'}
+              className={`${inputClass} mt-4 text-center text-lg tracking-[0.4em] dark:bg-slate-800 dark:text-slate-100`}
+            />
+            {pinError && (
+              <p role="alert" className="mt-2 text-xs font-semibold text-red-400">{pinError}</p>
+            )}
+            <div className="mt-5 flex gap-2">
+              <Button variant="ghost" onClick={cancelPinRequest} className="flex-1">
+                {lang === 'ar' ? 'إلغاء' : lang === 'fr' ? 'Annuler' : 'Cancel'}
+              </Button>
+              <Button onClick={() => void submitPinRequest()} disabled={pinDraft.length < 4} className="flex-1">
+                {lang === 'ar' ? 'تحقق' : lang === 'fr' ? 'Vérifier' : 'Verify'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <SettingsModal
         isOpen={isSettingsModalOpen}

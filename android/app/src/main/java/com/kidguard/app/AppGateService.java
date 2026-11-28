@@ -1,9 +1,14 @@
 package com.kidguard.app;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.AppOpsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Process;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
 import androidx.security.crypto.EncryptedSharedPreferences;
@@ -108,10 +113,24 @@ public class AppGateService extends AccessibilityService {
             if (rule != null && !matchesWindows(rule.optJSONArray("windows"), nowMs)) {
                 return "OUTSIDE_WINDOW";
             }
-            // Daily limits are tracked by the web layer / UsageStats plugin and
-            // written into the bundle as bonusMinutesToday. The native gate uses
-            // the precomputed "limitReached" flag when present.
-            if (rule != null && rule.optBoolean("limitReached", false)) return "LIMIT_REACHED";
+            // Daily limit comes from aggregate foreground time (UsageStats).
+            // Fail open when the parent has not granted usage access.
+            if (hasUsageAccess()) {
+                long limit = -1;
+                long bonus = 0;
+                if (rule != null) {
+                    limit = rule.optLong("dailyLimitMinutes", -1);
+                    bonus = rule.optLong("bonusMinutesToday", 0);
+                }
+                if (limit < 0) {
+                    JSONObject g = p.optJSONObject("global");
+                    if (g != null) limit = g.optLong("defaultDailyLimitMinutes", -1);
+                }
+                if (limit >= 0) {
+                    long usedMinutes = foregroundMinutesToday(pkg);
+                    if (usedMinutes >= limit + bonus) return "LIMIT_REACHED";
+                }
+            }
             return null;
         } catch (Exception e) {
             return null; // malformed policy -> fail open, never trap the device
@@ -180,6 +199,42 @@ public class AppGateService extends AccessibilityService {
     private boolean containsInt(JSONArray arr, int value) {
         for (int i = 0; i < arr.length(); i++) if (arr.optInt(i) == value) return true;
         return false;
+    }
+
+    private boolean hasUsageAccess() {
+        try {
+            AppOpsManager aom = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+            if (aom == null) return false;
+            int mode = aom.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private long foregroundMinutesToday(String pkg) {
+        try {
+            UsageStatsManager usm =
+                    (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+            if (usm == null) return 0;
+            java.util.Calendar start = java.util.Calendar.getInstance();
+            start.set(java.util.Calendar.HOUR_OF_DAY, 0);
+            start.set(java.util.Calendar.MINUTE, 0);
+            start.set(java.util.Calendar.SECOND, 0);
+            start.set(java.util.Calendar.MILLISECOND, 0);
+            java.util.List<UsageStats> stats = usm.queryUsageStats(
+                    UsageStatsManager.INTERVAL_DAILY,
+                    start.getTimeInMillis(),
+                    System.currentTimeMillis());
+            if (stats == null) return 0;
+            for (UsageStats s : stats) {
+                if (pkg.equals(s.getPackageName())) return s.getTotalTimeInForeground() / 60_000L;
+            }
+        } catch (Throwable ignored) { }
+        return 0;
     }
 
     private void showBlockScreen(String pkg, String reason) {

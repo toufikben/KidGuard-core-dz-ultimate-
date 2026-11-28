@@ -5,6 +5,7 @@ import {
   windowContains,
   scheduleMatches,
   usageFromRecords,
+  isInternetBlockingSchedule,
 } from '../src/services/DecisionEngine';
 import { PolicyBundle, Schedule, TimeWindow, UsageRecord } from '../src/types/protection';
 
@@ -154,4 +155,36 @@ console.log('DecisionEngine tests');
   assert.equal(bare.evaluate('com.other.app').kind, 'ALLOW');
 }
 
-console.log('All 12 DecisionEngine tests passed.');
+// 13) BLOCK_INTERNET_ONLY exposes the VPN requirement (native side mirrors this).
+{
+  const s: Schedule = {
+    id: 's3', name: 'Internet off', enabled: true, behavior: 'BLOCK_INTERNET_ONLY',
+    windows: [{ startMinuteOfDay: 8 * 60, endMinuteOfDay: 15 * 60, daysOfWeek: [1, 2, 3, 4, 5] }],
+    exceptPackages: [],
+  };
+  const p = policy({ schedules: [s] });
+  assert.equal(isInternetBlockingSchedule(p, MON), true);
+  assert.equal(isInternetBlockingSchedule(p, NIGHT), false);
+  assert.equal(isInternetBlockingSchedule({ ...p, schedules: [{ ...s, enabled: false }] }, MON), false);
+}
+
+// 14) Daily limit with bonus, via UsageStats-like records.
+{
+  const day = new Date(2026, 10, 23).getTime();
+  const p = policy({
+    apps: [{
+      packageName: 'com.game.x', label: 'Game', blocked: false, windows: [],
+      dailyLimitMinutes: 30, bonusMinutesToday: 15, category: 'GAME', addedAt: 0,
+    }],
+  });
+  const records = (minutes: number): UsageRecord[] =>
+    [{ packageName: 'com.game.x', dayEpoch: day, foregroundMs: minutes * 60_000, updatedAt: 0 }];
+  const e44 = new DecisionEngine(p, { now: () => MON, usageForPackage: usageFromRecords(records(44)) });
+  assert.equal(e44.evaluate('com.game.x').kind, 'ALLOW');
+  const e45 = new DecisionEngine(p, { now: () => MON, usageForPackage: usageFromRecords(records(45)) });
+  const d = e45.evaluate('com.game.x');
+  assert.equal(d.kind, 'BLOCK');
+  if (d.kind === 'BLOCK') assert.equal(d.reason, 'LIMIT_REACHED');
+}
+
+console.log('All 14 DecisionEngine tests passed.');

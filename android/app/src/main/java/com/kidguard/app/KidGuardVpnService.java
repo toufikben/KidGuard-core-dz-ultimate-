@@ -43,7 +43,9 @@ public class KidGuardVpnService extends VpnService {
 
     private Thread worker;
     private volatile boolean running = false;
+    private volatile boolean blockAllInternet = false;
     private ParcelFileDescriptor tun;
+    private SharedPreferences prefs;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -53,7 +55,10 @@ public class KidGuardVpnService extends VpnService {
             stopVpn();
             return START_NOT_STICKY;
         }
-        if (running) return START_STICKY;
+        if (running) {
+            blockAllInternet = shouldBlockAllInternet();
+            return START_STICKY;
+        }
         if (prepare(this) != null) {
             // User must approve in-app via VpnService.prepare() first.
             stopSelf();
@@ -64,6 +69,16 @@ public class KidGuardVpnService extends VpnService {
     }
 
     private void startVpn() {
+        try {
+            MasterKey key = new MasterKey.Builder(this)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+            prefs = EncryptedSharedPreferences.create(this, PREFS, key,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+        } catch (Exception e) {
+            prefs = null;
+        }
+        blockAllInternet = shouldBlockAllInternet();
         Builder b = new Builder()
                 .setSession("KidGuard — حماية الإنترنت")
                 .setMtu(1500)
@@ -148,6 +163,11 @@ public class KidGuardVpnService extends VpnService {
                 try { len = in.read(packet.array()); } catch (Exception e) { break; }
                 if (len <= 0) continue;
                 byte[] raw = Arrays.copyOf(packet.array(), len);
+
+                if (blockAllInternet) {
+                    blockAllInternet = shouldBlockAllInternet();
+                    if (blockAllInternet) continue; // bedtime: tunnel up, all traffic dropped
+                }
 
                 // IPv4 UDP -> DNS on port 53
                 if (raw.length >= 28 && (raw[0] >> 4) == 4 && (raw[9] & 0xff) == 17) {
@@ -252,13 +272,83 @@ public class KidGuardVpnService extends VpnService {
         }
     }
 
+    /** Policy is stored encrypted by the WebView layer — read the same store. */
+    private JSONObject readPolicy() {
+        SharedPreferences p = prefs != null ? prefs : getSharedPreferences(PREFS, MODE_PRIVATE);
+        String raw;
+        try {
+            raw = p.getString(POLICY_KEY, null);
+        } catch (Exception e) {
+            return null;
+        }
+        if (raw == null) return null;
+        try {
+            return new JSONObject(raw);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** True while an enabled BLOCK_INTERNET_ONLY schedule covers right now. */
+    private boolean shouldBlockAllInternet() {
+        JSONObject policy = readPolicy();
+        if (policy == null) return false;
+        JSONArray schedules = policy.optJSONArray("schedules");
+        if (schedules == null) return false;
+        long nowMs = System.currentTimeMillis();
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(nowMs);
+        int day = c.get(java.util.Calendar.DAY_OF_WEEK) - 1;
+        if (day == 0) day = 7;
+        int minute = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+        for (int i = 0; i < schedules.length(); i++) {
+            try {
+                JSONObject s = schedules.getJSONObject(i);
+                if (!s.optBoolean("enabled", false)) continue;
+                if (!"BLOCK_INTERNET_ONLY".equals(s.optString("behavior", ""))) continue;
+                JSONArray windows = s.optJSONArray("windows");
+                if (windows == null || !windowMatches(windows, day, minute)) continue;
+                return true;
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
+
+    private boolean windowMatches(JSONArray windows, int day, int minute) {
+        for (int i = 0; i < windows.length(); i++) {
+            try {
+                JSONObject w = windows.getJSONObject(i);
+                JSONArray days = w.optJSONArray("daysOfWeek");
+                if (days != null && days.length() > 0 && !containsInt(days, day)) continue;
+                int start = w.optInt("startMinuteOfDay", 0);
+                int end = w.optInt("endMinuteOfDay", 0);
+                if (start == end) continue;
+                if (start < end) {
+                    if (minute >= start && minute < end) return true;
+                } else {
+                    if (minute >= start) return true;
+                    if (minute < end) {
+                        int prev = day == 1 ? 7 : day - 1;
+                        if (days == null || days.length() == 0 || containsInt(days, prev)) return true;
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
+
+    private boolean containsInt(JSONArray arr, int value) {
+        for (int i = 0; i < arr.length(); i++) if (arr.optInt(i) == value) return true;
+        return false;
+    }
+
     private Set<String> loadBlockedDomains() {
         Set<String> set = new HashSet<>();
         // Baseline always-blocked: adult content + DNS-over-HTTPS endpoints.
         String[] base = {
             "pornhub.com", "xvideos.com", "xnxx.com", "redtube.com", "youporn.com",
-            "xhamster.com", "tube8.com", "spankbang.com", "brazzers.com", " porn.com",
-            "sex.com", " adult.com", "livejasmin.com", "chaturbate.com", "eporner.com",
+            "xhamster.com", "tube8.com", "spankbang.com", "brazzers.com", "porn.com",
+            "sex.com", "adult.com", "livejasmin.com", "chaturbate.com", "eporner.com",
             "dns.google", "cloudflare-dns.com", "mozilla.cloudflare-dns.com",
             "doh.opendns.com", "dns.quad9.net", "doh.cleanbrowsing.org",
             "dns.adguard.com", "doh.libredns.gr"
@@ -266,10 +356,8 @@ public class KidGuardVpnService extends VpnService {
         for (String s : base) set.add(s.trim().toLowerCase(Locale.ROOT));
 
         try {
-            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            String raw = p.getString(POLICY_KEY, null);
-            if (raw == null) return set;
-            JSONObject policy = new JSONObject(raw);
+            JSONObject policy = readPolicy();
+            if (policy == null) return set;
             JSONObject wf = policy.optJSONObject("webFilter");
             if (wf == null || !wf.optBoolean("enabled", false)) return set;
             JSONArray custom = wf.optJSONArray("customBlockedDomains");

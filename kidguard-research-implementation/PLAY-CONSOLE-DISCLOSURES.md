@@ -43,6 +43,14 @@ Upload a 30–60s video showing:
 > lists, SafeSearch enforcement). No browsing history is sent to our servers and
 > no remote tunnel is created. The parent can disable filtering at any time.
 
+## 4b. Usage access disclosure (required)
+> **Screen-time limits:** With the parent's permission, KidGuard reads the total
+> daily foreground duration of each app from Android's UsageStats API. This is
+> used only to enforce daily time limits the parent sets. KidGuard does not read
+> individual app events, notifications, screen content, or browsing history,
+> and this data never leaves the device. The parent can revoke access at any
+> time in Android Settings → Apps → Special app access → Usage access.
+
 ## 5. Foreground service — specialUse
 Console asks why `FOREGROUND_SERVICE_SPECIAL_USE` is needed. Answer:
 > The app runs a single persistent foreground service that combines continuous
@@ -58,6 +66,7 @@ Console asks why `FOREGROUND_SERVICE_SPECIAL_USE` is needed. Answer:
 | VPN | Declared + store text above |
 | Background location | Declared — "geofence safety alerts to parent" |
 | `ACCESS_FINE_LOCATION` | Declared — coarse cannot resolve school/home geofences |
+| Usage access (`PACKAGE_USAGE_STATS`) | Declared — "aggregate daily foreground duration per app for parent-set screen-time limits. No event-level history, no screen content, no sharing." Parent grants in Settings → Usage access via in-app button. |
 | Data safety | Location, App activity, Device ID (FCM token), Diagnostics. No third-party sharing. |
 
 ## 7. What must NOT appear in the listing

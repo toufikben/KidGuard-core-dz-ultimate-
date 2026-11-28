@@ -20,6 +20,12 @@
          BIND_VPN_SERVICE is enforced on the service declaration; no uses-permission needed. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- Screen-time limits: aggregate daily usage only. Special setting,
+         granted explicitly by the parent in Android Settings. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
