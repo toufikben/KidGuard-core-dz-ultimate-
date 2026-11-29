@@ -15,8 +15,6 @@ import { Language, translations } from '../translations';
 interface HealthDiagnosticsModalProps {
   health: HealthStatus;
   lang: Language;
-  onSyncNow: () => void;
-  pendingOfflineCount: number;
   lastKnownLocation?: LastKnownLocation | null;
   activeIncident?: ProtectionIncident | null;
 }
@@ -24,8 +22,6 @@ interface HealthDiagnosticsModalProps {
 export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
   health,
   lang,
-  onSyncNow,
-  pendingOfflineCount,
   lastKnownLocation = null,
   activeIncident = null,
 }) => {
@@ -139,26 +135,15 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
           <span className={`px-2 py-1 rounded-lg text-[10px] font-bold ${lastKnownLocation && !lastKnownLocation.isStale ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{lastKnownLocation && !lastKnownLocation.isStale ? 'موثوق حديث' : 'يتطلب تحقق'}</span>
         </div>
 
-        {/* Sync & Offline Queue */}
-        <div className="p-4 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between col-span-1 sm:col-span-2">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-teal-500/20 text-teal-400">
-              <RefreshCw className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">{t.offlineQueue}</p>
-              <p className="text-sm font-bold text-slate-200">
-                {pendingOfflineCount > 0 ? `${pendingOfflineCount} أحداث قيد الانتظار` : 'جميع الأحداث مزامنة'}
-              </p>
-            </div>
+        {/* Local-only notice — no network, no remote queue */}
+        <div className="p-4 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center gap-3 col-span-1 sm:col-span-2">
+          <div className="p-2 rounded-lg bg-teal-500/20 text-teal-400">
+            <ShieldCheck className="w-5 h-5" />
           </div>
-          <button
-            onClick={onSyncNow}
-            className="px-3 py-1.5 rounded-lg bg-emerald-600/30 text-emerald-300 hover:bg-emerald-600 hover:text-white border border-emerald-500/40 text-xs font-semibold flex items-center gap-1 transition-all"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            {t.syncNow}
-          </button>
+          <div>
+            <p className="text-sm font-bold text-slate-200">{t.localOnlyTitle}</p>
+            <p className="text-xs text-slate-400">{t.localOnlyBody}</p>
+          </div>
         </div>
       </div>
     </div>

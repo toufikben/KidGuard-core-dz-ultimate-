@@ -87,7 +87,7 @@ Privacy: Accessibility reads only the foreground app name — never screen text,
 KidGuard is not a covert tracking tool and does not replace emergency services. If you suspect real danger, contact local authorities immediately.
 
 ## 4) الكلمات المفتاحية / Tags (ASO)
-العربية: حماية الاطفال، تحكم ابوي، حد وقت الشاشة، حجب تطبيقات، فلترة مواقع، مناطق آمنة، تتبع موقع الطفل، بحث آمن
+العربية: حماية الاطفال، تحكم ابوي، حد وقت الشاشة، حجب تطبيقات، فلترة مواقع، مناطق آمنة، موقع محلي، بحث آمن
 Français: contrôle parental, temps d'écran, blocage applications, zones sûres, filtration web
 English: parental control, screen time, app blocker, safe zones, web filter, family safety
 

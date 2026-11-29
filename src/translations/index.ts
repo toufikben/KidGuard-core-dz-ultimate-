@@ -4,8 +4,8 @@ export const translations = {
   ar: {
     appName: 'كيدغارد بوست المطور - KidGuard Core DZ Pro',
     tagline: 'نظام حماية الطفل وتحديد الموقع الذكي الجغرافي',
-    roleParent: 'جهاز الوالد (مراقبة)',
-    roleChild: 'جهاز الطفل (تتبع)',
+    roleParent: 'وضع الإعداد (هذا الجهاز)',
+    roleChild: 'وضع الطفل (هذا الجهاز)',
     
     // States
     SAFE: 'آمن في المنطقة',
@@ -47,7 +47,6 @@ export const translations = {
     tabAlerts: 'سجل التنبيهات',
     tabHealth: 'مراقب صحة النظام',
     tabSettings: 'سياسة التنبيهات',
-    tabPairing: 'ربط الجهاز',
 
     // Safe Zone Manager
     addSafeZone: 'إضافة منطقة آمنة جديدة',
@@ -67,7 +66,7 @@ export const translations = {
     gpsStatus: 'خدمة تحديد الموقع GPS',
     networkStatus: 'الاتصال بالشبكة',
     batteryOptimization: 'وضع تحسين البطارية',
-    lastSync: 'آخر مزامنة مع السحابة',
+    lastSync: 'آخر تحديث محلي',
     mockLocationAlert: 'تحذير: تم اكتشاف موقع وهمي (Mock Location)!',
     tamperAlert: 'تحذير: تم اكتشاف محاولة العبث بالتطبيق!',
 
@@ -82,19 +81,9 @@ export const translations = {
     enableVibration: 'تفعيل الاهتزاز',
     resetOnReturn: 'إعادة ضبط التنبيهات تلقائياً عند العودة للمنطقة الآمنة',
 
-    // Pairing
-    pairingTitle: 'ربط جهاز الطفل بحساب الوالد',
-    scanCodeInfo: 'أدخل رمز الاقتران المكون من 6 أرقام في جهاز الطفل لإتمام الربط الآمن:',
-    pairingCode: 'رمز الاقتران الحالي',
-    devicePaired: 'الجهاز مقترن ومحمي بنجاح',
-    deviceNotPaired: 'الجهاز غير مقترن - يرجى إدخال الرمز',
-    enterCode: 'أدخل رمز الربط',
-    pairDeviceBtn: 'تأكيد الربط',
-
-    // Offline Queue
-    offlineQueue: 'طابور الأحداث دون إنترنت',
-    pendingEvents: 'أحداث قيد الانتظار للمزامنة',
-    syncNow: 'مزامنة الآن',
+    // Local-only notice
+    localOnlyTitle: 'التطبيق محلي بالكامل',
+    localOnlyBody: 'كل البيانات والقرارات على هذا الجهاز. لا خادم، لا مزامنة سحابية، لا مراقبة عن بُعد.',
     proTitle: 'KidGuard Pro',
     proSubtitle: 'ميزات متقدمة للآباء — الحماية الأساسية مجانية دائماً',
     proTrial: 'نسخة تجريبية مجانية 21 يوماً',
@@ -112,8 +101,8 @@ export const translations = {
   en: {
     appName: 'KidGuard Core DZ Pro',
     tagline: 'Smart Geofencing & Child Safety Protection System',
-    roleParent: 'Parent Device (Monitoring)',
-    roleChild: 'Child Device (Tracking)',
+    roleParent: 'Setup mode (this device)',
+    roleChild: 'Child mode (this device)',
 
     SAFE: 'Safe Inside Safe Zone',
     OUTSIDE_ZONE: 'Outside Safe Zone',
@@ -150,7 +139,6 @@ export const translations = {
     tabAlerts: 'Alert Log',
     tabHealth: 'Health Monitor',
     tabSettings: 'Alert Policy',
-    tabPairing: 'Device Pairing',
 
     addSafeZone: 'Add New Safe Zone',
     zoneName: 'Zone Name (e.g., School, Home)',
@@ -168,7 +156,7 @@ export const translations = {
     gpsStatus: 'GPS Location Service',
     networkStatus: 'Network Connectivity',
     batteryOptimization: 'Battery Optimization Mode',
-    lastSync: 'Last Cloud Sync',
+    lastSync: 'Last local refresh',
     mockLocationAlert: 'Warning: Mock Location Detected!',
     tamperAlert: 'Warning: App Tamper Attempt Detected!',
 
@@ -182,17 +170,8 @@ export const translations = {
     enableVibration: 'Enable vibration',
     resetOnReturn: 'Auto-reset alert policy when returned to Safe Zone',
 
-    pairingTitle: 'Pair Child Device with Parent Account',
-    scanCodeInfo: 'Enter the 6-digit pairing code on the child device to secure connection:',
-    pairingCode: 'Current Pairing Code',
-    devicePaired: 'Device Paired & Protected',
-    deviceNotPaired: 'Device Not Paired - Please enter code',
-    enterCode: 'Enter Pairing Code',
-    pairDeviceBtn: 'Confirm Pairing',
-
-    offlineQueue: 'Offline Event Queue',
-    pendingEvents: 'Events pending sync',
-    syncNow: 'Sync Now',
+    localOnlyTitle: 'Fully local app',
+    localOnlyBody: 'All data and decisions stay on this device. No server, no cloud sync, no remote monitoring.',
     proTitle: 'KidGuard Pro',
     proSubtitle: 'Advanced features for parents — core protection stays free',
     proTrial: 'Free 21-day trial',
@@ -209,8 +188,8 @@ export const translations = {
   fr: {
     appName: 'KidGuard Core DZ Pro',
     tagline: 'Système de Sécurité et Géofencing Intelligents pour Enfants',
-    roleParent: 'Appareil Parent (Surveillance)',
-    roleChild: 'Appareil Enfant (Suivi)',
+    roleParent: 'Mode configuration (cet appareil)',
+    roleChild: 'Mode enfant (cet appareil)',
 
     SAFE: 'En sécurité dans la zone',
     OUTSIDE_ZONE: 'Hors de la zone de sécurité',
@@ -247,7 +226,6 @@ export const translations = {
     tabAlerts: 'Journal d\'Alertes',
     tabHealth: 'Diagnostic Santé',
     tabSettings: 'Politique d\'Alerte',
-    tabPairing: 'Appairage Appareil',
 
     addSafeZone: 'Ajouter une Zone Sûre',
     zoneName: 'Nom de la Zone (ex: École, Maison)',
@@ -265,7 +243,7 @@ export const translations = {
     gpsStatus: 'Service de Positionnement GPS',
     networkStatus: 'Connexion Réseau',
     batteryOptimization: 'Mode d\'Optimisation Batterie',
-    lastSync: 'Dernière Mettre à Jour Nuage',
+    lastSync: 'Dernier rafraîchissement local',
     mockLocationAlert: 'Alerte: Fausse Position Détectée (Mock Location)!',
     tamperAlert: 'Alerte: Tentative d\'Altération de l\'Application!',
 
@@ -279,17 +257,8 @@ export const translations = {
     enableVibration: 'Activer la vibration',
     resetOnReturn: 'Réinitialisation automatique lors du retour',
 
-    pairingTitle: 'Appairer l\'appareil Enfant avec le compte Parent',
-    scanCodeInfo: 'Entrez le code d\'appairage à 6 chiffres sur l\'appareil enfant:',
-    pairingCode: 'Code d\'Appairage Actuel',
-    devicePaired: 'Appareil Appairé & Protégé',
-    deviceNotPaired: 'Appareil non appairé',
-    enterCode: 'Entrer le Code',
-    pairDeviceBtn: 'Confirmer l\'Appairage',
-
-    offlineQueue: 'File d\'Attente Hors Ligne',
-    pendingEvents: 'Événements en attente de synchro',
-    syncNow: 'Synchroniser',
+    localOnlyTitle: 'Application entièrement locale',
+    localOnlyBody: 'Toutes les données et décisions restent sur cet appareil. Aucun serveur, aucune synchronisation cloud, aucune surveillance à distance.',
     proTitle: 'KidGuard Pro',
     proSubtitle: 'Fonctions avancées pour les parents — la protection de base reste gratuite',
     proTrial: 'Essai gratuit de 21 jours',

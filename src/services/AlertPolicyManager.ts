@@ -2,7 +2,6 @@ import { AlertPolicyConfig, LocationPoint, LoggedAlert, RiskAssessment } from '.
 import { SmsService } from './SmsService';
 import { EmailService } from './EmailService';
 import { AudioService } from './AudioService';
-import { OfflineQueueService } from './OfflineQueueService';
 import { randomHex } from './SecurityUtils';
 import { secureGet, secureSet } from './SecureStore';
 
@@ -185,12 +184,7 @@ export class AlertPolicyManager {
         this.config.emailMode === 'MAILTO' ? 'MAILTO' : 'SMTP'
       );
       emailSent = res.success;
-      if (!res.success) {
-        OfflineQueueService.getInstance().enqueueEvent(
-          'RISK_HIGH', incidentId, 'child-local',
-          { kind: 'email', mode: this.config.emailMode, recipient: this.config.emailRecipient, childName: this.config.childName, reason, location },
-        );
-      }
+      if (!res.success) console.warn('[Alert] Email failed; alert kept in local history only');
     } else if (this.config.smsEnabled && this.config.parentPhone) {
       // SMS remains an explicit composer fallback only; no direct SMS is sent.
       const res = await SmsService.getInstance().sendAlertSms(this.config.parentPhone, this.config.childName, reason, location, 'CONFIRM');
@@ -237,14 +231,7 @@ export class AlertPolicyManager {
       location,
       'CONFIRM'
     );
-    if (!result.success) {
-      OfflineQueueService.getInstance().enqueueEvent(
-        'BATTERY_CRITICAL',
-        `battery_${now}`,
-        'child-local',
-        { kind: 'sms', phoneNumber: this.config.parentPhone, childName: this.config.childName, reason: `البطارية ${batteryLevel}%`, location },
-      );
-    }
+    if (!result.success) console.warn('[Alert] Battery SMS composer failed; nothing queued (local-only)');
     return result.success;
   }
 

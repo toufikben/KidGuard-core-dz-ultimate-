@@ -101,20 +101,6 @@ export interface HealthStatus {
   tamperDetected: boolean;
 }
 
-export interface DevicePairing {
-  kidId: string;
-  childName: string;
-  deviceToken: string;
-  pairingCode: string;
-  pairingCodeExpiresAt: number;
-  pairingAttempts: number;
-  pairedAt: number;
-  parentAccountId: string;
-  isPaired: boolean;
-  revokedAt: number | null;
-  sessionExpiresAt: number | null;
-}
-
 export interface LoggedAlert {
   id: string;
   incidentId: string;

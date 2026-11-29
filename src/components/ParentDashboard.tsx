@@ -6,7 +6,6 @@ import {
   MapPin,
   Bell,
   Activity,
-  Smartphone,
   Plus,
   Volume2,
   VolumeX,
@@ -21,7 +20,6 @@ import {
 } from 'lucide-react';
 import {
   AlertPolicyConfig,
-  DevicePairing,
   HealthStatus,
   KidState,
   LocationPoint,
@@ -37,7 +35,6 @@ import { MapView } from './MapView';
 import { SafeZoneForm } from './SafeZoneForm';
 import { AlertPolicySettings } from './AlertPolicySettings';
 import { HealthDiagnosticsModal } from './HealthDiagnosticsModal';
-import { PairingModal } from './PairingModal';
 import { ResponseCenter } from './ResponseCenter';
 
 interface ParentDashboardProps {
@@ -47,7 +44,6 @@ interface ParentDashboardProps {
   alertHistory: LoggedAlert[];
   healthStatus: HealthStatus;
   alertPolicy: AlertPolicyConfig;
-  pairingInfo: DevicePairing;
   locationHistory: LocationPoint[];
   lang: Language;
   onSaveSafeZone: (zone: Omit<SafeZone, 'id' | 'createdAt'>) => void;
@@ -57,17 +53,12 @@ interface ParentDashboardProps {
   onTriggerSiren: () => void;
   isSirenActive: boolean;
   onPingLocation: () => void;
-  onGenerateNewPairingCode: () => void;
-  onPairWithCode: (code: string) => boolean;
-  onRevokeDevice?: () => void;
-  onChildLocationChange?: (lat: number, lng: number) => void;
   onOpenSettings?: () => void;
-  activeTab?: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection';
-  onTabChange?: (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection') => void;
+  activeTab?: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'protection';
+  onTabChange?: (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'protection') => void;
   protectionSlot?: React.ReactNode;
   isPro?: boolean;
   onUpgrade?: () => void;
-  pendingOfflineCount?: number;
   activeIncident?: ProtectionIncident | null;
   lastKnownLocation?: LastKnownLocation | null;
   checkIn?: CheckInRequest | null;
@@ -83,7 +74,6 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   alertHistory,
   healthStatus,
   alertPolicy,
-  pairingInfo,
   locationHistory,
   lang,
   onSaveSafeZone,
@@ -93,17 +83,12 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   onTriggerSiren,
   isSirenActive,
   onPingLocation,
-  onGenerateNewPairingCode,
-  onPairWithCode,
-  onRevokeDevice,
-  onChildLocationChange,
   onOpenSettings,
   activeTab: externalActiveTab,
   onTabChange,
   protectionSlot,
   isPro = false,
   onUpgrade,
-  pendingOfflineCount = 0,
   activeIncident = null,
   lastKnownLocation = null,
   checkIn = null,
@@ -114,11 +99,11 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const t = translations[lang];
 
   const [internalTab, setInternalTab] = useState<
-    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection'
+    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'protection'
   >('map');
 
   const activeTab = externalActiveTab ?? internalTab;
-  const setActiveTab = (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection') => {
+  const setActiveTab = (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'protection') => {
     setInternalTab(tab);
     if (onTabChange) {
       onTabChange(tab);
@@ -426,24 +411,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         >
           <Activity className="w-4 h-4" />
           {t.tabHealth}
-          {pendingOfflineCount > 0 && (
-            <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-900 text-[10px] font-black">
-              {pendingOfflineCount}
-            </span>
-          )}
         </button>
 
-        <button
-          onClick={() => setActiveTab('pairing')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-            activeTab === 'pairing'
-              ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <Smartphone className="w-4 h-4" />
-          {t.tabPairing}
-        </button>
       </div>
 
       {/* 4. Tab Content View */}
@@ -462,7 +431,6 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               setSelectedMapCoords({ lat, lng });
               setShowAddZoneModal(true);
             }}
-            onChildLocationChange={onChildLocationChange}
           />
         </div>
       )}
@@ -608,19 +576,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
           health={healthStatus}
           lang={lang}
           onSyncNow={onSyncNow}
-          pendingOfflineCount={pendingOfflineCount}
           lastKnownLocation={lastKnownLocation}
           activeIncident={activeIncident}
-        />
-      )}
-
-      {activeTab === 'pairing' && (
-        <PairingModal
-          pairingInfo={pairingInfo}
-          onGenerateNewCode={onGenerateNewPairingCode}
-          onPairWithCode={onPairWithCode}
-          onRevokeDevice={onRevokeDevice}
-          lang={lang}
         />
       )}
 

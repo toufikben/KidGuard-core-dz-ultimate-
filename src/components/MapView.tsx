@@ -11,7 +11,6 @@ interface MapViewProps {
   childName: string;
   locationHistory: LocationPoint[];
   onSelectCoordinates?: (lat: number, lng: number) => void;
-  onChildLocationChange?: (lat: number, lng: number) => void;
 }
 
 // Haversine distance helper in meters
@@ -67,7 +66,6 @@ export const MapView: React.FC<MapViewProps> = ({
   childName,
   locationHistory,
   onSelectCoordinates,
-  onChildLocationChange,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -178,18 +176,12 @@ export const MapView: React.FC<MapViewProps> = ({
       });
 
       if (!childMarkerRef.current || !map.hasLayer(childMarkerRef.current)) {
+        // Fixed marker — dragging could fabricate "last reliable location".
         const marker = L.marker([childLat, childLng], {
           icon: customChildIcon,
-          draggable: true,
+          draggable: false,
           zIndexOffset: 1000,
         }).addTo(map);
-
-        marker.on('dragend', (e: L.DragEndEvent) => {
-          const newPos = e.target.getLatLng();
-          if (onChildLocationChange && isValidCoord(newPos.lat, newPos.lng)) {
-            onChildLocationChange(newPos.lat, newPos.lng);
-          }
-        });
 
         childMarkerRef.current = marker;
       } else {
@@ -386,7 +378,7 @@ export const MapView: React.FC<MapViewProps> = ({
     } catch (err) {
       console.warn('Leaflet map update caught transient error:', err);
     }
-  }, [location, safeZones, kidState, childName, locationHistory, onChildLocationChange, isAutoFollow]);
+  }, [location, safeZones, kidState, childName, locationHistory, isAutoFollow]);
 
   const handleRecenterOnChild = () => {
     if (mapRef.current) {

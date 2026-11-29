@@ -28,8 +28,6 @@ import { AlertPolicyManager } from './services/AlertPolicyManager';
 import { HealthMonitorService } from './services/HealthMonitorService';
 import { AudioService } from './services/AudioService';
 import { GpsFreshnessService } from './services/GpsFreshnessService';
-import { PairingService } from './services/PairingService';
-import { OfflineQueueService } from './services/OfflineQueueService';
 import { BackgroundLocationService } from './services/BackgroundLocationService';
 import { SmsService } from './services/SmsService';
 import { checkPinGate } from './services/SecurityUtils';
@@ -42,6 +40,8 @@ import { BlockEvent } from './types/protection';
 import { Button, inputClass } from './components/ui/primitives';
 import { EntitlementService, EntitlementState, BillingSnapshot } from './services/EntitlementService';
 import { ProScreen } from './components/ProScreen';
+import { Onboarding } from './components/Onboarding';
+import { ONBOARDING_KEY } from './config';
 
 const SAFE_ZONES_KEY = 'kidguard_safe_zones';
 const ROLE_KEY = 'kidguard_role';
@@ -138,12 +138,13 @@ export default function App() {
   const [isSirenActive, setIsSirenActive] = useState(false);
   const [isSimulatingOutside, setIsSimulatingOutside] = useState(false);
   const [parentActiveTab, setParentActiveTab] = useState<
-    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection'
+    'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'protection'
   >('map');
   const [blockEvents, setBlockEvents] = useState<BlockEvent[]>([]);
   const entitlementRef = useRef(EntitlementService.getInstance());
   const [proState, setProState] = useState<EntitlementState | null>(null);
   const [showPro, setShowPro] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [pinRequest, setPinRequest] = useState<{
     scope: string;
@@ -154,7 +155,6 @@ export default function App() {
   const [geoError, setGeoError] = useState<string | null>(null);
   const [locationPermissionReady, setLocationPermissionReady] = useState(!Capacitor.isNativePlatform());
   const [showLocationRationale, setShowLocationRationale] = useState(false);
-  const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
   const [isBgTracking, setIsBgTracking] = useState(false);
   const protectionState = ProtectionStateService.getInstance();
   const gpsFreshness = GpsFreshnessService.getInstance();
@@ -186,9 +186,6 @@ export default function App() {
   const alertPolicyManager = AlertPolicyManager.getInstance();
   const [alertPolicy, setAlertPolicy] = useState(alertPolicyManager.getConfig());
 
-  const pairingService = PairingService.getInstance();
-  const [pairingInfo, setPairingInfo] = useState(pairingService.getPairingInfo());
-
   const healthMonitor = HealthMonitorService.getInstance();
   const [healthStatus, setHealthStatus] = useState(
     healthMonitor.getHealthDiagnostics(location)
@@ -203,6 +200,8 @@ export default function App() {
       if (secure) setSafeZones(secure);
       else saveSafeZones(safeZonesRef.current);
       setProState(await entitlementRef.current.load());
+      const seen = await secureGet(ONBOARDING_KEY);
+      if (seen !== 'done') setShowOnboarding(true);
     })();
   }, []);
 
@@ -214,16 +213,6 @@ export default function App() {
   useEffect(() => {
     void secureSet(LANG_KEY, lang);
   }, [lang]);
-
-  // Refresh offline queue count
-  const refreshOfflineCount = useCallback(() => {
-    const count = OfflineQueueService.getInstance().getPendingEvents().length;
-    setPendingOfflineCount(count);
-  }, []);
-
-  useEffect(() => {
-    refreshOfflineCount();
-  }, [refreshOfflineCount]);
 
   const runEvaluation = useCallback(
     async (currentLoc: LocationPoint, zones: SafeZone[]) => {
@@ -269,7 +258,7 @@ export default function App() {
         assessment.state === 'EMERGENCY';
       if (shouldOpenIncident) {
         const incident = protectionState.startIncident(
-          pairingInfo.kidId || 'child-local',
+          'local-device',
           assessment.riskFactors[0] || assessment.state,
           protectionState.recordLocation(currentLoc, 'LIVE_GPS')
         );
@@ -296,25 +285,6 @@ export default function App() {
         }
       }
 
-      if (
-        assessment.state === 'DANGER' ||
-        assessment.state === 'EMERGENCY' ||
-        assessment.state === 'OUTSIDE_ZONE'
-      ) {
-        OfflineQueueService.getInstance().enqueueEvent(
-          assessment.state === 'EMERGENCY' ? 'EMERGENCY' : 'EXIT_CONFIRMED',
-          loggedAlert ? loggedAlert.incidentId : `inc_${Date.now()}`,
-          pairingInfo.kidId,
-          {
-            latitude: currentLoc.latitude,
-            longitude: currentLoc.longitude,
-            riskScore: assessment.riskScore,
-            state: assessment.state,
-          }
-        );
-        refreshOfflineCount();
-      }
-
       setHealthStatus(healthMonitor.getHealthDiagnostics(currentLoc));
       setRiskAssessment(assessment);
       setLastKnownLocation(protectionState.getLastKnownLocation());
@@ -324,9 +294,7 @@ export default function App() {
       healthStatus.batteryLevel,
       healthStatus.tamperDetected,
       lang,
-      pairingInfo.kidId,
       protectionState,
-      refreshOfflineCount,
     ]
   );
 
@@ -348,6 +316,7 @@ export default function App() {
       .then((status) => {
         const granted = status.location === 'granted' || status.coarseLocation === 'granted';
         setLocationPermissionReady(granted);
+        healthMonitor.setPermissionStatus('location', granted);
         setShowLocationRationale(!granted);
       })
       .catch((error) => {
@@ -363,6 +332,7 @@ export default function App() {
       });
       const granted = status.location === 'granted' || status.coarseLocation === 'granted';
       setLocationPermissionReady(granted);
+      healthMonitor.setPermissionStatus('location', granted);
       setShowLocationRationale(!granted);
       if (!granted) {
         setGeoError(
@@ -557,7 +527,8 @@ export default function App() {
   }, [pinRequest, isSettingsModalOpen, showLocationRationale, role, parentActiveTab]);
 
   useEffect(() => {
-    const checkDeviceHealth = () => {
+    const checkDeviceHealth = async () => {
+      await healthMonitor.refreshNativeState();
       const diagnostics = healthMonitor.getHealthDiagnostics(location);
       setHealthStatus(diagnostics);
       if (diagnostics.batteryLevel <= (alertPolicy.batteryAlertThreshold ?? 15)) {
@@ -568,21 +539,6 @@ export default function App() {
     const healthTimer = window.setInterval(checkDeviceHealth, 60_000);
     return () => window.clearInterval(healthTimer);
   }, [location, alertPolicy.batteryAlertThreshold, alertPolicy.batterySmsEnabled, alertPolicy.smsMode]);
-
-  const handleChildLocationChange = useCallback(
-    (lat: number, lng: number) => {
-      const updatedLoc: LocationPoint = {
-        ...location,
-        latitude: lat,
-        longitude: lng,
-        timestamp: Date.now(),
-      };
-      setLocation(updatedLoc);
-      setLocationHistory((hist) => [...hist.slice(-30), updatedLoc]);
-      runEvaluation(updatedLoc, safeZones);
-    },
-    [location, safeZones, runEvaluation]
-  );
 
   const handleSaveSafeZone = (zoneData: Omit<SafeZone, 'id' | 'createdAt'>) => {
     const newZone: SafeZone = {
@@ -628,21 +584,21 @@ export default function App() {
   };
 
   const handleSyncNow = async () => {
-    await OfflineQueueService.getInstance().syncQueue();
+    // Local-only refresh. No network, no remote queue.
+    await healthMonitor.refreshNativeState();
     setHealthStatus(healthMonitor.getHealthDiagnostics(location));
-    refreshOfflineCount();
   };
 
   const handleRequestCheckIn = () => {
-    const request = protectionState.requestCheckIn(pairingInfo.kidId || 'child-local');
+    const request = protectionState.requestCheckIn('local-device');
     setCheckIn(request);
     setActiveIncident(protectionState.getIncident());
   };
 
   const handleStartIncident = () => {
     const incident = protectionState.startIncident(
-      pairingInfo.kidId || 'child-local',
-      'Manually opened by the parent',
+      'local-device',
+      'Manually opened on this device',
       protectionState.getLastKnownLocation() ?? undefined
     );
     setActiveIncident(incident);
@@ -658,22 +614,6 @@ export default function App() {
     const response = protectionState.respondToCheckIn('CONFIRMED');
     setCheckIn(response);
     setActiveIncident(protectionState.getIncident());
-  };
-
-  const handleGenerateNewPairingCode = () => {
-    pairingService.generateNewPairingCode();
-    setPairingInfo(pairingService.getPairingInfo());
-  };
-
-  const handlePairWithCode = (code: string) => {
-    const success = pairingService.pairWithCode(code);
-    setPairingInfo(pairingService.getPairingInfo());
-    return success;
-  };
-
-  const handleRevokeDevice = () => {
-    pairingService.revokeDevice();
-    setPairingInfo(pairingService.getPairingInfo());
   };
 
   const handleTriggerSos = () => {
@@ -844,6 +784,7 @@ export default function App() {
         onUpdateAlertPolicy={handleUpdateAlertPolicy}
         healthStatus={healthStatus}
         role={role}
+        onReplayOnboarding={() => setShowOnboarding(true)}
       />
 
       <main className="pb-0 sm:pb-6">
@@ -861,7 +802,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Simulation banner */}
+        {/* Simulation banner — dev only; never ship a location-faking toggle */}
+        {import.meta.env.DEV && (
         <div className="bg-slate-900/90 border-b border-slate-800 py-2 px-4 text-center text-xs text-slate-400 flex items-center justify-center gap-4 flex-wrap">
           <span className="font-semibold text-slate-300">
             اختبار ومحاكاة الخروج من المنطقة الآمنة:
@@ -901,6 +843,7 @@ export default function App() {
               : 'محاكاة: الطفل داخل المنطقة الآمنة'}
           </button>
         </div>
+        )}
 
         {role === 'PARENT' ? (
           <ParentDashboard
@@ -910,7 +853,6 @@ export default function App() {
             alertHistory={alertHistory}
             healthStatus={healthStatus}
             alertPolicy={alertPolicy}
-            pairingInfo={pairingInfo}
             locationHistory={locationHistory}
             lang={lang}
             onSaveSafeZone={handleSaveSafeZone}
@@ -920,10 +862,6 @@ export default function App() {
             onTriggerSiren={handleToggleSiren}
             isSirenActive={isSirenActive}
             onPingLocation={() => runEvaluation(location, safeZones)}
-            onGenerateNewPairingCode={handleGenerateNewPairingCode}
-            onPairWithCode={handlePairWithCode}
-            onRevokeDevice={handleRevokeDevice}
-            onChildLocationChange={handleChildLocationChange}
             onOpenSettings={handleOpenSettings}
             activeTab={parentActiveTab}
             onTabChange={setParentActiveTab}
@@ -962,7 +900,6 @@ export default function App() {
             }
             isPro={proState ? entitlementRef.current.isPro(proState) : false}
             onUpgrade={() => setShowPro(true)}
-            pendingOfflineCount={pendingOfflineCount}
             activeIncident={activeIncident}
             lastKnownLocation={lastKnownLocation}
             checkIn={checkIn}
@@ -987,6 +924,16 @@ export default function App() {
           />
         )}
       </main>
+
+      {showOnboarding && (
+        <Onboarding
+          lang={lang}
+          onDone={() => {
+            void secureSet(ONBOARDING_KEY, 'done');
+            setShowOnboarding(false);
+          }}
+        />
+      )}
 
       {showPro && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm">

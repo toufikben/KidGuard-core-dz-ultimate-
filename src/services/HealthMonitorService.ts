@@ -5,10 +5,11 @@ import { SecurityChecker } from './SecurityChecker';
 export class HealthMonitorService {
   private static instance: HealthMonitorService;
   private lastLocationTimestamp: number | null = null;
-  private lastSyncTimestamp: number | null = Date.now();
+  private lastSyncTimestamp: number | null = null;
+  private protectionActive = false;
   private permissions = {
-    location: true,
-    notification: true,
+    location: false,
+    notification: false,
   };
 
   private constructor() {}
@@ -35,6 +36,35 @@ export class HealthMonitorService {
     this.permissions[permission] = granted;
   }
 
+  public setProtectionActive(active: boolean): void {
+    this.protectionActive = active;
+  }
+
+  public async refreshNativeState(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const w = window as unknown as {
+      KidGuardGate?: { isEnabled: () => Promise<{ enabled: boolean }> };
+      KidGuardVpn?: { status: () => Promise<{ running: boolean }> };
+    };
+    try {
+      if (w.KidGuardGate) {
+        const gate = await w.KidGuardGate.isEnabled();
+        this.protectionActive = gate.enabled === true;
+      }
+    } catch {
+      this.protectionActive = false;
+    }
+    try {
+      if (navigator.permissions?.query) {
+        const result = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
+        this.permissions.location = result.state === 'granted';
+      }
+    } catch {
+      // permission API unavailable — keep last known value
+    }
+    this.lastSyncTimestamp = Date.now();
+  }
+
   public getHealthDiagnostics(
     location: LocationPoint | null,
     batteryOverrideLevel?: number
@@ -48,7 +78,7 @@ export class HealthMonitorService {
     const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
     return {
-      protectionActive: true, // Foreground service active 24/7
+      protectionActive: this.protectionActive,
       gpsActive: !security.gpsDisabled && this.permissions.location,
       networkConnected: isOnline,
       batteryLevel: batteryStatus.level,

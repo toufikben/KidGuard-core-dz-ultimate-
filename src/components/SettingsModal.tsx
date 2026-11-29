@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { AlertPolicyConfig, HealthStatus, DeviceRole } from '../types';
 import { Language, translations } from '../translations';
+import { PLAY_STORE_URL } from '../config';
+import QRCode from 'qrcode';
 import { hashPin } from '../services/SecurityUtils';
 import { privacyDataService } from '../services/PrivacyDataService';
 import { SmsService } from '../services/SmsService';
@@ -43,6 +45,7 @@ interface SettingsModalProps {
   onUpdateAlertPolicy: (newConfig: Partial<AlertPolicyConfig>) => void;
   healthStatus?: HealthStatus;
   role: DeviceRole;
+  onReplayOnboarding?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -56,10 +59,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateAlertPolicy,
   healthStatus,
   role,
+  onReplayOnboarding,
 }) => {
   if (!isOpen) return null;
 
   const t = translations[lang];
+  const [qrDataUrl, setQrDataUrl] = React.useState('');
+  const [copyStatus, setCopyStatus] = React.useState('');
+
+  React.useEffect(() => {
+    void QRCode.toDataURL(PLAY_STORE_URL, { width: 220, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(''));
+  }, []);
+
+  const handleCopyLink = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(PLAY_STORE_URL);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = PLAY_STORE_URL;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        el.remove();
+      }
+      setCopyStatus(lang === 'ar' ? 'تم نسخ الرابط' : lang === 'fr' ? 'Lien copié' : 'Link copied');
+    } catch {
+      setCopyStatus(lang === 'ar' ? 'تعذّر نسخ الرابط' : lang === 'fr' ? 'Copie impossible' : 'Could not copy link');
+    }
+  };
 
   // Local state for policy form
   const [parentPhone, setParentPhone] = useState(alertPolicy.parentPhone);
@@ -130,8 +160,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleDeleteLocalData = async () => {
     const confirmed = window.confirm(
       lang === 'ar'
-        ? 'سيحذف هذا كل بيانات KidGuard المحلية، بما فيها الاقتران والمناطق والسجل. هل تريد المتابعة؟'
-        : 'This deletes all local KidGuard data, including pairing, zones, and history. Continue?'
+        ? 'سيحذف هذا كل بيانات KidGuard المحلية، بما فيها المناطق والسجل. هل تريد المتابعة؟'
+        : 'This deletes all local KidGuard data, including zones and history. Continue?'
     );
     if (!confirmed) return;
     await privacyDataService.deleteLocalData();
@@ -694,6 +724,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
 
+          {/* SECTION 3b: Play Store link + QR + onboarding replay */}
+          <section className="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 sm:p-5 space-y-3">
+            <h3 className="text-sm font-bold text-emerald-400 border-b border-slate-700/60 pb-2.5">
+              {lang === 'ar' ? 'التطبيق على Google Play' : lang === 'fr' ? 'L’application sur Google Play' : 'KidGuard on Google Play'}
+            </h3>
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              {qrDataUrl ? (
+                <img src={qrDataUrl} alt={lang === 'ar' ? 'رمز QR لرابط التطبيق' : 'QR code for the app link'} className="h-32 w-32 rounded-lg bg-white p-1.5" />
+              ) : (
+                <div className="h-32 w-32 rounded-lg bg-white/10" aria-hidden="true" />
+              )}
+              <div className="flex-1 space-y-2 text-center sm:text-start">
+                <p className="break-all font-mono text-[11px] text-slate-300">{PLAY_STORE_URL}</p>
+                <div className="flex flex-wrap justify-center sm:justify-start gap-2">
+                  <button type="button" onClick={() => void handleCopyLink()} className="min-h-[44px] rounded-xl bg-emerald-600/20 border border-emerald-500/40 px-4 text-xs font-bold text-emerald-200">
+                    {copyStatus || (lang === 'ar' ? 'نسخ الرابط' : lang === 'fr' ? 'Copier le lien' : 'Copy link')}
+                  </button>
+                  <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer" className="min-h-[44px] inline-flex items-center gap-1 rounded-xl bg-sky-600/20 border border-sky-500/40 px-4 text-xs font-bold text-sky-200">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {lang === 'ar' ? 'فتح المتجر' : lang === 'fr' ? 'Ouvrir' : 'Open'}
+                  </a>
+                </div>
+                {onReplayOnboarding && (
+                  <button type="button" onClick={onReplayOnboarding} className="min-h-[44px] rounded-xl border border-slate-600 px-4 text-xs font-bold text-slate-300">
+                    {lang === 'ar' ? 'إعادة عرض شرح التطبيق' : lang === 'fr' ? 'Revoir la présentation' : 'Replay intro'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
           {/* SECTION 4: Privacy & data controls */}
           <section className="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 sm:p-5 space-y-3">
             <h3 className="text-sm font-bold text-sky-400 border-b border-slate-700/60 pb-2.5">
@@ -701,8 +762,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
               {lang === 'ar'
-                ? 'يعمل KidGuard محليًا عند عدم توفر الخادم. لا تصدّر هذه الأداة أسرار PIN أو رموز الاقتران. احذف البيانات عند فقدان الجهاز أو قبل تسليمه لشخص آخر.'
-                : 'KidGuard works locally when the server is unavailable. Exports exclude PIN and pairing secrets. Delete data before handing the device to someone else.'}
+                ? 'KidGuard محلي بالكامل: لا سيرفر ولا مزامنة. التصدير يستبعد PIN. احذف البيانات قبل تسليم الجهاز لشخص آخر.'
+                : lang === 'fr'
+                ? 'KidGuard est entièrement local : aucun serveur, aucune synchronisation. L’export exclut le PIN. Supprimez les données avant de confier l’appareil.'
+                : 'KidGuard is fully local: no server, no sync. Exports exclude the PIN. Delete data before handing the device to someone else.'}
             </p>
             {privacyStatus && <p className="text-xs text-emerald-200 bg-emerald-950/40 border border-emerald-800/60 rounded-xl p-3">{privacyStatus}</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -730,7 +793,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div>
                 <h3 className="text-lg font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-l from-amber-100 via-yellow-200 to-emerald-200">حول KidGuard</h3>
-                <p className="mt-1 text-[11px] leading-5 text-slate-300">تطبيق مجاني للمساعدة في تعزيز سلامة الأطفال، بلا إعلانات أو رسوم اشتراك.</p>
+                <p className="mt-1 text-[11px] leading-5 text-slate-300">{lang === 'ar' ? 'حماية أساسية مجانية دائماً، وميزات Pro اختيارية. بلا إعلانات.' : lang === 'fr' ? 'Protection de base toujours gratuite, fonctions Pro en option. Sans publicité.' : 'Core protection always free, optional Pro extras. No ads.'}</p>
               </div>
 
               <div className="mx-auto max-w-lg rounded-2xl border border-amber-200/25 bg-gradient-to-br from-amber-400/10 to-slate-950/40 px-4 py-4 space-y-2 text-sm leading-7 text-slate-100 shadow-inner shadow-amber-950/30">
