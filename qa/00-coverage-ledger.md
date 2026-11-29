@@ -26,6 +26,8 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - S-20 ResponseCenter — share / emergency numbers / maps / safety / timeline export
 - S-21 PIN gate modal (in-app dialog, not `window.prompt`)
 - S-22 Pro screen — trial countdown, 3 plans, restore
+- S-23 Onboarding — 3 intro pages (what/does-not/consent)
+- S-24 Settings — Play Store link card (copy + QR + open)
 
 ## Controls (C) — enumerated from source
 ### Global / Nav
@@ -93,6 +95,12 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - C-62 Gated custom SafeSearch domain (upsell)
 - C-63 Gated incident timeline export (native share)
 - C-64 In-app back from Protection Center → parent map tab
+- C-65 Onboarding 3 pages → "فهمت" persists
+- C-66 Replay intro from Settings
+- C-67 Copy Play Store link (clipboard + fallback)
+- C-68 QR shows and encodes `com.kidguard.app` URL
+- C-69 Health card shows real native gate state, no fake sync badge
+- C-70 Child marker not draggable
 
 ## Features (F)
 - F-01 Role/persistence (localStorage role key)

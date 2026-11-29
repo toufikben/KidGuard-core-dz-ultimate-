@@ -38,6 +38,10 @@ Device QA is paused until the phone is explicitly declared free; do not start wh
 | TC-24 | C-61, C-62, R-15 | P1 | Add 3 safe zones, tap add #4; add custom SafeSearch domain | upsell shown; core features remain usable; no data deleted |
 | TC-25 | C-63, F-20 | P0 | Start incident, export timeline, confirm share sheet opens; cancel once | success text only after actual share; no false success on cancel |
 | TC-26 | SC-16 | P1 | Set device clock +22 days (or use test hook), relaunch | EXPIRED shown, data kept, gated extras read-only; no core feature lost |
+| TC-27 | S-23, C-65 | P0 | Fresh install / clear app data → launch | 3 intro pages in ar, "فهمت" persists; not shown again after relaunch |
+| TC-28 | S-24, C-66..C-68 | P0 | Open Settings → Play card | QR visible & scannable to `com.kidguard.app`, copy button shows confirmation, replay intro reopens pages |
+| TC-29 | C-69, C-70 | P1 | Health tab + map tab | no "offline queue" badge, protectionActive reflects real gate, child pin cannot be dragged to fake location |
+| TC-30 | L-1..L-5 | P0 | Search UI for pairing tab / remote tracking claims | none present; privacy copy says fully local |
 
 ## Entry criteria
 - APK installs clean; app launches; primary device free of other inspector sessions.
