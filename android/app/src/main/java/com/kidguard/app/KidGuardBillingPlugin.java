@@ -67,7 +67,10 @@ public class KidGuardBillingPlugin extends Plugin {
             for (String sku : p.getProducts()) {
                 skus.put(sku);
                 if (sku.equals(MONTHLY) || sku.equals(YEARLY)) {
-                    expiresAt = Math.max(expiresAt, p.getExpiresAt());
+                    try {
+                        expiresAt = Math.max(expiresAt,
+                                new org.json.JSONObject(p.getOriginalJson()).optLong("expiryTime", 0L));
+                    } catch (Exception ignored) { /* no expiry field: treat as active until Play says otherwise */ }
                 }
                 status = "ACTIVE";
             }
