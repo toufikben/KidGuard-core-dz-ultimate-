@@ -3,6 +3,7 @@ package com.kidguard.app;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import com.getcapacitor.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -33,7 +34,7 @@ public class KidGuardSharePlugin extends Plugin {
     }
 
     @ActivityCallback
-    private void handleShareResult(PluginCall call, android.app.ActivityResult result) {
+    private void handleShareResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         JSObject out = new JSObject();
         boolean ok = result != null
