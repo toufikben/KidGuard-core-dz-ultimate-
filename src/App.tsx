@@ -166,6 +166,7 @@ export default function App() {
 
   // PIN gate for settings
   const [pinUnlocked, setPinUnlocked] = useState(false);
+  const pinUnlockedAtRef = useRef(0);
 
   const alertPolicyManager = AlertPolicyManager.getInstance();
   const [alertPolicy, setAlertPolicy] = useState(alertPolicyManager.getConfig());
@@ -682,8 +683,12 @@ export default function App() {
     }
   };
 
+  const PIN_IDLE_MS = 60_000;
   const askParentPin = async (scope: string): Promise<boolean> => {
-    if (!alertPolicy.parentPinHash || pinUnlocked) return true;
+    // One successful PIN grants a short, scoped grace period — not a permanent
+    // session-wide bypass on a device shared with a child.
+    const fresh = pinUnlocked && Date.now() - pinUnlockedAtRef.current < PIN_IDLE_MS;
+    if (!alertPolicy.parentPinHash || fresh) return true;
     setPinDraft('');
     setPinError('');
     return new Promise<boolean>((resolve) => {
@@ -710,6 +715,7 @@ export default function App() {
     }
     if (res.needsUpgrade) handleUpdateAlertPolicy({ parentPinHash: res.needsUpgrade });
     setPinUnlocked(true);
+    pinUnlockedAtRef.current = Date.now();
     setPinRequest(null);
     setPinDraft('');
     pinRequest.resolve(true);
