@@ -485,6 +485,33 @@ export const ProtectionCenter: React.FC<Props> = ({
     [policy.apps, query]
   );
 
+  const normalizeDomain = (raw: string): string | null => {
+    let v = raw.trim().toLowerCase();
+    if (!v) return null;
+    // Strip a pasted scheme/path so the VPN receives a bare hostname.
+    v = v.replace(/^[a-z]+:\/\//, '').split('/')[0].split('?')[0];
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(v) || v.startsWith('.') || v.endsWith('.')) return null;
+    return v;
+  };
+
+  const addBlockedDomain = (raw: string) => {
+    const domain = normalizeDomain(raw);
+    if (!domain) return false;
+    if (policy.webFilter.customBlockedDomains.includes(domain)) {
+      setNewDomain('');
+      return true;
+    }
+    setPolicy({
+      ...policy,
+      webFilter: {
+        ...policy.webFilter,
+        customBlockedDomains: [...policy.webFilter.customBlockedDomains, domain],
+      },
+    });
+    setNewDomain('');
+    return true;
+  };
+
   const pickerList = useMemo(() => {
     const q = pickerQuery.trim().toLowerCase();
     const managed = new Set(policy.apps.map((a) => a.packageName));
@@ -1034,16 +1061,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                   value={newDomain}
                   onChange={(e) => setNewDomain(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newDomain.trim()) {
-                      setPolicy({
-                        ...policy,
-                        webFilter: {
-                          ...policy.webFilter,
-                          customBlockedDomains: [...policy.webFilter.customBlockedDomains, newDomain.trim().toLowerCase()],
-                        },
-                      });
-                      setNewDomain('');
-                    }
+                    if (e.key === 'Enter') addBlockedDomain(newDomain);
                   }}
                   placeholder="example.com"
                   aria-label={t.domain}
@@ -1052,17 +1070,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                 />
                 <Button
                   variant="secondary"
-                  onClick={() => {
-                    if (!newDomain.trim()) return;
-                    setPolicy({
-                      ...policy,
-                      webFilter: {
-                        ...policy.webFilter,
-                        customBlockedDomains: [...policy.webFilter.customBlockedDomains, newDomain.trim().toLowerCase()],
-                      },
-                    });
-                    setNewDomain('');
-                  }}
+                  onClick={() => addBlockedDomain(newDomain)}
                 >
                   <Plus className="h-4 w-4" />
                 </Button>
