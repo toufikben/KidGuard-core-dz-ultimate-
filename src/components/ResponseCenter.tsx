@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, BookOpen, Copy, ExternalLink, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, BookOpen, Copy, Download, ExternalLink, ShieldCheck } from 'lucide-react';
 import { LastKnownLocation, ProtectionIncident } from '../types';
 
 interface ResponseCenterProps {
@@ -21,6 +21,33 @@ export const ResponseCenter: React.FC<ResponseCenterProps> = ({
     const { latitude, longitude, accuracy } = lastKnownLocation.point;
     return `${childName} — آخر موقع موثوق: ${latitude.toFixed(5)}, ${longitude.toFixed(5)} (دقة تقريبية ±${Math.round(accuracy)}م). ${lastKnownLocation.isStale ? 'الموقع قديم وليس حيًا.' : 'تم الالتقاط حديثًا.'}`;
   }, [childName, lastKnownLocation]);
+
+  const exportIncidentTimeline = () => {
+    if (!activeIncident) return;
+    const i = activeIncident;
+    const loc = i.lastKnownLocation;
+    const lines = [
+      'KidGuard — incident timeline (local export)',
+      `generated: ${new Date().toISOString()}`,
+      `incident_id: ${i.id}`,
+      `status: ${i.status}`,
+      `started: ${new Date(i.startedAt).toISOString()}`,
+      `updated: ${new Date(i.updatedAt).toISOString()}`,
+      `reason: ${i.reason}`,
+      `last_location: ${loc ? `${loc.point.latitude.toFixed(5)}, ${loc.point.longitude.toFixed(5)} (±${Math.round(loc.point.accuracy)}m, ${loc.source}, ${new Date(loc.capturedAt).toISOString()}, stale=${loc.isStale})` : 'unavailable'}`,
+      `check_in: ${i.checkIn ? `${i.checkIn.status} @ ${new Date(i.checkIn.requestedAt).toISOString()}${i.checkIn.respondedAt ? ` -> ${new Date(i.checkIn.respondedAt).toISOString()}` : ''}` : 'none'}`,
+      '',
+      'Note: times are device-local. Ready for handoff to trusted adults or authorities.',
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kidguard-incident-${i.id}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setShareStatus('تم تجهيز خط زمني محلي للحادثة — راجعه قبل المشاركة.');
+  };
 
   const shareTemporaryLocation = async () => {
     const text = `${locationText}\nالحالة: ${activeIncident ? 'مراقبة حادثة' : 'مراقبة عادية'}\nتنبيه: هذه مشاركة يدوية لآخر موقع محفوظ وليست تتبعًا حيًا.`;
@@ -58,6 +85,9 @@ export const ResponseCenter: React.FC<ResponseCenterProps> = ({
         </button>
         <button type="button" onClick={() => setShowSafety((value) => !value)} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-100 text-xs font-bold">
           <BookOpen className="w-4 h-4" /> تعليمات السلامة
+        </button>
+        <button type="button" onClick={exportIncidentTimeline} disabled={!activeIncident} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-600/20 border border-amber-500/40 text-amber-100 text-xs font-bold disabled:opacity-40">
+          <Download className="w-4 h-4" /> تصدير خط الحادثة
         </button>
       </div>
 

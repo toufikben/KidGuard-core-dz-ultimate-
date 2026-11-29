@@ -77,6 +77,29 @@ Console asks why `FOREGROUND_SERVICE_SPECIAL_USE` is needed. Answer:
   (explicit Stalkerware-policy violation).
 - Claims of reading messages, calls, or AI-based risk decisions.
 
+## 9. v1.6 listing copy and privacy-policy alignment
+- `store-assets/PLAY-LISTING-COPY.md` holds the complete ar/fr/en listing text,
+  keyword set, and forbidden-claim list. Use it verbatim; confirm field limits
+  in the Play Console form before submitting (limits may have changed).
+- `privacy-policy.html` was rewritten to match the shipped code: PBKDF2 PIN,
+  encrypted storage, Accessibility reads foreground app name only, UsageStats
+  aggregate daily duration, local VPN only, no Firebase/ads. **A public HTTPS
+  URL hosting this file is still required** — Play rejects a local file path.
+- `metadata.json` no longer claims microphone or Gemini API capabilities that
+  are not in the build. Data safety answers must match it.
+- Screenshots in `store-assets/` are from an earlier UI. Regenerate from the
+  1.6 build on the device before upload — stale screenshots count as misleading
+  metadata. The 4 new surfaces to capture: app picker, extra-time approval card,
+  web-filter tab with SafeSearch, gate tab with signals/admin cards.
+
+## 10. Launch readiness gaps (not fixable by code alone)
+- Upload the public privacy policy URL, Accessibility demo video, and App
+  content declarations in Play Console.
+- Regenerate store assets from the 1.6 release build; the current JPGs predate
+  the redesign.
+- If the account is a personal developer account created after Nov 2023,
+  budget the closed-test/tester requirement before production access.
+
 ## 8. January 27, 2027 change
 Apps targeting API 37+ must declare why `ACCESS_FINE_LOCATION` is needed and use
 the Android location button for one-time requests. KidGuard's requests are

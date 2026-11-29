@@ -1,11 +1,39 @@
 {
-  "name": "KidGuard Core DZ Pro",
-  "description": "Child Safety & Location Protection System with Safe Zone Geofencing, Risk Engine, Offline Event Queue, and Health Monitoring.",
+  "name": "KidGuard — حماية العائلة",
+  "description": "Local parental control: screen-time limits, app & web blocking, safe zones, and clear alerts. Adults/parents only.",
+  "applicationId": "com.kidguard.app",
+  "versionName": "1.6",
+  "versionCode": 7,
+  "audience": "ADULTS_ONLY_18_PLUS",
+  "monitoringDisclosure": "child_monitoring (visible notification + visible icon, no covert mode)",
   "requestFramePermissions": [
     "geolocation",
-    "microphone"
+    "notifications"
+  ],
+  "requestedAtRuntime": [
+    "ACCESS_FINE_LOCATION",
+    "ACCESS_BACKGROUND_LOCATION",
+    "POST_NOTIFICATIONS",
+    "PACKAGE_USAGE_STATS (Settings toggle)",
+    "VPN consent (system dialog)",
+    "Accessibility (Settings toggle)",
+    "Optional Device Admin force-lock (system dialog)"
   ],
   "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+    "ON_DEVICE_POLICY_DECISION_ENGINE",
+    "LOCAL_VPN_WEB_FILTERING_WITH_SAFESEARCH",
+    "SAFE_ZONE_GEOFENCING",
+    "OFFLINE_FIRST_EVENT_QUEUE"
+  ],
+  "notUsed": [
+    "CAMERA",
+    "RECORD_AUDIO",
+    "READ_SMS",
+    "QUERY_ALL_PACKAGES",
+    "DEVICE_OWNER",
+    "KIOSK",
+    "COVERT_MONITORING",
+    "REMOTE_SERVER_IN_DECISION_PATH",
+    "ADS"
   ]
 }
