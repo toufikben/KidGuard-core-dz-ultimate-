@@ -38,8 +38,8 @@ public class KidGuardSharePlugin extends Plugin {
         if (call == null) return;
         JSObject out = new JSObject();
         boolean ok = result != null
-                && result.resultCode == Activity.RESULT_OK
-                && result.data != null;
+                && result.getResultCode() == Activity.RESULT_OK
+                && result.getData() != null;
         out.put("ok", ok);
         out.put("cancelled", !ok);
         call.resolve(out);
