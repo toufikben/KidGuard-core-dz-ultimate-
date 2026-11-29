@@ -896,36 +896,7 @@ export default function App() {
           </button>
         </div>
 
-        {role === 'PARENT' && parentActiveTab === 'protection' ? (
-          <ProtectionCenter
-            lang={lang}
-            pinHash={alertPolicy.parentPinHash}
-            onPinChange={(hash) => handleUpdateAlertPolicy({ parentPinHash: hash })}
-            onVpnToggle={(enabled) => {
-              const bridge = (window as unknown as {
-                KidGuardVpn?: { start: () => Promise<void>; stop: () => Promise<void> };
-              }).KidGuardVpn;
-              if (!Capacitor.isNativePlatform() || !bridge) return;
-              void (enabled ? bridge.start() : bridge.stop()).catch((error) =>
-                console.warn('[VPN] toggle failed', error)
-              );
-            }}
-            onAccessibilityCheck={async () => {
-              if (!Capacitor.isNativePlatform()) return null;
-              try {
-                const bridge = (window as unknown as {
-                  KidGuardGate?: { isEnabled: () => Promise<{ enabled: boolean }> };
-                }).KidGuardGate;
-                if (!bridge) return false;
-                const res = await bridge.isEnabled();
-                return res.enabled;
-              } catch {
-                return false;
-              }
-            }}
-            blockEvents={blockEvents}
-          />
-        ) : role === 'PARENT' ? (
+        {role === 'PARENT' ? (
           <ParentDashboard
             location={location}
             riskAssessment={riskAssessment}
@@ -950,6 +921,39 @@ export default function App() {
             onOpenSettings={handleOpenSettings}
             activeTab={parentActiveTab}
             onTabChange={setParentActiveTab}
+            protectionSlot={
+              parentActiveTab === 'protection' ? (
+                <ProtectionCenter
+                  lang={lang}
+                  pinHash={alertPolicy.parentPinHash}
+                  onPinChange={(hash) => handleUpdateAlertPolicy({ parentPinHash: hash })}
+                  onVpnToggle={(enabled) => {
+                    const bridge = (window as unknown as {
+                      KidGuardVpn?: { start: () => Promise<void>; stop: () => Promise<void> };
+                    }).KidGuardVpn;
+                    if (!Capacitor.isNativePlatform() || !bridge) return;
+                    void (enabled ? bridge.start() : bridge.stop()).catch((error) =>
+                      console.warn('[VPN] toggle failed', error)
+                    );
+                  }}
+                  onAccessibilityCheck={async () => {
+                    if (!Capacitor.isNativePlatform()) return null;
+                    try {
+                      const bridge = (window as unknown as {
+                        KidGuardGate?: { isEnabled: () => Promise<{ enabled: boolean }> };
+                      }).KidGuardGate;
+                      if (!bridge) return false;
+                      const res = await bridge.isEnabled();
+                      return res.enabled;
+                    } catch {
+                      return false;
+                    }
+                  }}
+                  blockEvents={blockEvents}
+                  onBack={() => setParentActiveTab('map')}
+                />
+              ) : null
+            }
             pendingOfflineCount={pendingOfflineCount}
             activeIncident={activeIncident}
             lastKnownLocation={lastKnownLocation}

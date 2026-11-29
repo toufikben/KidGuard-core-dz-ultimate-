@@ -19,6 +19,7 @@ import {
   Info,
   ShieldAlert,
   Smartphone,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   AppCategory,
@@ -281,6 +282,7 @@ interface Props {
   onVpnToggle?: (enabled: boolean) => void;
   onAccessibilityCheck?: () => boolean | null | Promise<boolean | null>;
   blockEvents?: BlockEvent[];
+  onBack?: () => void;
 }
 
 export const ProtectionCenter: React.FC<Props> = ({
@@ -290,6 +292,7 @@ export const ProtectionCenter: React.FC<Props> = ({
   onVpnToggle,
   onAccessibilityCheck,
   blockEvents = [],
+  onBack,
 }) => {
   const t = L[lang];
   const store = PolicyStore.getInstance();
@@ -539,6 +542,17 @@ export const ProtectionCenter: React.FC<Props> = ({
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={lang === 'ar' ? 'العودة للوحة الوالد' : lang === 'fr' ? 'Retour au tableau parent' : 'Back to parent dashboard'}
+              className="mb-2 flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ArrowLeft className="h-4 w-4 shrink-0" />
+              {lang === 'ar' ? '← لوحة الوالد' : lang === 'fr' ? '← Tableau parent' : '← Parent dashboard'}
+            </button>
+          )}
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-6 w-6 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">

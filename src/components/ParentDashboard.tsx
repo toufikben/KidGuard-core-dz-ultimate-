@@ -63,6 +63,7 @@ interface ParentDashboardProps {
   onOpenSettings?: () => void;
   activeTab?: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection';
   onTabChange?: (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection') => void;
+  protectionSlot?: React.ReactNode;
   pendingOfflineCount?: number;
   activeIncident?: ProtectionIncident | null;
   lastKnownLocation?: LastKnownLocation | null;
@@ -96,6 +97,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   onOpenSettings,
   activeTab: externalActiveTab,
   onTabChange,
+  protectionSlot,
   pendingOfflineCount = 0,
   activeIncident = null,
   lastKnownLocation = null,
@@ -440,6 +442,9 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       </div>
 
       {/* 4. Tab Content View */}
+      {activeTab === 'protection' && protectionSlot ? (
+        <div className="pt-2">{protectionSlot}</div>
+      ) : null}
       {activeTab === 'map' && (
         <div className="h-[clamp(390px,58svh,520px)] sm:h-[520px] rounded-3xl overflow-hidden shadow-2xl">
           <MapView
