@@ -268,16 +268,16 @@ assert(queue.getAllEvents().some((event) => event.id === queuedEvent.id && event
   assert(!pairing.pairWithCode(refreshedCode), 'A revoked session must not be silently reused');
 
   // Privacy export/delete: export is useful but must not contain secrets.
-  localStorage.setItem('kidguard_alert_policy', JSON.stringify({ childName: 'Test', parentPinHash: 'secret-hash', smsEnabled: true }));
+  await import('../src/services/SecureStore').then((m) => m.secureSet('kidguard_alert_policy', JSON.stringify({ childName: 'Test', parentPinHash: 'secret-hash', smsEnabled: true })));
   localStorage.setItem('kidguard_device_pairing', JSON.stringify({ kidId: 'kid-test', deviceToken: 'secret-token', parentAccountId: 'secret-parent', pairingCode: '123456', isPaired: false }));
   localStorage.setItem('kidguard_alert_history', JSON.stringify([{ id: 'alert-1' }]));
-  const privacyExport = privacyDataService.exportData();
+  const privacyExport = await privacyDataService.exportData();
   const exportedPolicy = privacyExport.data.kidguard_alert_policy as Record<string, unknown>;
   const exportedPairing = privacyExport.data.kidguard_device_pairing as Record<string, unknown>;
   assert(exportedPolicy.parentPinHash === undefined, 'Privacy export must redact the parent PIN hash');
   assert(exportedPairing.deviceToken === undefined && exportedPairing.pairingCode === undefined, 'Privacy export must redact pairing secrets');
   assert(privacyExport.data.kidguard_alert_history !== undefined, 'Privacy export must include non-secret local history');
-  privacyDataService.deleteLocalData();
+  await privacyDataService.deleteLocalData();
   assert(privacyDataService.getManagedStorageKeys().every((key) => localStorage.getItem(key) === null), 'Delete local data must remove every managed key');
 
   // PIN gate: the lockout must survive a reload, otherwise restarting the app

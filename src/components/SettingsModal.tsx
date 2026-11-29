@@ -115,8 +115,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [privacyStatus, setPrivacyStatus] = useState('');
   const [showSmsRationale, setShowSmsRationale] = useState(false);
 
-  const handleExportData = () => {
-    const payload = JSON.stringify(privacyDataService.exportData(), null, 2);
+  const handleExportData = async () => {
+    const payload = JSON.stringify(await privacyDataService.exportData(), null, 2);
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -127,14 +127,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setPrivacyStatus(lang === 'ar' ? 'تم تجهيز ملف التصدير المنقّح وحفظه على جهازك.' : 'The redacted export was prepared and saved on this device.');
   };
 
-  const handleDeleteLocalData = () => {
+  const handleDeleteLocalData = async () => {
     const confirmed = window.confirm(
       lang === 'ar'
         ? 'سيحذف هذا كل بيانات KidGuard المحلية، بما فيها الاقتران والمناطق والسجل. هل تريد المتابعة؟'
         : 'This deletes all local KidGuard data, including pairing, zones, and history. Continue?'
     );
     if (!confirmed) return;
-    privacyDataService.deleteLocalData();
+    await privacyDataService.deleteLocalData();
     window.alert(lang === 'ar' ? 'تم حذف البيانات المحلية. سيُعاد تشغيل التطبيق.' : 'Local data deleted. The app will reload.');
     window.location.reload();
   };

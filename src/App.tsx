@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { App as CapApp } from '@capacitor/app';
@@ -35,7 +35,7 @@ import { SmsService } from './services/SmsService';
 import { checkPinGate } from './services/SecurityUtils';
 import { ProtectionStateService } from './services/ProtectionStateService';
 import { ProtectionCenter } from './components/ProtectionCenter';
-import { migrateLegacyStorage } from './services/SecureStore';
+import { migrateLegacyStorage, secureGet, secureSet } from './services/SecureStore';
 import { PolicyStore } from './services/PolicyStore';
 import { isInternetBlockingSchedule } from './services/DecisionEngine';
 import { BlockEvent } from './types/protection';
@@ -47,6 +47,8 @@ const LANG_KEY = 'kidguard_lang';
 
 function loadSafeZones(): SafeZone[] {
   try {
+    // Encrypted native store first; fall back to legacy plaintext only during
+    // migration so a native build never depends on the WebView store.
     const raw = localStorage.getItem(SAFE_ZONES_KEY);
     if (!raw) return [];
 
@@ -68,10 +70,29 @@ function loadSafeZones(): SafeZone[] {
 }
 
 function saveSafeZones(zones: SafeZone[]) {
+  void secureSet(SAFE_ZONES_KEY, JSON.stringify(zones));
+  // Keep the legacy copy in sync only on web preview; native stores encrypted.
   try {
-    localStorage.setItem(SAFE_ZONES_KEY, JSON.stringify(zones));
+    if (!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+      .Capacitor?.isNativePlatform?.()) {
+      localStorage.setItem(SAFE_ZONES_KEY, JSON.stringify(zones));
+      return;
+    }
+    localStorage.removeItem(SAFE_ZONES_KEY);
   } catch {
     // ignore
+  }
+}
+
+/** Async load used after migration; rewrites the state with the encrypted copy. */
+async function loadSafeZonesSecure(): Promise<SafeZone[] | null> {
+  const raw = await secureGet(SAFE_ZONES_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SafeZone[]) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -107,6 +128,8 @@ export default function App() {
 
   const [locationHistory, setLocationHistory] = useState<LocationPoint[]>([]);
   const [safeZones, setSafeZones] = useState<SafeZone[]>(() => loadSafeZones());
+  const safeZonesRef = useRef(safeZones);
+  safeZonesRef.current = safeZones;
   const [alertHistory, setAlertHistory] = useState<LoggedAlert[]>(() =>
     AlertPolicyManager.getInstance().getAlertHistory()
   );
@@ -157,24 +180,22 @@ export default function App() {
 
   // One-time migration of legacy plaintext WebView storage into the encrypted store.
   useEffect(() => {
-    void migrateLegacyStorage();
+    void (async () => {
+      await migrateLegacyStorage();
+      await AlertPolicyManager.getInstance().hydrate();
+      const secure = await loadSafeZonesSecure();
+      if (secure) setSafeZones(secure);
+      else saveSafeZones(safeZonesRef.current);
+    })();
   }, []);
 
-  // Persist role & language
+  // Persist role & language to the encrypted store (no plaintext copy on native).
   useEffect(() => {
-    try {
-      localStorage.setItem(ROLE_KEY, role);
-    } catch {
-      // ignore
-    }
+    void secureSet(ROLE_KEY, role);
   }, [role]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(LANG_KEY, lang);
-    } catch {
-      // ignore
-    }
+    void secureSet(LANG_KEY, lang);
   }, [lang]);
 
   // Refresh offline queue count

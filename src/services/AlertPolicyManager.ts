@@ -4,6 +4,9 @@ import { EmailService } from './EmailService';
 import { AudioService } from './AudioService';
 import { OfflineQueueService } from './OfflineQueueService';
 import { randomHex } from './SecurityUtils';
+import { secureGet, secureSet } from './SecureStore';
+
+const ALERT_POLICY_KEY = 'kidguard_alert_policy';
 
 export class AlertPolicyManager {
   private static instance: AlertPolicyManager;
@@ -45,7 +48,6 @@ export class AlertPolicyManager {
   private lastBatteryAlertTimestamp = 0;
 
   private constructor() {
-    this.loadConfig();
     this.loadAlertHistory();
   }
 
@@ -66,26 +68,20 @@ export class AlertPolicyManager {
   }
 
   private saveConfig(): void {
-    try {
-      localStorage.setItem('kidguard_alert_policy', JSON.stringify(this.config));
-    } catch (e) {
-      console.warn('Failed to save alert policy', e);
-    }
+    // PIN hash and contact details are sensitive: never leave them in the
+    // plaintext WebView store on a native build.
+    void secureSet(ALERT_POLICY_KEY, JSON.stringify(this.config));
   }
 
-  private loadConfig(): void {
+  /** Async hydration from encrypted storage; safe to call more than once. */
+  public async hydrate(): Promise<void> {
+    const saved = await secureGet(ALERT_POLICY_KEY);
+    if (!saved) return;
     try {
-      const saved = localStorage.getItem('kidguard_alert_policy');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        this.config = {
-          ...this.config,
-          ...parsed,
-        };
-        this.saveConfig();
-      }
-    } catch (e) {
-      console.warn('Failed to load alert policy', e);
+      const parsed = JSON.parse(saved) as Partial<AlertPolicyConfig>;
+      this.config = { ...this.config, ...parsed };
+    } catch {
+      // keep defaults if the stored value is corrupt
     }
   }
 

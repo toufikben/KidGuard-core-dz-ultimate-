@@ -8,7 +8,9 @@
  */
 
 const NATIVE_KEY = 'kidguard.secure';
-const LEGACY_KEYS = ['kidguard_safe_zones', 'kidguard_role', 'kidguard_lang'];
+const LEGACY_KEYS = [
+  'kidguard_safe_zones', 'kidguard_role', 'kidguard_lang', 'kidguard_alert_policy'
+];
 
 type NativeBridge = {
   KidGuardSecure?: {
