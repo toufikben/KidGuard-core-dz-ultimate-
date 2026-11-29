@@ -418,7 +418,14 @@ export const ProtectionCenter: React.FC<Props> = ({
     refreshUsage();
     refreshWatch();
     refreshAdmin();
-    return () => { alive = false; };
+    // Signals and permission state can change in system settings while the
+    // panel is open. Poll at a low rate; cleanup on unmount keeps it safe.
+    const timer = window.setInterval(() => {
+      if (!alive) return;
+      refreshWatch();
+      refreshAdmin();
+    }, 15_000);
+    return () => { alive = false; window.clearInterval(timer); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const persist = async (next: PolicyBundle) => {
@@ -1337,10 +1344,10 @@ export const ProtectionCenter: React.FC<Props> = ({
                       ? 'Activez-la dans Paramètres Android → Accessibilité → KidGuard. Le service lit uniquement le nom de l’application au premier plan.'
                       : 'Enable it in Android Settings → Accessibility → KidGuard. It reads only the foreground app name, never screen text.'
                     : lang === 'ar'
-                    ? 'حجب التطبيقات يعمل. يقرأ اسم التطبيق في المقدمة فقط، ويمكن إيقافه في أي وقت من إعدادات النظام.'
+                    ? 'حجب التطبيقات يعمل — لا يُقرأ أي نص من الشاشة. يمكنك إيقاف الخدمة في أي وقت من إعدادات النظام.'
                     : lang === 'fr'
-                    ? 'Le blocage des apps est actif. Seul le nom de l’application au premier plan est lu ; désactivez le service à tout moment dans les paramètres.'
-                    : 'App blocking is active. Only the foreground app name is read; you can turn the service off any time in system settings.'}
+                    ? 'Le blocage des apps est actif — aucun texte d’écran n’est lu. Désactivez le service à tout moment dans les paramètres.'
+                    : 'App blocking is active — no screen text is read. Turn the service off any time in system settings.'}
                 </p>
                 {nativeGate === false && (
                   <Button
