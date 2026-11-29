@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "audit": "npm audit --production",
     "test": "tsx tests/core.test.ts",
+    "test:entitlement": "tsx tests/entitlement.test.ts",
     "test:coverage": "npm test"
   },
   "dependencies": {
