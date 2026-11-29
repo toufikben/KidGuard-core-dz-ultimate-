@@ -148,11 +148,12 @@ public class KidGuardBillingPlugin extends Plugin {
     public void purchase(PluginCall call) {
         String planId = call.getString("planId");
         if (planId == null) { call.reject("planId is required"); return; }
+        final BillingClient[] holder = new BillingClient[1];
         BillingClient c = client((billingResult, purchases) -> {
             if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
                 for (Purchase p : purchases) {
-                    if (!p.isAcknowledged()) {
-                        c.acknowledgePurchase(
+                    if (!p.isAcknowledged() && holder[0] != null) {
+                        holder[0].acknowledgePurchase(
                                 AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(),
                                 ignored -> { });
                     }
@@ -160,6 +161,7 @@ public class KidGuardBillingPlugin extends Plugin {
                 notifyListeners("purchaseUpdated", snapshot(purchases));
             }
         });
+        holder[0] = c;
         connect(c, () -> {
             String type = LIFETIME.equals(planId)
                     ? BillingClient.ProductType.INAPP : BillingClient.ProductType.SUBS;
