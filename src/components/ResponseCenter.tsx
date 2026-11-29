@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { LastKnownLocation, ProtectionIncident } from '../types';
 import { Language } from '../translations';
+import { shareText } from '../services/NativeShareService';
 
 interface ResponseCenterProps {
   lastKnownLocation: LastKnownLocation | null;
@@ -43,7 +44,8 @@ const COPY = {
     shareNote: 'تنبيه: هذه مشاركة يدوية لآخر موقع محفوظ وليست تتبعًا حيًا.',
     shareDone: 'تم تجهيز المشاركة لمدة قصيرة؛ تحقّق من المستلم قبل الإرسال.',
     shareCancelled: 'أُلغيت المشاركة ولم تُرسل أي بيانات.',
-    exportDone: 'تم تجهيز خط زمني محلي للحادثة — راجعه قبل المشاركة.',
+    exportDone: 'تمت مشاركة خط الحادثة.',
+    exportFailed: 'تعذّر حفظ الملف — لم تتم المشاركة.',
     promptCopy: 'انسخ النص يدويًا:',
     safetyItems: [
       'إذا كان الخطر حقيقيًا، اتصل فورًا بالشرطة أو خدمات الطوارئ المحلية، ولا تعتمد على التطبيق وحده.',
@@ -75,7 +77,8 @@ const COPY = {
     shareNote: 'Attention : partage manuel d’une position enregistrée, pas un suivi en direct.',
     shareDone: 'Partage préparé pour une courte durée ; vérifiez le destinataire avant l’envoi.',
     shareCancelled: 'Partage annulé, aucune donnée envoyée.',
-    exportDone: 'Chronologie locale préparée — relisez-la avant de la partager.',
+    exportDone: 'Chronologie partagée.',
+    exportFailed: 'Enregistrement impossible — aucun partage effectué.',
     promptCopy: 'Copiez le texte manuellement :',
     safetyItems: [
       'En cas de danger réel, appelez immédiatement la police ou les secours locaux ; ne comptez pas sur l’application seule.',
@@ -106,7 +109,8 @@ const COPY = {
     shareNote: 'Note: this is a manual share of a stored location, not live tracking.',
     shareDone: 'Share prepared for a short period; check the recipient before sending.',
     shareCancelled: 'Share cancelled. Nothing was sent.',
-    exportDone: 'Local timeline prepared — review it before sharing.',
+    exportDone: 'Incident timeline shared.',
+    exportFailed: 'Could not save the file — nothing was shared.',
     promptCopy: 'Copy the text manually:',
     safetyItems: [
       'If there is real danger, call the police or local emergency services immediately. Do not rely on the app alone.',
@@ -138,7 +142,7 @@ export const ResponseCenter: React.FC<ResponseCenterProps> = ({
     ? `https://www.google.com/maps/search/?api=1&query=${lastKnownLocation.point.latitude},${lastKnownLocation.point.longitude}`
     : null;
 
-  const exportIncidentTimeline = () => {
+  const exportIncidentTimeline = async () => {
     if (!activeIncident) return;
     const i = activeIncident;
     const loc = i.lastKnownLocation;
@@ -167,17 +171,12 @@ export const ResponseCenter: React.FC<ResponseCenterProps> = ({
       '',
       'Note: times are device-local. Ready for handoff to trusted adults or authorities.',
     ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kidguard-incident-${i.id}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    // Revoking synchronously can cancel the download inside a WebView.
-    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    setShareStatus(c.exportDone);
+    const ok = await shareText(
+      'KidGuard — incident timeline',
+      lines.join('\n'),
+      `kidguard-incident-${i.id}.txt`
+    );
+    setShareStatus(ok ? c.exportDone : c.exportFailed);
   };
 
   const shareTemporaryLocation = async () => {
