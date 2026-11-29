@@ -40,6 +40,8 @@ import { PolicyStore } from './services/PolicyStore';
 import { isInternetBlockingSchedule } from './services/DecisionEngine';
 import { BlockEvent } from './types/protection';
 import { Button, inputClass } from './components/ui/primitives';
+import { EntitlementService, EntitlementState, BillingSnapshot } from './services/EntitlementService';
+import { ProScreen } from './components/ProScreen';
 
 const SAFE_ZONES_KEY = 'kidguard_safe_zones';
 const ROLE_KEY = 'kidguard_role';
@@ -139,6 +141,9 @@ export default function App() {
     'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection'
   >('map');
   const [blockEvents, setBlockEvents] = useState<BlockEvent[]>([]);
+  const entitlementRef = useRef(EntitlementService.getInstance());
+  const [proState, setProState] = useState<EntitlementState | null>(null);
+  const [showPro, setShowPro] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [pinRequest, setPinRequest] = useState<{
     scope: string;
@@ -197,6 +202,7 @@ export default function App() {
       const secure = await loadSafeZonesSecure();
       if (secure) setSafeZones(secure);
       else saveSafeZones(safeZonesRef.current);
+      setProState(await entitlementRef.current.load());
     })();
   }, []);
 
@@ -954,6 +960,8 @@ export default function App() {
                 />
               ) : null
             }
+            isPro={proState ? entitlementRef.current.isPro(proState) : false}
+            onUpgrade={() => setShowPro(true)}
             pendingOfflineCount={pendingOfflineCount}
             activeIncident={activeIncident}
             lastKnownLocation={lastKnownLocation}
@@ -979,6 +987,42 @@ export default function App() {
           />
         )}
       </main>
+
+      {showPro && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm">
+          <div className="min-h-full bg-white dark:bg-slate-950">
+            <ProScreen
+              lang={lang}
+              state={proState}
+              onBack={() => setShowPro(false)}
+              onPurchase={async (planId) => {
+                const bridge = (window as unknown as {
+                  KidGuardBilling?: { purchase: (o: { planId: string }) => Promise<{ ok: boolean }> };
+                }).KidGuardBilling;
+                if (!bridge) return;
+                try {
+                  await bridge.purchase({ planId });
+                } catch (error) {
+                  console.warn('[Billing] purchase failed', error);
+                }
+              }}
+              onRestore={async () => {
+                const bridge = (window as unknown as {
+                  KidGuardBilling?: { restore: () => Promise<BillingSnapshot> };
+                }).KidGuardBilling;
+                if (!bridge) return;
+                try {
+                  const snap = await bridge.restore();
+                  const current = proState ?? (await entitlementRef.current.load());
+                  setProState(entitlementRef.current.applyBilling(current, snap));
+                } catch (error) {
+                  console.warn('[Billing] restore failed', error);
+                }
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

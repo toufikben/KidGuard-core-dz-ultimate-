@@ -17,6 +17,7 @@ import {
   BatteryCharging,
   Clock,
   Trash2,
+  Lock,
 } from 'lucide-react';
 import {
   AlertPolicyConfig,
@@ -64,6 +65,8 @@ interface ParentDashboardProps {
   activeTab?: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection';
   onTabChange?: (tab: 'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection') => void;
   protectionSlot?: React.ReactNode;
+  isPro?: boolean;
+  onUpgrade?: () => void;
   pendingOfflineCount?: number;
   activeIncident?: ProtectionIncident | null;
   lastKnownLocation?: LastKnownLocation | null;
@@ -98,6 +101,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   activeTab: externalActiveTab,
   onTabChange,
   protectionSlot,
+  isPro = false,
+  onUpgrade,
   pendingOfflineCount = 0,
   activeIncident = null,
   lastKnownLocation = null,
@@ -471,17 +476,32 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                 إدارة المناطق الجغرافية الآمنة المسجلة لحماية الطفل
               </p>
             </div>
-            <button
-              onClick={() => {
-                setSelectedMapCoords(null);
-                setShowAddZoneModal(true);
-              }}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-600/20"
-            >
-              <Plus className="w-4 h-4" />
-              {t.addSafeZone}
-            </button>
+            {safeZones.length >= 3 && !isPro ? (
+              <button
+                onClick={onUpgrade}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-amber-600/20"
+              >
+                <Lock className="w-4 h-4" />
+                {t.proUpgrade}
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  setSelectedMapCoords(null);
+                  setShowAddZoneModal(true);
+                }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-600/20"
+              >
+                <Plus className="w-4 h-4" />
+                {t.addSafeZone}
+              </button>
+            )}
           </div>
+          {safeZones.length >= 3 && !isPro && (
+            <p className="rounded-xl bg-amber-950/40 border border-amber-800 p-3 text-[11px] text-amber-200">
+              {t.proLocked} — {t.proUpgrade}
+            </p>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {safeZones.map((zone) => (
