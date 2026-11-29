@@ -32,6 +32,12 @@ Device QA is paused until the phone is explicitly declared free; do not start wh
 | TC-18 | S-20, C-55 | P1 | Share last location, open maps, expand safety, export incident timeline (with active incident) | download succeeds, all actions visible |
 | TC-19 | C-56, R-14 | P1 | Start incident manually, request check-in, wait >2 min without response, verify EXPIRED, resolve incident | states update correctly |
 | TC-20 | ar/fr/en | P2 | Switch language, revisit ResponseCenter and Gate tab | no Arabic-only leftovers |
+| TC-21 | SC-15, C-64 | P0 | Tap «مركز الحماية» → verify tab bar still visible → tap in-app back and hardware back | both return to map tab; tab bar never disappears |
+| TC-22 | S-22, C-60 | P1 | Open Pro screen from settings; read status + countdown | TRIAL shown, 21-day countdown, no paywall on core features |
+| TC-23 | C-58, C-59, SC-17 | P1 | Tap each plan (may be BLOCKED without Console products), tap restore | no crash; failure state visible; restore never grants Pro without Play entitlement |
+| TC-24 | C-61, C-62, R-15 | P1 | Add 3 safe zones, tap add #4; add custom SafeSearch domain | upsell shown; core features remain usable; no data deleted |
+| TC-25 | C-63, F-20 | P0 | Start incident, export timeline, confirm share sheet opens; cancel once | success text only after actual share; no false success on cancel |
+| TC-26 | SC-16 | P1 | Set device clock +22 days (or use test hook), relaunch | EXPIRED shown, data kept, gated extras read-only; no core feature lost |
 
 ## Entry criteria
 - APK installs clean; app launches; primary device free of other inspector sessions.

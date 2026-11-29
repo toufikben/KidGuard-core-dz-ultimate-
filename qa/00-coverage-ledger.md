@@ -25,6 +25,7 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - S-19 Watch signals + service-health + optional Device Admin cards (Gate tab)
 - S-20 ResponseCenter — share / emergency numbers / maps / safety / timeline export
 - S-21 PIN gate modal (in-app dialog, not `window.prompt`)
+- S-22 Pro screen — trial countdown, 3 plans, restore
 
 ## Controls (C) — enumerated from source
 ### Global / Nav
@@ -85,6 +86,13 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - C-55 Share last location / call emergency / open maps / toggle safety / export timeline (S-20)
 - C-56 Start incident manually / close incident / request check-in (S-21 area)
 - C-57 Acknowledge expired check-in state in dashboard
+- C-58 Three Pro plan buttons (monthly / yearly / lifetime)
+- C-59 Restore purchases button
+- C-60 Trial countdown badge
+- C-61 Gated safe-zone #4 (upsell, no add form)
+- C-62 Gated custom SafeSearch domain (upsell)
+- C-63 Gated incident timeline export (native share)
+- C-64 In-app back from Protection Center → parent map tab
 
 ## Features (F)
 - F-01 Role/persistence (localStorage role key)
@@ -105,6 +113,8 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - F-16 **ResponseCenter: manual share, emergency numbers, maps link, safety guidance, timeline export**
 - F-17 **Local watch signals + optional Device Admin force-lock + service-health snapshot**
 - F-18 **Removed dead microphone recording UI (no RECORD_AUDIO permission; prohibited feature)**
+- F-19 **Pro entitlement (21-day trial, Play Billing, gated extras only)**
+- F-20 **Native share bridge for incident timeline (replaces false WebView blob download)**
 
 ## Relationships (R) — shared state
 - R-01 C-24 Save policy → F-10 DecisionEngine → F-11 AppGateService (native reads `kidguard.policy.v1`)
@@ -121,6 +131,10 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - R-12 C-53 approve → native bridge writes bonus → both web & native day keys padded (regression: single-digit month/day)
 - R-13 C-56 manual incident → F-15 Incident Mode → S-20 export timeline
 - R-14 check-in TTL → EXPIRED surfaced in dashboard without child response
+- R-15 entitlement (`isPro`) → gated extras (safe-zone #4, custom domains, export) — core features unaffected
+- SC-15 Protection Center → tab bar stays visible → in-app back + hardware back both return to map
+- SC-16 trial 21d → EXPIRED non-destructive, gated extras read-only, data kept
+- SC-17 purchase → restore → GRACE → expiry; lifetime never expires
 
 ## Scenarios (SC)
 - SC-01 Cold start → PARENT → map → protection center

@@ -367,8 +367,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         </div>
       </div>
 
-      {/* 3. Navigation Tabs */}
-      <div className="bg-slate-900 border border-slate-800 p-1.5 rounded-2xl flex items-center gap-2 overflow-x-auto">
+      {/* 3. Navigation Tabs — sticky so the tab bar is always reachable */}
+      <div className="sticky top-0 z-20 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl flex items-center gap-2 overflow-x-auto no-scrollbar">
         <button
           onClick={() => setActiveTab('protection')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${

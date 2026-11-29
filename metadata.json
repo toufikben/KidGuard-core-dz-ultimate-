@@ -2,8 +2,11 @@
   "name": "KidGuard — حماية العائلة",
   "description": "Local parental control: screen-time limits, app & web blocking, safe zones, and clear alerts. Adults/parents only.",
   "applicationId": "com.kidguard.app",
-  "versionName": "1.6",
-  "versionCode": 7,
+  "versionName": "2.0",
+  "versionCode": 8,
+  "monetization": "subscriptions",
+  "trialDays": 21,
+  "plans": ["pro_monthly", "pro_yearly", "pro_lifetime"],
   "audience": "ADULTS_ONLY_18_PLUS",
   "monitoringDisclosure": "child_monitoring (visible notification + visible icon, no covert mode)",
   "requestFramePermissions": [

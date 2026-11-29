@@ -538,7 +538,7 @@ export const ProtectionCenter: React.FC<Props> = ({
   ];
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-5">
+    <div className="mx-auto w-full max-w-6xl space-y-4 pb-[env(safe-area-inset-bottom)]">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -574,14 +574,14 @@ export const ProtectionCenter: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Transparency notice — required by policy */}
-      <Card tone="accent" className="flex items-start gap-3">
-        <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-        <div>
-          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t.disclosureTitle}</p>
-          <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{t.disclosure}</p>
-        </div>
-      </Card>
+      {/* Transparency notice — required by policy, collapsible but open by default */}
+      <details open className="rounded-2xl border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
+        <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <Info className="h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+          {t.disclosureTitle}
+        </summary>
+        <p className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">{t.disclosure}</p>
+      </details>
 
       {/* Usage access — required only for daily screen-time limits */}
       {Capacitor.isNativePlatform() && usageGranted === false && (
