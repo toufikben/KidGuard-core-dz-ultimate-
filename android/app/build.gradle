@@ -7,8 +7,8 @@ android {
         applicationId "com.kidguard.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.6"
+        versionCode 8
+        versionName "2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -78,6 +78,7 @@ dependencies {
     implementation 'com.sun.mail:android-mail:1.6.7'
     implementation 'com.sun.mail:android-activation:1.6.7'
     implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+    implementation 'com.android.billingclient:billing:7.1.1'
 }
 
 apply from: 'capacitor.build.gradle'
