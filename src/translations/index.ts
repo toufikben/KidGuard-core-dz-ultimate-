@@ -34,7 +34,6 @@ export const translations = {
     
     // Quick Actions
     triggerSiren: 'تفعيل صفارة الطوارئ',
-    recordAudio: 'تسجيل صوت طوارئ',
     sendImmediatePing: 'تحديث الموقع الآن',
     callParent: 'اتصال هاتف الوالد',
     sosButton: 'زر الاستغاثة SOS',
@@ -97,12 +96,6 @@ export const translations = {
     pendingEvents: 'أحداث قيد الانتظار للمزامنة',
     syncNow: 'مزامنة الآن',
 
-    // Emergency Audio
-    audioRecording: 'تسجيل الصوت عند الطوارئ',
-    startRecording: 'بدء التسجيل الصوت المباشر',
-    stopRecording: 'إيقاف التسجيل',
-    listenRecording: 'استماع للتسجيل الأخير',
-
     // Phone LTR notice
     phoneDirNotice: 'يتم حفظ رقم الهاتف بصيغة دولية (+213...)',
   },
@@ -135,7 +128,6 @@ export const translations = {
     gpsSignal: 'GPS Signal',
 
     triggerSiren: 'Trigger Emergency Siren',
-    recordAudio: 'Record Emergency Audio',
     sendImmediatePing: 'Ping Location Now',
     callParent: 'Call Parent Phone',
     sosButton: 'SOS Emergency Button',
@@ -192,11 +184,6 @@ export const translations = {
     pendingEvents: 'Events pending sync',
     syncNow: 'Sync Now',
 
-    audioRecording: 'Emergency Audio Recording',
-    startRecording: 'Start Emergency Recording',
-    stopRecording: 'Stop Recording',
-    listenRecording: 'Listen to Last Recording',
-
     phoneDirNotice: 'Phone number stored in international format (+213...)',
   },
   fr: {
@@ -228,7 +215,6 @@ export const translations = {
     gpsSignal: 'Signal GPS',
 
     triggerSiren: 'Activer la Sirène d\'Urgence',
-    recordAudio: 'Enregistrer Audio d\'Urgence',
     sendImmediatePing: 'Actualiser la Position',
     callParent: 'Appeler le Parent',
     sosButton: 'Bouton SOS Urgence',
@@ -284,11 +270,6 @@ export const translations = {
     offlineQueue: 'File d\'Attente Hors Ligne',
     pendingEvents: 'Événements en attente de synchro',
     syncNow: 'Synchroniser',
-
-    audioRecording: 'Enregistrement Audio d\'Urgence',
-    startRecording: 'Démarrer L\'enregistrement',
-    stopRecording: 'Arrêter L\'enregistrement',
-    listenRecording: 'Écouter le Dernier Enregistrement',
 
     phoneDirNotice: 'Numéro stocké au format international (+213...)',
   },

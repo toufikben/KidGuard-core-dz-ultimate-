@@ -1,7 +1,8 @@
-# KidGuard v1.5 — Test Plan (executed on connected device)
+# KidGuard v1.6 — Test Plan (pending device availability)
 
-Build: GitHub Actions 46152237729, commit 81f8104, signed release APK.
+Build: GitHub Actions (latest `main`), signed release APK/AAB.
 Primary device: RMX3910, serial IR7X5DJ7KZGEHMS8. Emulator: none (gap recorded).
+Device QA is paused until the phone is explicitly declared free; do not start while another inspector is active.
 
 ## Priority rules
 - P0 = install/boot, persistence, policy round-trip, VPN consent, Accessibility gate, no crash.
@@ -25,6 +26,12 @@ Primary device: RMX3910, serial IR7X5DJ7KZGEHMS8. Emulator: none (gap recorded).
 | TC-12 | S-02..S-07, C-12..C-23 | P2 | Sweep existing dashboard tabs and controls | no regressions; logcat clean |
 | TC-13 | SC-02, S-12 | P2 | Switch to CHILD view and back | no crash |
 | TC-14 | SC-14 | P0 | After every case: `adb logcat` filter KidGuard/AndroidRuntime | zero new fatal exceptions |
+| TC-15 | S-17, C-52 | P0 | Open app picker on native, search, pick an app, save, verify rule appears with icon | picker populated, no crash |
+| TC-16 | S-18, C-53, R-12 | P1 | Trigger bonus request from block screen, approve in Gate tab, verify bonus applies; repeat on a day with single-digit month/day | bonus visible and expires next day |
+| TC-17 | S-19, C-54 | P1 | Read watch signals, clear log, check health badges, toggle Device Admin if available | real states shown, no crash |
+| TC-18 | S-20, C-55 | P1 | Share last location, open maps, expand safety, export incident timeline (with active incident) | download succeeds, all actions visible |
+| TC-19 | C-56, R-14 | P1 | Start incident manually, request check-in, wait >2 min without response, verify EXPIRED, resolve incident | states update correctly |
+| TC-20 | ar/fr/en | P2 | Switch language, revisit ResponseCenter and Gate tab | no Arabic-only leftovers |
 
 ## Entry criteria
 - APK installs clean; app launches; primary device free of other inspector sessions.
@@ -35,5 +42,6 @@ Primary device: RMX3910, serial IR7X5DJ7KZGEHMS8. Emulator: none (gap recorded).
 
 ## Environment gaps
 - No emulator: device matrix limited to one physical device.
-- No Play Console access in this run: store declaration upload remains NOT VERIFIED.
+- No Play Console access in this run: store declaration upload remains NOT VERIFIED (privacy policy needs a public HTTPS URL).
 - AccessibilityService must be enabled manually in system settings (Android restriction, not an app bug).
+- Microphone recording removed: no `RECORD_AUDIO` in manifest and no UI affordance. Do not reintroduce — prohibited feature.

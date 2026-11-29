@@ -112,8 +112,8 @@ const L = {
     usageGrant: 'منح الإذن', usageGranted: 'ممنوح', usageOpenSettings: 'فتح الإعدادات',
     usageMinutes: (n: number) => `${n} دقيقة اليوم`, usageUnknown: 'الوقت غير متاح',
     scheduleHint2: 'قطع الإنترنت فقط يعمل عبر VPN المحلي عند تفعيل فلترة المواقع.',
-    watchTitle: 'إشارات الحماية (R5)',
-    watchHint: 'تثبيت/إزالة التطبيقات، وسحب صلاحيات الحماية. رصد فقط — القرار لك.',
+    watchTitle: 'إشارات الحماية (رصد محلي)',
+    watchHint: 'تثبيت/إزالة التطبيقات، وسحب صلاحيات الحماية. رصد محلي فقط — القرار لك.',
     watchEmpty: 'لا توجد إشارات جديدة',
     watchClear: 'مسح السجل',
     healthTitle: 'حالة الخدمات الآن',
@@ -1317,12 +1317,30 @@ export const ProtectionCenter: React.FC<Props> = ({
               )}
               <div>
                 <p className="text-sm font-semibold">
-                  {nativeGate === false ? 'AccessibilityService غير مفعّل' : 'AccessibilityService مفعّل'}
+                  {nativeGate === false
+                    ? lang === 'ar'
+                      ? 'خدمة إمكانية الوصول غير مفعّلة'
+                      : lang === 'fr'
+                      ? 'Service d’accessibilité désactivé'
+                      : 'Accessibility service is off'
+                    : lang === 'ar'
+                    ? 'خدمة إمكانية الوصول مفعّلة'
+                    : lang === 'fr'
+                    ? 'Service d’accessibilité activé'
+                    : 'Accessibility service is on'}
                 </p>
                 <p className="mt-1 text-xs leading-5 text-slate-500">
                   {nativeGate === false
-                    ? 'فعّلها من إعدادات Android → إمكانية الوصول → KidGuard. لا يمكن للتطبيق تفعيلها نيابة عنك.'
-                    : 'حجب التطبيقات يعمل. يمكنك إيقافه في أي وقت من إعدادات النظام.'}
+                    ? lang === 'ar'
+                      ? 'فعّلها من إعدادات Android ← إمكانية الوصول ← KidGuard. التطبيق لا يقرأ نصوص الشاشة، بل اسم التطبيق في المقدمة فقط.'
+                      : lang === 'fr'
+                      ? 'Activez-la dans Paramètres Android → Accessibilité → KidGuard. Le service lit uniquement le nom de l’application au premier plan.'
+                      : 'Enable it in Android Settings → Accessibility → KidGuard. It reads only the foreground app name, never screen text.'
+                    : lang === 'ar'
+                    ? 'حجب التطبيقات يعمل. يقرأ اسم التطبيق في المقدمة فقط، ويمكن إيقافه في أي وقت من إعدادات النظام.'
+                    : lang === 'fr'
+                    ? 'Le blocage des apps est actif. Seul le nom de l’application au premier plan est lu ; désactivez le service à tout moment dans les paramètres.'
+                    : 'App blocking is active. Only the foreground app name is read; you can turn the service off any time in system settings.'}
                 </p>
                 {nativeGate === false && (
                   <Button

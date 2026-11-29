@@ -96,7 +96,6 @@ export interface HealthStatus {
   permissionsGranted: {
     location: boolean;
     notification: boolean;
-    microphone: boolean;
   };
   mockLocationDetected: boolean;
   tamperDetected: boolean;
@@ -114,14 +113,6 @@ export interface DevicePairing {
   isPaired: boolean;
   revokedAt: number | null;
   sessionExpiresAt: number | null;
-}
-
-export interface EmergencyAudioState {
-  isRecording: boolean;
-  durationSeconds: number;
-  maxDurationSeconds: number;
-  audioBlobUrl: string | null;
-  recordedAt: number | null;
 }
 
 export interface LoggedAlert {

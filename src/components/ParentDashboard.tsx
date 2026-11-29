@@ -10,9 +10,9 @@ import {
   Plus,
   Volume2,
   VolumeX,
-  Mic,
-  RefreshCw,
   PhoneCall,
+  MessageSquareText,
+  RefreshCw,
   ExternalLink,
   BatteryCharging,
   Clock,
@@ -55,8 +55,6 @@ interface ParentDashboardProps {
   onSyncNow: () => void;
   onTriggerSiren: () => void;
   isSirenActive: boolean;
-  onStartAudioRecording: () => void;
-  isRecordingAudio: boolean;
   onPingLocation: () => void;
   onGenerateNewPairingCode: () => void;
   onPairWithCode: (code: string) => boolean;
@@ -70,6 +68,8 @@ interface ParentDashboardProps {
   lastKnownLocation?: LastKnownLocation | null;
   checkIn?: CheckInRequest | null;
   onRequestCheckIn?: () => void;
+  onStartIncident?: () => void;
+  onResolveIncident?: () => void;
 }
 
 export const ParentDashboard: React.FC<ParentDashboardProps> = ({
@@ -88,8 +88,6 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   onSyncNow,
   onTriggerSiren,
   isSirenActive,
-  onStartAudioRecording,
-  isRecordingAudio,
   onPingLocation,
   onGenerateNewPairingCode,
   onPairWithCode,
@@ -103,6 +101,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   lastKnownLocation = null,
   checkIn = null,
   onRequestCheckIn,
+  onStartIncident,
+  onResolveIncident,
 }) => {
   const t = translations[lang];
 
@@ -165,16 +165,26 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       )}
 
       {/* 1. Incident and trusted-location panel */}
-      {(activeIncident && activeIncident.status !== 'RESOLVED') || checkIn?.status === 'PENDING' ? (
+      {((activeIncident && activeIncident.status !== 'RESOLVED') ||
+        checkIn?.status === 'PENDING' ||
+        onStartIncident) && (
         <div className="bg-red-950/60 border border-red-500/40 rounded-3xl p-5 text-white space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <p className="text-[11px] uppercase tracking-[0.18em] text-red-300 font-bold">Incident Mode</p>
-              <h2 className="text-xl font-black text-red-100">وضع متابعة حادثة الحماية</h2>
+              <h2 className="text-xl font-black text-red-100">
+                {activeIncident && activeIncident.status !== 'RESOLVED'
+                  ? 'وضع متابعة حادثة الحماية'
+                  : 'أدوات الاستجابة والطوارئ'}
+              </h2>
               <p className="text-xs text-red-200/80 mt-1">الحالة لا تعني تأكيد اختطاف. راجع الموقع واتصل بالطفل أو الجهات المختصة عند الحاجة.</p>
             </div>
             <span className="px-3 py-1.5 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold">
-              {activeIncident?.status === 'ESCALATED' ? 'تصعيد محلي' : 'مراقبة نشطة'}
+              {activeIncident?.status === 'ESCALATED'
+                ? 'تصعيد محلي'
+                : activeIncident && activeIncident.status !== 'RESOLVED'
+                ? 'مراقبة نشطة'
+                : 'أدوات الاستجابة'}
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
@@ -189,17 +199,51 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             </div>
             <div className="bg-slate-950/50 rounded-2xl p-3 border border-red-900/60">
               <p className="text-slate-400">Check-in</p>
-              <p className="font-bold text-red-100 mt-1">{checkIn?.status === 'PENDING' ? 'بانتظار تأكيد الطفل' : checkIn?.status === 'CONFIRMED' ? 'تم التأكيد' : 'غير مطلوب'}</p>
-              <button onClick={onRequestCheckIn} className="mt-2 px-3 py-1.5 rounded-lg bg-red-500/20 text-red-100 border border-red-400/40 font-bold hover:bg-red-500/30">طلب تحقق الآن</button>
+              <p className="font-bold text-red-100 mt-1">
+                {checkIn?.status === 'PENDING'
+                  ? 'بانتظار تأكيد الطفل'
+                  : checkIn?.status === 'CONFIRMED'
+                  ? 'تم التأكيد'
+                  : checkIn?.status === 'EXPIRED'
+                  ? 'انتهت مهلة التحقق — لم يستجب الطفل'
+                  : checkIn?.status === 'CANCELLED'
+                  ? 'أُلغي طلب التحقق'
+                  : 'غير مطلوب'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  onClick={onRequestCheckIn}
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg bg-red-500/20 text-red-100 border border-red-400/40 font-bold hover:bg-red-500/30"
+                >
+                  طلب تحقق الآن
+                </button>
+                {onStartIncident && (
+                  <button
+                    onClick={onStartIncident}
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-100 border border-amber-400/40 font-bold hover:bg-amber-500/30"
+                  >
+                    بدء حادثة يدويًا
+                  </button>
+                )}
+                {onResolveIncident && activeIncident && activeIncident.status !== 'RESOLVED' && (
+                  <button
+                    onClick={onResolveIncident}
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-100 border border-emerald-400/40 font-bold hover:bg-emerald-500/30"
+                  >
+                    إغلاق الحادثة
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      ) : null}
+      )}
 
       <ResponseCenter
         lastKnownLocation={lastKnownLocation}
         activeIncident={activeIncident}
         childName={alertPolicy.childName}
+        lang={lang}
       />
 
       {/* 2. Kid Status Overview Card */}
@@ -296,18 +340,6 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
           >
             <Volume2 className="w-4 h-4" />
             {isSirenActive ? 'إيقاف الصفارة' : t.triggerSiren}
-          </button>
-
-          <button
-            onClick={onStartAudioRecording}
-            className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-              isRecordingAudio
-                ? 'bg-purple-600 border-purple-500 text-white animate-pulse'
-                : 'bg-slate-800 border-slate-700 hover:border-purple-500 text-purple-400 hover:text-white'
-            }`}
-          >
-            <Mic className="w-4 h-4" />
-            {isRecordingAudio ? 'جاري التسجيل...' : t.recordAudio}
           </button>
 
           <button

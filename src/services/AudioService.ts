@@ -1,5 +1,3 @@
-import { EmergencyAudioState } from '../types';
-
 export class AudioService {
   private static instance: AudioService;
   private audioCtx: AudioContext | null = null;
@@ -7,19 +5,6 @@ export class AudioService {
   private sirenGain: GainNode | null = null;
   private sirenInterval: number | null = null;
   private isSirenActive: boolean = false;
-
-  // MediaRecorder for emergency audio
-  private mediaRecorder: MediaRecorder | null = null;
-  private audioChunks: Blob[] = [];
-  private recordingTimer: number | null = null;
-
-  private audioState: EmergencyAudioState = {
-    isRecording: false,
-    durationSeconds: 0,
-    maxDurationSeconds: 30, // 30s emergency limit
-    audioBlobUrl: null,
-    recordedAt: null,
-  };
 
   private constructor() {}
 
@@ -121,84 +106,5 @@ export class AudioService {
     } catch (e) {
       console.warn('UI Beep failed', e);
     }
-  }
-
-  /**
-   * Emergency Microphone Audio Recording
-   */
-  public async startEmergencyRecording(
-    onProgress?: (duration: number) => void,
-    onComplete?: (blobUrl: string) => void
-  ): Promise<boolean> {
-    if (this.audioState.isRecording) return false;
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      this.mediaRecorder = new MediaRecorder(stream);
-      this.audioChunks = [];
-
-      this.mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          this.audioChunks.push(event.data);
-        }
-      };
-
-      this.mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
-        const url = URL.createObjectURL(audioBlob);
-
-        this.audioState = {
-          ...this.audioState,
-          isRecording: false,
-          audioBlobUrl: url,
-          recordedAt: Date.now(),
-        };
-
-        if (onComplete) {
-          onComplete(url);
-        }
-
-        // Stop all track streams
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      this.mediaRecorder.start();
-      this.audioState.isRecording = true;
-      this.audioState.durationSeconds = 0;
-
-      // Timer for max duration & progress
-      this.recordingTimer = window.setInterval(() => {
-        this.audioState.durationSeconds++;
-        if (onProgress) {
-          onProgress(this.audioState.durationSeconds);
-        }
-
-        if (this.audioState.durationSeconds >= this.audioState.maxDurationSeconds) {
-          this.stopEmergencyRecording();
-        }
-      }, 1000);
-
-      return true;
-    } catch (err) {
-      console.warn('Microphone permission denied or audio recording failed', err);
-      return false;
-    }
-  }
-
-  public stopEmergencyRecording(): void {
-    if (this.recordingTimer) {
-      clearInterval(this.recordingTimer);
-      this.recordingTimer = null;
-    }
-
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      this.mediaRecorder.stop();
-    }
-
-    this.audioState.isRecording = false;
-  }
-
-  public getAudioState(): EmergencyAudioState {
-    return { ...this.audioState };
   }
 }

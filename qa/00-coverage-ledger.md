@@ -20,6 +20,11 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - S-14 Block screen (`BlockActivity.java`)
 - S-15 Android VPN consent dialog (system)
 - S-16 Android accessibility settings (system)
+- S-17 Protection Center — app picker sheet (native app list with icons)
+- S-18 Extra-time request card / approval actions (Gate tab)
+- S-19 Watch signals + service-health + optional Device Admin cards (Gate tab)
+- S-20 ResponseCenter — share / emergency numbers / maps / safety / timeline export
+- S-21 PIN gate modal (in-app dialog, not `window.prompt`)
 
 ## Controls (C) — enumerated from source
 ### Global / Nav
@@ -74,6 +79,12 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - C-49 Verify PIN button
 - C-50 Open accessibility settings button (conditional: gate disabled)
 - C-51 VPN stop action in notification
+- C-52 Open app picker / search / pick installed app (S-17)
+- C-53 Approve / deny extra-time request (S-18)
+- C-54 Refresh watch signals / clear event log / lock-now / enable Device Admin (S-19)
+- C-55 Share last location / call emergency / open maps / toggle safety / export timeline (S-20)
+- C-56 Start incident manually / close incident / request check-in (S-21 area)
+- C-57 Acknowledge expired check-in state in dashboard
 
 ## Features (F)
 - F-01 Role/persistence (localStorage role key)
@@ -90,6 +101,10 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - F-12 **Local VPN DNS sinkhole + DoH/QUIC blocking**
 - F-13 **Transparency disclosures in-app and store listing**
 - F-14 **FGS restart on boot/update + notification**
+- F-15 **Incident Mode + check-in + last trusted location with age/accuracy (local-only)**
+- F-16 **ResponseCenter: manual share, emergency numbers, maps link, safety guidance, timeline export**
+- F-17 **Local watch signals + optional Device Admin force-lock + service-health snapshot**
+- F-18 **Removed dead microphone recording UI (no RECORD_AUDIO permission; prohibited feature)**
 
 ## Relationships (R) — shared state
 - R-01 C-24 Save policy → F-10 DecisionEngine → F-11 AppGateService (native reads `kidguard.policy.v1`)
@@ -102,6 +117,10 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - R-08 C-15 sync → F-06 offline queue → C-04 health
 - R-09 C-46 schedule behavior BLOCK_INTERNET_ONLY → F-12 VPN (currently NOT wired — gap)
 - R-10 C-49 legacy PIN verify → F-08 migration → persisted PBKDF2 hash
+- R-11 C-52 picker → addApp → C-24 Save → F-11 gate reads new package
+- R-12 C-53 approve → native bridge writes bonus → both web & native day keys padded (regression: single-digit month/day)
+- R-13 C-56 manual incident → F-15 Incident Mode → S-20 export timeline
+- R-14 check-in TTL → EXPIRED surfaced in dashboard without child response
 
 ## Scenarios (SC)
 - SC-01 Cold start → PARENT → map → protection center

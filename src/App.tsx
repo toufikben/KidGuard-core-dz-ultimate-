@@ -134,7 +134,6 @@ export default function App() {
     AlertPolicyManager.getInstance().getAlertHistory()
   );
   const [isSirenActive, setIsSirenActive] = useState(false);
-  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
   const [isSimulatingOutside, setIsSimulatingOutside] = useState(false);
   const [parentActiveTab, setParentActiveTab] = useState<
     'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'pairing' | 'protection'
@@ -163,6 +162,17 @@ export default function App() {
   const [checkIn, setCheckIn] = useState<CheckInRequest | null>(() =>
     protectionState.getIncident()?.checkIn ?? null
   );
+
+  // Expired check-ins must surface as EXPIRED without waiting for a child response.
+  useEffect(() => {
+    const refresh = () => {
+      setCheckIn(protectionState.getIncident()?.checkIn ?? null);
+      setActiveIncident(protectionState.getIncident());
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    return () => window.clearInterval(timer);
+  }, [protectionState]);
 
   // PIN gate for settings
   const [pinUnlocked, setPinUnlocked] = useState(false);
@@ -611,19 +621,6 @@ export default function App() {
     }
   };
 
-  const handleStartAudioRecording = async () => {
-    const audioService = AudioService.getInstance();
-    if (isRecordingAudio) {
-      audioService.stopEmergencyRecording();
-      setIsRecordingAudio(false);
-    } else {
-      const ok = await audioService.startEmergencyRecording(undefined, () => {
-        setIsRecordingAudio(false);
-      });
-      if (ok) setIsRecordingAudio(true);
-    }
-  };
-
   const handleSyncNow = async () => {
     await OfflineQueueService.getInstance().syncQueue();
     setHealthStatus(healthMonitor.getHealthDiagnostics(location));
@@ -634,6 +631,21 @@ export default function App() {
     const request = protectionState.requestCheckIn(pairingInfo.kidId || 'child-local');
     setCheckIn(request);
     setActiveIncident(protectionState.getIncident());
+  };
+
+  const handleStartIncident = () => {
+    const incident = protectionState.startIncident(
+      pairingInfo.kidId || 'child-local',
+      'Manually opened by the parent',
+      protectionState.getLastKnownLocation() ?? undefined
+    );
+    setActiveIncident(incident);
+  };
+
+  const handleResolveIncident = () => {
+    const incident = protectionState.resolveIncident();
+    setActiveIncident(incident);
+    setCheckIn(protectionState.getIncident()?.checkIn ?? null);
   };
 
   const handleRespondCheckIn = () => {
@@ -930,8 +942,6 @@ export default function App() {
             onSyncNow={handleSyncNow}
             onTriggerSiren={handleToggleSiren}
             isSirenActive={isSirenActive}
-            onStartAudioRecording={handleStartAudioRecording}
-            isRecordingAudio={isRecordingAudio}
             onPingLocation={() => runEvaluation(location, safeZones)}
             onGenerateNewPairingCode={handleGenerateNewPairingCode}
             onPairWithCode={handlePairWithCode}
@@ -945,6 +955,8 @@ export default function App() {
             lastKnownLocation={lastKnownLocation}
             checkIn={checkIn}
             onRequestCheckIn={handleRequestCheckIn}
+            onStartIncident={handleStartIncident}
+            onResolveIncident={handleResolveIncident}
           />
         ) : (
           <ChildView

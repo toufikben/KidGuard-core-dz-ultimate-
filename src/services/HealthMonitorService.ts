@@ -9,7 +9,6 @@ export class HealthMonitorService {
   private permissions = {
     location: true,
     notification: true,
-    microphone: true,
   };
 
   private constructor() {}
@@ -30,7 +29,7 @@ export class HealthMonitorService {
   }
 
   public setPermissionStatus(
-    permission: 'location' | 'notification' | 'microphone',
+    permission: 'location' | 'notification',
     granted: boolean
   ): void {
     this.permissions[permission] = granted;
