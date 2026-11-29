@@ -210,4 +210,22 @@ console.log('DecisionEngine tests');
   if (d.kind === 'BLOCK') assert.equal(d.reason, 'LIMIT_REACHED');
 }
 
-console.log('All 15 DecisionEngine tests passed.');
+// 16) Padded day keys (YYYY-MM-DD) must work for single-digit months/days too.
+{
+  const jan = new Date(2027, 0, 3);
+  const base = {
+    packageName: 'com.game.x', label: 'Game', blocked: false, windows: [] as TimeWindow[],
+    dailyLimitMinutes: 30, category: 'GAME' as const, addedAt: 0,
+  };
+  const records: UsageRecord[] = [
+    { packageName: 'com.game.x', dayEpoch: jan.getTime(), foregroundMs: 40 * 60_000, updatedAt: 0 },
+  ];
+  const engine = (bonusDay: string) =>
+    new DecisionEngine(policy({ apps: [{ ...base, bonusMinutesToday: 15, bonusDay }], expiresAt: jan.getTime() + 86_400_000, issuedAt: jan.getTime() }), {
+      now: () => jan, usageForPackage: usageFromRecords(records),
+    });
+  assert.equal(engine('2027-01-03').evaluate('com.game.x').kind, 'ALLOW');
+  assert.equal(engine('2027-1-3').evaluate('com.game.x').kind, 'BLOCK');
+}
+
+console.log('All 16 DecisionEngine tests passed.');

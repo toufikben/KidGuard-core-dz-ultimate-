@@ -188,8 +188,8 @@ function bonusForToday(rule: AppRule | undefined, now: Date): number {
   if (!rule || !rule.bonusMinutesToday) return 0;
   if (!rule.bonusDay) return rule.bonusMinutesToday;
   const y = now.getFullYear();
-  const m = now.getMonth() + 1;
-  const d = now.getDate();
+  const m = `${now.getMonth() + 1}`.padStart(2, '0');
+  const d = `${now.getDate()}`.padStart(2, '0');
   return rule.bonusDay === `${y}-${m}-${d}` ? rule.bonusMinutesToday : 0;
 }
 

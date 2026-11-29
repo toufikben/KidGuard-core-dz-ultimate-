@@ -221,12 +221,12 @@ public class AppGateService extends AccessibilityService {
         }
     }
 
-    /** Local YYYY-M-D, matching the day the parent approved bonus minutes. */
+    /** Local zero-padded YYYY-MM-DD, matching PolicyStore and the approval bridge. */
     private String todayKey() {
         java.util.Calendar c = java.util.Calendar.getInstance();
-        return c.get(java.util.Calendar.YEAR) + "-"
-                + (c.get(java.util.Calendar.MONTH) + 1) + "-"
-                + c.get(java.util.Calendar.DAY_OF_MONTH);
+        return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d",
+                c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1,
+                c.get(java.util.Calendar.DAY_OF_MONTH));
     }
 
     private long foregroundMinutesToday(String pkg) {
