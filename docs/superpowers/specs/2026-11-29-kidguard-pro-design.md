@@ -16,7 +16,7 @@ Hard constraints (unchanged from prior work):
 
 - Builds only via GitHub Actions. No local builds.
 - Audience: parents/adults, 18+. No stalkerware, no covert surveillance, no mic/camera/audio capture, no hidden mode, no Device Owner/Kiosk.
-- Local-only enforcement path: signed/local `PolicyBundle`, no network in the decision path, `expiresAt`, anti-rollback.
+- Local-only enforcement path: local `PolicyBundle` (stored in encrypted storage), no network in the decision path, `expiresAt`; no remote signature verification — the PIN gate protects edits on-device.
 - Play policy: digital subscriptions must use Play Billing. Data safety + subscription terms + restore purchases are mandatory. Store copy must not claim «uninstall-proof», «cannot be disabled», «hidden mode», or guaranteed recovery/prevention of abduction.
 - Entitlement gating must never remove or degrade core safety functions for non-payers.
 

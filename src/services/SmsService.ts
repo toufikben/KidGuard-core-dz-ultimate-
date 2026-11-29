@@ -1,13 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocationPoint } from '../types';
 import { randomHex } from './SecurityUtils';
-
-interface DirectSmsPlugin {
-  requestPermission(): Promise<{ granted: boolean }>;
-  send(options: { phoneNumber: string; message: string }): Promise<{ sent: boolean }>;
-}
-
-const DirectSms = registerPlugin<DirectSmsPlugin>('DirectSms');
 
 export interface SmsDispatchResult {
   success: boolean;
@@ -19,7 +11,7 @@ export interface SmsDispatchResult {
   method?: 'direct_sms' | 'sms_link' | 'simulated';
 }
 
-export type SmsSendMode = 'AUTO' | 'CONFIRM';
+export type SmsSendMode = 'CONFIRM';
 
 export class SmsService {
   private static instance: SmsService;
@@ -32,17 +24,6 @@ export class SmsService {
       SmsService.instance = new SmsService();
     }
     return SmsService.instance;
-  }
-
-  public async requestDirectSmsPermission(): Promise<boolean> {
-    if (!Capacitor.isNativePlatform()) return false;
-    try {
-      const result = await DirectSms.requestPermission();
-      return result.granted === true;
-    } catch (error) {
-      console.warn('[SmsService] SMS permission request failed', error);
-      return false;
-    }
   }
 
   public generateMapsUrl(latitude: number, longitude: number): string {
@@ -154,26 +135,8 @@ export class SmsService {
       };
     }
 
-    if (mode === 'AUTO' && Capacitor.isNativePlatform()) {
-      try {
-        const result = await DirectSms.send({
-          phoneNumber: cleanPhone,
-          message: body,
-        });
-        return this.remember({
-          success: result.sent,
-          messageId,
-          phoneNumber: cleanPhone,
-          body,
-          timestamp: Date.now(),
-          method: 'direct_sms',
-          ...(result.sent ? {} : { error: 'لم يؤكد النظام إرسال الرسالة' }),
-        });
-      } catch (error) {
-        console.warn('[SmsService] direct SMS unavailable; opening composer', error);
-      }
-    }
-
+    // Only the system composer is used. The parent reviews and taps Send;
+    // no background/direct SMS is ever sent by this app.
     return this.openSmsComposer(cleanPhone, body, messageId);
   }
 
