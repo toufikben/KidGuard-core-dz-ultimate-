@@ -29,17 +29,18 @@ export function minuteOfDay(date: Date): number {
 export function windowContains(window: TimeWindow, now: Date): boolean {
   const day = now.getDay() === 0 ? 7 : now.getDay();
   const minute = minuteOfDay(now);
-  const { startMinuteOfDay: start, endMinuteOfDay: end } = window;
-  if (!window.daysOfWeek.includes(day as any)) return false;
+  const { startMinuteOfDay: start, endMinuteOfDay: end, daysOfWeek } = window;
   if (start === end) return false;
-  if (start < end) return minute >= start && minute < end;
-  // Wraps midnight: active from start on `day`, or before end on the previous day.
-  if (minute >= start) return true;
-  if (minute < end) {
-    const prev = day === 1 ? 7 : day - 1;
-    return window.daysOfWeek.includes(prev as any);
+  if (start < end) {
+    return daysOfWeek.includes(day as any) && minute >= start && minute < end;
   }
-  return false;
+  // Wraps midnight: the end belongs to the *next* day, whose weekday must
+  // also be listed. Checking `day` first would disable Saturday 03:00 for a
+  // Friday 22:00→06:00 window.
+  const prev = day === 1 ? 7 : day - 1;
+  const startsToday = daysOfWeek.includes(day as any) && minute >= start;
+  const endsToday = daysOfWeek.includes(prev as any) && minute < end;
+  return startsToday || endsToday;
 }
 
 export function scheduleMatches(schedule: Schedule, now: Date): boolean {
@@ -125,8 +126,12 @@ export class DecisionEngine {
   }
 
   private isDialer(pkg: string): boolean {
-    const p = pkg.toLowerCase();
-    return p.includes('dialer') || p.includes('phone') || p.includes('emergency');
+    // Exact IDs only. Substring matching would let com.foo.phonegame bypass
+    // every parent rule through the emergency-call exception.
+    return (
+      CORE_ALWAYS_ALLOWED.includes(pkg) ||
+      this.policy.global.alwaysAllowedPackages.includes(pkg)
+    );
   }
 }
 

@@ -115,7 +115,11 @@
             android:name=".KidGuardForegroundService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="location|specialUse" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="on_device_parental_control_visible_notification" />
+        </service>
 
         <!-- App gate: only window-state events, no window content (R1 §5) -->
         <service

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   LayoutGrid,
@@ -314,6 +314,8 @@ export const ProtectionCenter: React.FC<Props> = ({
   const t = L[lang];
   const store = PolicyStore.getInstance();
   const [policy, setPolicy] = useState<PolicyBundle>(defaultPolicy());
+  const policyRef = useRef(policy);
+  useEffect(() => { policyRef.current = policy; }, [policy]);
   const [tab, setTab] = useState<Tab>('apps');
   const [query, setQuery] = useState('');
   const [newApp, setNewApp] = useState('');
@@ -454,11 +456,17 @@ export const ProtectionCenter: React.FC<Props> = ({
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const persist = async (next: PolicyBundle) => {
+  const commit = (next: PolicyBundle) => {
+    policyRef.current = next;
     setPolicy(next);
-    await store.save(next);
+  };
+
+  /** Every UI mutation goes through here — no unsaved policy edits. */
+  const persist = (next: PolicyBundle) => {
+    commit(next);
+    void store.save(next).catch(() => undefined);
     setSaved(true);
-    window.setTimeout(() => setSaved(false), 1800);
+    window.setTimeout(() => setSaved(false), 1200);
   };
 
   const patchApp = (pkg: string, changes: Partial<AppRule>) => {
@@ -466,7 +474,7 @@ export const ProtectionCenter: React.FC<Props> = ({
       ...policy,
       apps: policy.apps.map((a) => (a.packageName === pkg ? { ...a, ...changes } : a)),
     };
-    setPolicy(next);
+    persist(next);
   };
 
   const addApp = (name: string) => {
@@ -484,7 +492,7 @@ export const ProtectionCenter: React.FC<Props> = ({
       category: 'OTHER',
       addedAt: Date.now(),
     };
-    setPolicy({ ...policy, apps: [...policy.apps, rule] });
+    persist({ ...policy, apps: [...policy.apps, rule] });
     setNewApp('');
   };
 
@@ -497,11 +505,17 @@ export const ProtectionCenter: React.FC<Props> = ({
       const res = await bridge?.list({ icons: true });
       const list = res?.apps ?? [];
       setInstalled(list);
-      setPolicy((p) => {
-        const next = autoApplyBlocks(p, list);
-        if (next !== p) void store.save(next);
-        return next;
+      const base = policyRef.current;
+      const withFreshIcons = base.apps.map((a) => {
+        const found = list.find((i) => i.packageName === a.packageName);
+        return found ? { ...a, label: found.label, icon: found.icon ?? a.icon } : a;
       });
+      const next = autoApplyBlocks({ ...base, apps: withFreshIcons }, list);
+      if (next !== base) {
+        policyRef.current = next;
+        persist(next);
+        void store.save(next);
+      }
     } catch {
       // Keep the last known list; the native bridge may be unavailable in a web preview.
     } finally {
@@ -530,7 +544,7 @@ export const ProtectionCenter: React.FC<Props> = ({
       setNewDomain('');
       return true;
     }
-    setPolicy({
+    persist({
       ...policy,
       webFilter: {
         ...policy.webFilter,
@@ -698,14 +712,13 @@ export const ProtectionCenter: React.FC<Props> = ({
             installed={installed}
             loading={installedLoading}
             policy={policy}
-            onChange={(next) => { setPolicy(next); void store.save(next); }}
+            onChange={persist}
             onRefresh={() => void refreshInstalled()}
-            onClose={() => undefined}
             embedded
           />
 
-          <details className="mt-4 rounded-2xl border border-slate-700 bg-slate-900/60 p-3">
-            <summary className="min-h-[44px] cursor-pointer text-sm font-bold text-slate-300">
+          <details className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/60">
+            <summary className="min-h-[44px] cursor-pointer text-sm font-bold text-slate-800 dark:text-slate-300">
               {lang === 'ar' ? 'إعدادات الحدود والجداول المتقدمة' : lang === 'fr' ? 'Limites et plannings avancés' : 'Advanced limits & schedules'}
             </summary>
             <div className="mt-3 space-y-4">
@@ -720,8 +733,8 @@ export const ProtectionCenter: React.FC<Props> = ({
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setPolicy({ ...policy, mode })}
-                    className={`min-h-[40px] rounded-md px-3 text-xs font-bold transition-colors ${
+                    onClick={() => persist({ ...policy, mode })}
+                    className={`min-h-[44px] rounded-md px-3 text-xs font-bold transition-colors ${
                       policy.mode === mode
                         ? 'bg-blue-600 text-white'
                         : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -734,7 +747,7 @@ export const ProtectionCenter: React.FC<Props> = ({
             </div>
             <div className="mt-4 flex gap-2">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute inset-y-0 left-3 h-4 w-4 text-slate-400" />
+                <Search className="pointer-events-none absolute inset-y-0 start-3 h-4 w-4 text-slate-400" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -775,7 +788,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                           blocked: !app.blocked,
                         })
                       }
-                      className={`min-h-[36px] shrink-0 rounded-lg border px-2.5 text-xs font-bold transition-colors ${
+                      className={`min-h-[44px] shrink-0 rounded-lg border px-2.5 text-xs font-bold transition-colors ${
                         app.blocked
                           ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
                           : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
@@ -847,7 +860,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                             windows[i] = { ...w, startMinuteOfDay: Number(e.target.value) };
                             patchApp(app.packageName, { windows });
                           }}
-                          className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
+                          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
                         >
                           {Array.from({ length: 24 }, (_, h) => h * 60).map((m) => (
                             <option key={m} value={m}>{minuteLabel(m)}</option>
@@ -861,7 +874,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                             windows[i] = { ...w, endMinuteOfDay: Number(e.target.value) };
                             patchApp(app.packageName, { windows });
                           }}
-                          className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
+                          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
                         >
                           {Array.from({ length: 24 }, (_, h) => h * 60).map((m) => (
                             <option key={m} value={m}>{minuteLabel(m)}</option>
@@ -881,7 +894,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                                 windows[i] = { ...w, daysOfWeek: days.sort() };
                                 patchApp(app.packageName, { windows });
                               }}
-                              className={`h-8 w-8 rounded-md text-[10px] font-bold ${
+                              className={`min-h-[44px] min-w-[44px] rounded-md text-[10px] font-bold ${
                                 w.daysOfWeek.includes(d as any)
                                   ? 'bg-blue-600 text-white'
                                   : 'bg-slate-200 text-slate-500 dark:bg-slate-700'
@@ -899,7 +912,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                               windows: app.windows.filter((_, j) => j !== i),
                             })
                           }
-                          className="ms-auto text-red-500 hover:text-red-700"
+                          className="ms-auto flex min-h-[44px] min-w-[44px] items-center justify-center text-red-500 hover:text-red-700"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -944,7 +957,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                 checked={policy.webFilter.enabled}
                 onChange={(v) => {
                   const next = { ...policy, webFilter: { ...policy.webFilter, enabled: v } };
-                  setPolicy(next);
+                  persist(next);
                   void store.save(next);
                   onVpnToggle?.(v);
                 }}
@@ -967,7 +980,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                     checked={policy.webFilter.categories[cat]}
                     onChange={(v) => {
                       const wf = { ...policy.webFilter, categories: { ...policy.webFilter.categories, [cat]: v } };
-                      setPolicy({ ...policy, webFilter: wf });
+                      persist({ ...policy, webFilter: wf });
                     }}
                     label={FILTER_LABELS[lang][cat]}
                   />
@@ -977,17 +990,17 @@ export const ProtectionCenter: React.FC<Props> = ({
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Toggle
                 checked={policy.webFilter.safeSearch}
-                onChange={(v) => setPolicy({ ...policy, webFilter: { ...policy.webFilter, safeSearch: v } })}
+                onChange={(v) => persist({ ...policy, webFilter: { ...policy.webFilter, safeSearch: v } })}
                 label={t.safeSearch}
               />
               <Toggle
                 checked={policy.webFilter.blockDoh}
-                onChange={(v) => setPolicy({ ...policy, webFilter: { ...policy.webFilter, blockDoh: v } })}
+                onChange={(v) => persist({ ...policy, webFilter: { ...policy.webFilter, blockDoh: v } })}
                 label={t.blockDoh}
               />
               <Toggle
                 checked={policy.webFilter.blockQuic}
-                onChange={(v) => setPolicy({ ...policy, webFilter: { ...policy.webFilter, blockQuic: v } })}
+                onChange={(v) => persist({ ...policy, webFilter: { ...policy.webFilter, blockQuic: v } })}
                 label={t.blockQuic}
               />
             </div>
@@ -1023,7 +1036,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                       type="button"
                       aria-label={`delete ${d}`}
                       onClick={() =>
-                        setPolicy({
+                        persist({
                           ...policy,
                           webFilter: {
                             ...policy.webFilter,
@@ -1050,7 +1063,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                       type="button"
                       aria-label={`delete ${d}`}
                       onClick={() =>
-                        setPolicy({
+                        persist({
                           ...policy,
                           webFilter: {
                             ...policy.webFilter,
@@ -1094,7 +1107,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                   exceptPackages: ['com.kidguard.app'],
                 };
                 if (!window.confirm(t.addSchedule)) return;
-                setPolicy({ ...policy, schedules: [...policy.schedules, s] });
+                persist({ ...policy, schedules: [...policy.schedules, s] });
               }}
             >
               <Plus className="h-4 w-4" /> {t.addSchedule}
@@ -1112,12 +1125,12 @@ export const ProtectionCenter: React.FC<Props> = ({
                       value={s.name}
                       aria-label={t.name}
                       onChange={(e) =>
-                        setPolicy({
+                        persist({
                           ...policy,
                           schedules: policy.schedules.map((x) => x.id === s.id ? { ...x, name: e.target.value } : x),
                         })
                       }
-                      className="min-h-[36px] w-40 rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold dark:border-slate-600 dark:bg-slate-800"
+                      className="min-h-[44px] w-40 rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold dark:border-slate-600 dark:bg-slate-800"
                     />
                     <Badge tone={s.enabled ? 'success' : 'neutral'}>
                       {s.enabled ? t.allowed : t.blocked}
@@ -1128,14 +1141,14 @@ export const ProtectionCenter: React.FC<Props> = ({
                       value={s.behavior}
                       aria-label={t.behavior}
                       onChange={(e) =>
-                        setPolicy({
+                        persist({
                           ...policy,
                           schedules: policy.schedules.map((x) =>
                             x.id === s.id ? { ...x, behavior: e.target.value as Schedule['behavior'] } : x
                           ),
                         })
                       }
-                      className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
+                      className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
                     >
                       <option value="BLOCK_ALL">{t.blockAll}</option>
                       <option value="BLOCK_ALL_EXCEPT">{t.blockExcept}</option>
@@ -1145,7 +1158,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                     <Toggle
                       checked={s.enabled}
                       onChange={(v) =>
-                        setPolicy({
+                        persist({
                           ...policy,
                           schedules: policy.schedules.map((x) => x.id === s.id ? { ...x, enabled: v } : x),
                         })
@@ -1156,9 +1169,9 @@ export const ProtectionCenter: React.FC<Props> = ({
                       type="button"
                       aria-label={`delete ${s.name}`}
                       onClick={() =>
-                        setPolicy({ ...policy, schedules: policy.schedules.filter((x) => x.id !== s.id) })
+                        persist({ ...policy, schedules: policy.schedules.filter((x) => x.id !== s.id) })
                       }
-                      className="text-red-500 hover:text-red-700"
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center text-red-500 hover:text-red-700"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1234,7 +1247,7 @@ export const ProtectionCenter: React.FC<Props> = ({
           <Card>
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t.events}</h3>
             {blockEvents.length === 0 ? (
-              <EmptyState icon={<ShieldAlert className="h-8 w-8" />} title={t.noEvents} hint={t.disclosure} />
+              <EmptyState icon={<ShieldAlert className="min-h-[44px] min-w-[44px]" />} title={t.noEvents} hint={t.disclosure} />
             ) : (
               <ul className="mt-3 space-y-2">
                 {blockEvents.slice(0, 20).map((e) => (

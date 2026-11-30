@@ -6,18 +6,27 @@ const SECURE_KEYS = [
   'kidguard_alert_policy',
   'kidguard_role',
   'kidguard_lang',
+  'kidguard.policy.v1',
+  'kidguard.bonus.day.v1',
+  'kidguard.entitlement.v1',
+  'kidguard.onboarding.v1',
+  'kidguard.battery.alert.v1',
+  'kidguard.theme',
 ] as const;
 
 const STORAGE_KEYS = [
   ...SECURE_KEYS,
   'kidguard_alert_history',
-  'kidguard_offline_queue',
   'kidguard_protection_state',
   'kidguard_device_pairing',
-  'kidguard_theme',
+  'kidguard.pin.gate.v1',
 ] as const;
 
-const SECRET_KEYS = new Set(['kidguard_device_pairing', 'kidguard_alert_policy']);
+const SECRET_KEYS = new Set([
+  'kidguard_device_pairing',
+  'kidguard_alert_policy',
+  'kidguard.pin.gate.v1',
+]);
 
 export interface PrivacyExport {
   exportedAt: number;
@@ -66,6 +75,7 @@ export class PrivacyDataService {
       delete copy.pairingCode;
     }
     if (key === 'kidguard_alert_policy') delete copy.parentPinHash;
+    if (key === 'kidguard.pin.gate.v1') return {};
     return copy;
   }
 }

@@ -52,6 +52,8 @@ public class KidGuardForegroundService extends Service {
         if (ACTION_STOP_PROTECTION.equals(action)) {
             // The user asked to stop. Honour it immediately and visibly; the app
             // stays installed and can be reopened to resume protection.
+            getSharedPreferences("kidguard_protection", MODE_PRIVATE)
+                    .edit().putBoolean("stopped_by_user", true).apply();
             KidGuardWatchPlugin.recordEvent(this, "PROTECTION_STOPPED", getPackageName(),
                     "KidGuard", "أوقف المستخدم الحماية من الإشعار", true);
             stopForeground(true);
@@ -59,6 +61,9 @@ public class KidGuardForegroundService extends Service {
             return START_NOT_STICKY;
         }
 
+        // Any explicit start (app launch / resume) clears the user stop flag.
+        getSharedPreferences("kidguard_protection", MODE_PRIVATE)
+                .edit().putBoolean("stopped_by_user", false).apply();
         showNotification();
         handler.removeCallbacks(refreshTask);
         handler.postDelayed(refreshTask, REFRESH_MS);
@@ -78,6 +83,11 @@ public class KidGuardForegroundService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
+        if (getSharedPreferences("kidguard_protection", MODE_PRIVATE)
+                .getBoolean("stopped_by_user", false)) {
+            super.onTaskRemoved(rootIntent);
+            return;
+        }
         Intent restartServiceIntent = new Intent(getApplicationContext(), KidGuardForegroundService.class);
         restartServiceIntent.setPackage(getPackageName());
 

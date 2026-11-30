@@ -4,12 +4,33 @@ export interface BatteryStatus {
   recommendedTrackingIntervalMs: number;
 }
 
+import { Capacitor } from '@capacitor/core';
+
 export class BatteryEngine {
   private static instance: BatteryEngine;
-  private currentLevel: number = 85; // Default mock battery level
+  /** Unknown until a real reading arrives — never show a fabricated 85%. */
+  private currentLevel: number | null = null;
 
   private constructor() {
     this.listenToBatteryApi();
+    this.listenToNativeBattery();
+  }
+
+  private async listenToNativeBattery(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    const read = async () => {
+      const bridge = (window as unknown as {
+        KidGuardBattery?: { level: () => Promise<{ level: number }> };
+      }).KidGuardBattery;
+      try {
+        const res = await bridge?.level();
+        if (res && Number.isFinite(res.level)) this.currentLevel = res.level;
+      } catch {
+        // Keep the last real reading; do not invent a value.
+      }
+    };
+    await read();
+    window.setInterval(() => void read(), 60_000);
   }
 
   public static getInstance(): BatteryEngine {
@@ -36,7 +57,7 @@ export class BatteryEngine {
   }
 
   public getBatteryStatus(overrideLevel?: number): BatteryStatus {
-    const level = overrideLevel !== undefined ? overrideLevel : this.currentLevel;
+    const level = overrideLevel ?? this.currentLevel ?? 100;
 
     if (level > 30) {
       return {
@@ -65,6 +86,11 @@ export class BatteryEngine {
     }
   }
 
+  public isKnown(): boolean {
+    return this.currentLevel !== null;
+  }
+
+  /** Test hook only — never called from the release decision path. */
   public setMockBatteryLevel(level: number): void {
     this.currentLevel = Math.max(0, Math.min(100, level));
   }

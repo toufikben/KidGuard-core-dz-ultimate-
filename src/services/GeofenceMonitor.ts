@@ -177,7 +177,8 @@ export class GeofenceMonitor {
       const readingsConfirmed = this.consecutiveOutsideCount >= requiredOutsideReadings;
       const durationConfirmed = outsideDurationMinutes >= requiredOutsideMinutes;
 
-      if (instant1mExitEmergency || (readingsConfirmed && durationConfirmed)) {
+      const accurateFix = location.accuracy <= 120;
+      if (accurateFix && (instant1mExitEmergency || (readingsConfirmed && durationConfirmed))) {
         this.currentStatus = 'EXIT_CONFIRMED';
       } else if (this.currentStatus === 'SAFE_INSIDE') {
         this.currentStatus = 'EXIT_PENDING';

@@ -94,13 +94,13 @@ English: parental control, screen time, app blocker, safe zones, web filter, fam
 ## 6) KidGuard Pro — الاشتراك (v2.0)
 
 ### العربية
-KidGuard Pro يضيف ميزات متقدمة للآباء: مناطق آمنة غير محدودة، جداول متقدمة، نطاقات SafeSearch مخصصة، تصدير خط الحادثة، سجل إشارات موسّع، وثيمات/تسمية الطفل. الحماية الأساسية (الموقع، SOS، المناطق الثلاث الأولى، حجب التطبيقات، فلترة المواقع، طلب التحقق، أرقام الطوارئ) تعمل مجاناً دائماً. تجربة مجانية 21 يوماً من أول تشغيل. بعدها: شهري، سنوي، أو دائم (مرة واحدة). الإلغاء في أي وقت من إعدادات Play Store. زر «استعادة المشتريات» متاح داخل التطبيق. عند انتهاء الاشتراك تُحفظ بياناتك ولا تُحذف، وتصبح الإضافات المتقدمة للقراءة فقط.
+KidGuard Pro يضيف ميزة واحدة حالياً: مناطق آمنة غير محدودة بعد الثلاث الأولى. الحماية الأساسية (الموقع، SOS، المناطق الثلاث الأولى، حجب التطبيقات، فلترة المواقع، طلب التحقق، أرقام الطوارئ، الحدود والجداول) تعمل مجاناً دائماً. تجربة مجانية 21 يوماً من أول تشغيل. بعدها: شهري، سنوي، أو دائم (مرة واحدة). الإلغاء في أي وقت من إعدادات Play Store. زر «استعادة المشتريات» متاح داخل التطبيق. عند انتهاء الاشتراك تُحفظ بياناتك ولا تُحذف، وتصبح الإضافات المتقدمة للقراءة فقط.
 
 ### Français
-KidGuard Pro ajoute des fonctions avancées : zones sûres illimitées, plannings avancés, domaines SafeSearch personnalisés, export de la chronologie, historique étendu et thèmes. La protection de base reste gratuite. Essai gratuit de 21 jours, puis mensuel, annuel ou à vie (achat unique). Annulation à tout moment dans les paramètres Play Store. « Restaurer les achats » disponible dans l’application. À l’expiration, vos données sont conservées et les fonctions avancées deviennent accessibles en lecture seule.
+KidGuard Pro ajoute une seule fonction pour l’instant : zones sûres illimitées au-delà des trois premières. La protection de base reste gratuite. Essai gratuit de 21 jours, puis mensuel, annuel ou à vie (achat unique). Annulation à tout moment dans les paramètres Play Store. « Restaurer les achats » disponible dans l’application. À l’expiration, vos données sont conservées et les fonctions avancées deviennent accessibles en lecture seule.
 
 ### English
-KidGuard Pro adds advanced extras: unlimited safe zones, advanced schedules, custom SafeSearch domains, incident timeline export, extended event history, and themes. Core protection stays free forever. Free 21-day trial, then monthly, yearly, or lifetime (one-time). Cancel anytime in Play Store settings. Restore purchases is available in-app. When the subscription ends, your data is kept and advanced extras become read-only.
+KidGuard Pro currently adds one extra: unlimited safe zones beyond the first three. Core protection stays free forever. Free 21-day trial, then monthly, yearly, or lifetime (one-time). Cancel anytime in Play Store settings. Restore purchases is available in-app. When the subscription ends, your data is kept and advanced extras become read-only.
 
 ## 7) ما يجب ألا يظهر في الوصف أو لقطات الشاشة
 - «غير قابل لإلغاء التثبيت» / «لا يمكن تعطيله» / «وضع مخفي» / «تجسس».

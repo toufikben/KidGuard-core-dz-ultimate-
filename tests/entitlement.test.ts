@@ -57,6 +57,8 @@ async function run() {
     status: 'ACTIVE',
   };
   assert.equal(svc.isPro(svc.applyBilling(t, lifetime, T0), T0 + 10 * 365 * DAY), true, 'lifetime never expires');
+  assert.equal(svc.isPro({ ...base(), status: 'GRACE', graceUntil: null }, T0 + DAY), false, 'GRACE without deadline must not grant Pro forever');
+  assert.equal(svc.remainingTrialDays({ ...base(), lastSeenWallClock: T0 + 10 * DAY }, T0), 11, 'clock rollback must not restore displayed trial days');
 
   console.log('entitlement tests passed');
 }

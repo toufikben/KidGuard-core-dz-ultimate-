@@ -86,13 +86,13 @@
     {
       "id": "parent-controls",
       "title": "حماية الوالد تبدأ من الإعدادات",
-      "summary": "أدوات تحكم محمية مع اقتران آمن بين جهاز الوالد وجهاز الطفل.",
+      "summary": "أدوات تحكم محمية مع تطبيق محلي على جهاز واحد.",
       "image_plan": "Use a suitable image if needed"
     },
     {
       "id": "offline",
       "title": "مصمم للواقع، حتى عند ضعف الاتصال",
-      "summary": "طابور Offline ومزامنة REST فعلية عند عودة الشبكة.",
+      "summary": "سجل محلي على الجهاز بلا مزامنة.",
       "image_plan": "Use a suitable image if needed"
     },
     {

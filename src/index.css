@@ -55,6 +55,10 @@ body {
   padding: 0.25rem !important;
 }
 
+/* App-controlled dark mode: Tailwind dark: variants follow the root .dark class,
+   not the OS, so the in-app theme selector actually works. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Light mode override styling */
 .light-mode-override {
   background-color: #f8fafc !important;

@@ -8,7 +8,7 @@ import android.content.Intent;
  * Optional Device Admin, force-lock only (R2 §6).
  *
  * Deliberately minimal: no wipe-data, no password policy, no camera policy.
- * It exists so a parent can lock the screen remotely from the dashboard.
+ * It exists so a parent can lock the screen from the on-device parent panel.
  * Activation is always an explicit, visible system dialog the parent accepts.
  */
 public class KidGuardDeviceAdmin extends DeviceAdminReceiver {

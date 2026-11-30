@@ -6,6 +6,7 @@ import { randomHex } from './SecurityUtils';
 import { secureGet, secureSet } from './SecureStore';
 
 const ALERT_POLICY_KEY = 'kidguard_alert_policy';
+const BATTERY_ALERT_KEY = 'kidguard.battery.alert.v1';
 
 export class AlertPolicyManager {
   private static instance: AlertPolicyManager;
@@ -17,11 +18,12 @@ export class AlertPolicyManager {
     instant1mExitEmergency: false,
     autoSmsLocationOnExit: false,
     smsMode: 'CONFIRM',
-    emailEnabled: true,
-    emailMode: 'SMTP',
+    // Mail hand-off is opt-in and always goes through the system composer.
+    emailEnabled: false,
+    emailMode: 'MAILTO',
     emailSender: '',
     emailRecipient: '',
-    emailSmtpHost: 'smtp.gmail.com',
+    emailSmtpHost: '',
     emailSmtpPort: 587,
     emailSmtpUsername: '',
     exitConfirmationsRequired: 3,
@@ -48,6 +50,9 @@ export class AlertPolicyManager {
 
   private constructor() {
     this.loadAlertHistory();
+    void secureGet(BATTERY_ALERT_KEY)
+      .then((raw) => { if (raw) this.lastBatteryAlertTimestamp = Number(raw) || 0; })
+      .catch(() => undefined);
   }
 
   public static getInstance(): AlertPolicyManager {
@@ -150,7 +155,12 @@ export class AlertPolicyManager {
     const isFirstAlert = this.alertSentCount === 0;
 
     if (isFirstAlert) {
-      if (!this.config.firstExitAlertEnabled) return null;
+      if (!this.config.firstExitAlertEnabled) {
+        // Record the suppressed first alert so follow-up timing still works.
+        this.alertSentCount = 1;
+        this.lastAlertTimestamp = now;
+        return null;
+      }
     } else {
       if (this.alertSentCount >= this.config.maxFollowUpAlerts) return null;
       const elapsedMinutes = (now - this.lastAlertTimestamp) / (1000 * 60);
@@ -181,7 +191,7 @@ export class AlertPolicyManager {
         this.config.childName,
         reason,
         location,
-        this.config.emailMode === 'MAILTO' ? 'MAILTO' : 'SMTP'
+        'MAILTO'
       );
       emailSent = res.success;
       if (!res.success) console.warn('[Alert] Email failed; alert kept in local history only');
@@ -224,6 +234,7 @@ export class AlertPolicyManager {
     const now = Date.now();
     if (now - this.lastBatteryAlertTimestamp < 6 * 60 * 60 * 1000) return false;
     this.lastBatteryAlertTimestamp = now;
+    void secureSet(BATTERY_ALERT_KEY, String(now)).catch(() => undefined);
     const result = await SmsService.getInstance().sendAlertSms(
       this.config.parentPhone,
       this.config.childName,

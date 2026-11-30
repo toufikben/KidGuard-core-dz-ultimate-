@@ -22,6 +22,15 @@
     "Accessibility (Settings toggle)",
     "Optional Device Admin force-lock (system dialog)"
   ],
+  "dataSafety": {
+    "location": "Collected on-device for safe zones; never uploaded to a KidGuard server. May be included in a message the parent opens and sends manually in their own mail/SMS app.",
+    "appActivity": "UsageStats minutes read locally to enforce limits; no event-level upload.",
+    "diagnostics": "Local service-health snapshots only.",
+    "deviceId": "Not collected. No Firebase, FCM, or advertising ID.",
+    "sharedWithThirdParties": false,
+    "ads": false,
+    "encryptionInTransit": "Not applicable — no KidGuard backend. Parent's mail/SMS app handles any manual share."
+  },
   "majorCapabilities": [
     "ON_DEVICE_POLICY_DECISION_ENGINE",
     "LOCAL_VPN_WEB_FILTERING_WITH_SAFESEARCH",

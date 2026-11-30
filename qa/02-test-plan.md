@@ -46,6 +46,12 @@ Device QA is paused until the phone is explicitly declared free; do not start wh
 | TC-32 | S-25, C-72, C-73 | P1 | Add preset + enable auto-block-new; scan | matching app appears in blocked list with "تلقائي"; removing preset keeps manual choice |
 | TC-33 | S-25, C-74 | P1 | Install a harmless test app / resume app | new app appears within 15s or on visibility change without manual refresh |
 | TC-34 | S-26, C-75 | P2 | Header banner + health card | wording says local location service / local only; no ONLINE, no fake GPS accuracy |
+| TC-35 | PIN gate | P0 | Force-stop app, reopen, open Settings | saved PIN still required on first open after restart |
+| TC-36 | Settings | P0 | Open Settings from closed state | no React hook-order crash |
+| TC-37 | Policy edit | P0 | Change app rule in Protection Center, relaunch | edit persisted without pressing Save |
+| TC-38 | Battery | P1 | Health card on native | real battery level or "—", never fabricated 85% |
+| TC-39 | Theme | P1 | Switch light/dark/system, relaunch | theme persists and dark: styles follow it |
+| TC-40 | Email | P0 | Open mail alert settings | no SMTP password field; only mail composer hand-off |
 
 ## Entry criteria
 - APK installs clean; app launches; primary device free of other inspector sessions.

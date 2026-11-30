@@ -89,7 +89,8 @@ export interface HealthStatus {
   protectionActive: boolean;
   gpsActive: boolean;
   networkConnected: boolean;
-  batteryLevel: number; // 0-100
+  batteryLevel: number; // 0-100 (100 only when a real reading is not yet available)
+  batteryKnown: boolean;
   batteryState: 'NORMAL' | 'OPTIMIZED' | 'SAVING' | 'CRITICAL';
   lastLocationTime: number | null;
   lastSyncTime: number | null;

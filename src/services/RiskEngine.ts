@@ -98,7 +98,8 @@ export class RiskEngine {
     const durationMinutes = Math.floor(durationOutsideMs / 60000);
 
     if (instant1mExitEmergency) {
-      score = 100;
+      // A confident, accurate fix is required before declaring an emergency.
+      score = geofenceEval.confidence >= 80 && location.accuracy <= 120 ? 100 : 70;
       factors.push(
         lang === 'ar'
           ? `خروج فوري بـ 1+ متر عن المنطقة الآمنة (${geofenceEval.nearestZoneName || 'المنطقة'}) - وضع الخطر القسوي المباشر!`

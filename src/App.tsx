@@ -16,7 +16,7 @@ import {
   LastKnownLocation,
   CheckInRequest,
 } from './types';
-import { Language } from './translations';
+import { Language, translations } from './translations';
 import { Navbar } from './components/Navbar';
 import { ParentDashboard } from './components/ParentDashboard';
 import { ChildView } from './components/ChildView';
@@ -41,7 +41,7 @@ import { Button, inputClass } from './components/ui/primitives';
 import { EntitlementService, EntitlementState, BillingSnapshot } from './services/EntitlementService';
 import { ProScreen } from './components/ProScreen';
 import { Onboarding } from './components/Onboarding';
-import { ONBOARDING_KEY } from './config';
+import { ONBOARDING_KEY, THEME_KEY } from './config';
 
 const SAFE_ZONES_KEY = 'kidguard_safe_zones';
 const ROLE_KEY = 'kidguard_role';
@@ -115,7 +115,7 @@ export default function App() {
     }
   });
 
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('dark');
+  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
 
   const [location, setLocation] = useState<LocationPoint>({
     latitude: 36.7538,
@@ -196,6 +196,7 @@ export default function App() {
     void (async () => {
       await migrateLegacyStorage();
       await AlertPolicyManager.getInstance().hydrate();
+      setAlertPolicy(alertPolicyManager.getConfig());
       const secure = await loadSafeZonesSecure();
       if (secure) setSafeZones(secure);
       else saveSafeZones(safeZonesRef.current);
@@ -214,8 +215,31 @@ export default function App() {
     void secureSet(LANG_KEY, lang);
   }, [lang]);
 
+  useEffect(() => {
+    void secureGet(THEME_KEY).then((saved) => {
+      if (saved === 'light' || saved === 'dark' || saved === 'system') setTheme(saved);
+    });
+  }, []);
+
+  useEffect(() => {
+    void secureSet(THEME_KEY, theme);
+  }, [theme]);
+
+  const systemDark =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const darkActive = theme === 'dark' || (theme === 'system' && systemDark);
+
+  const evaluatingRef = useRef(false);
+
   const runEvaluation = useCallback(
     async (currentLoc: LocationPoint, zones: SafeZone[]) => {
+      // Serialize evaluations: alert dispatch awaits SMS/email, and two GPS
+      // fixes arriving before that await must not both send an alert.
+      if (evaluatingRef.current) return;
+      evaluatingRef.current = true;
+      try {
       const freshness = gpsFreshness.accept(currentLoc);
       if (freshness.accepted === false) {
         console.warn('[GPS] Ignoring unusable location fix', freshness.reason, freshness.ageMs);
@@ -289,6 +313,9 @@ export default function App() {
       setRiskAssessment(assessment);
       setLastKnownLocation(protectionState.getLastKnownLocation());
       return assessment;
+      } finally {
+        evaluatingRef.current = false;
+      }
     },
     [
       healthStatus.batteryLevel,
@@ -302,7 +329,7 @@ export default function App() {
     RiskEngine.getInstance().assessRisk(
       location,
       GeofenceMonitor.getInstance().evaluate(location, safeZones),
-      85,
+      100,
       false,
       false,
       lang
@@ -355,6 +382,11 @@ export default function App() {
 
     const handleLocation = (realLoc: LocationPoint) => {
       setGeoError(null);
+      const freshness = gpsFreshness.accept(realLoc);
+      if (freshness.accepted === false) {
+        console.warn('[GPS] discarded fix before state mutation', freshness.reason);
+        return;
+      }
       if (!isSimulatingOutside) {
         protectionState.recordLocation(realLoc, Capacitor.isNativePlatform() ? 'BACKGROUND_GPS' : 'LIVE_GPS');
         setLastKnownLocation(protectionState.getLastKnownLocation());
@@ -646,7 +678,8 @@ export default function App() {
     // One successful PIN grants a short, scoped grace period — not a permanent
     // session-wide bypass on a device shared with a child.
     const fresh = pinUnlocked && Date.now() - pinUnlockedAtRef.current < PIN_IDLE_MS;
-    if (!alertPolicy.parentPinHash || fresh) return true;
+    const hash = alertPolicyManager.getConfig().parentPinHash;
+    if (!hash || fresh) return true;
     setPinDraft('');
     setPinError('');
     return new Promise<boolean>((resolve) => {
@@ -656,7 +689,7 @@ export default function App() {
 
   const submitPinRequest = async () => {
     if (!pinRequest) return;
-    const res = await checkPinGate(pinRequest.scope, pinDraft, alertPolicy.parentPinHash ?? '');
+    const res = await checkPinGate(pinRequest.scope, pinDraft, alertPolicyManager.getConfig().parentPinHash ?? '');
     if (res.ok === false) {
       setPinError(
         res.retryAfterMs > 0
@@ -703,18 +736,18 @@ export default function App() {
     <div
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
       className={`min-h-[100dvh] font-sans bg-slate-950 text-slate-100 transition-colors ${
-        theme === 'light' ? 'light-mode-override' : ''
+        darkActive ? 'dark' : 'light-mode-override'
       }`}
     >
-      {showLocationRationale && Capacitor.isNativePlatform() && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-emerald-500/30 bg-slate-900 p-5 text-right shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="location-rationale-title">
-            <h2 id="location-rationale-title" className="text-lg font-bold text-emerald-300">السماح بتحديد موقع الطفل</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-200">يستخدم KidGuard موقع الجهاز لمراقبة وجود الطفل داخل المناطق الآمنة وتنبيه الوالد عند الخروج منها. يعمل التتبع في الخلفية فقط أثناء تفعيل الحماية، وتظهر إشارة التتبع المستمرة من Android.</p>
-            <p className="mt-2 text-xs leading-5 text-slate-400">لن يبدأ التطبيق طلب صلاحية Android قبل ضغطك على زر المتابعة. يمكنك رفض الطلب، لكن التتبع والتنبيهات المرتبطة بالموقع لن تعملا.</p>
+      {showLocationRationale && !showOnboarding && Capacitor.isNativePlatform() && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-sm">
+          <div className={`w-full max-w-md rounded-2xl border border-emerald-500/30 bg-slate-900 p-5 shadow-2xl ${lang === 'ar' ? 'text-right' : 'text-left'}`} role="dialog" aria-modal="true" aria-labelledby="location-rationale-title">
+            <h2 id="location-rationale-title" className="text-lg font-bold text-emerald-300">{translations[lang].locationRationaleTitle}</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-200">{translations[lang].locationRationaleBody}</p>
+            <p className="mt-2 text-xs leading-5 text-slate-400">{translations[lang].locationRationaleNote}</p>
             <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setShowLocationRationale(false)} className="flex-1 rounded-xl border border-slate-700 px-3 py-2.5 text-sm text-slate-300">لاحقاً</button>
-              <button type="button" onClick={handleLocationPermissionRequest} className="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white">متابعة والسماح</button>
+              <button type="button" onClick={() => setShowLocationRationale(false)} className="min-h-[44px] flex-1 rounded-xl border border-slate-700 px-3 text-sm text-slate-300">{translations[lang].locationRationaleLater}</button>
+              <button type="button" onClick={handleLocationPermissionRequest} className="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white">{translations[lang].locationRationaleContinue}</button>
             </div>
           </div>
         </div>
@@ -773,19 +806,21 @@ export default function App() {
         </div>
       )}
 
-      <SettingsModal
-        isOpen={isSettingsModalOpen}
-        onClose={() => setIsSettingsModalOpen(false)}
-        lang={lang}
-        setLang={setLang}
-        theme={theme}
-        setTheme={setTheme}
-        alertPolicy={alertPolicy}
-        onUpdateAlertPolicy={handleUpdateAlertPolicy}
-        healthStatus={healthStatus}
-        role={role}
-        onReplayOnboarding={() => setShowOnboarding(true)}
-      />
+      {isSettingsModalOpen && (
+        <SettingsModal
+          isOpen
+          onClose={() => setIsSettingsModalOpen(false)}
+          lang={lang}
+          setLang={setLang}
+          theme={theme}
+          setTheme={setTheme}
+          alertPolicy={alertPolicy}
+          onUpdateAlertPolicy={handleUpdateAlertPolicy}
+          healthStatus={healthStatus}
+          role={role}
+          onReplayOnboarding={() => setShowOnboarding(true)}
+        />
+      )}
 
       <main className="pb-0 sm:pb-6">
         {/* GPS permission / error banner */}
@@ -950,7 +985,8 @@ export default function App() {
                 }).KidGuardBilling;
                 if (!bridge) return;
                 try {
-                  await bridge.purchase({ planId });
+                  const result = await bridge.purchase({ planId });
+                  if (result?.ok) setProState(await entitlementRef.current.load());
                 } catch (error) {
                   console.warn('[Billing] purchase failed', error);
                 }

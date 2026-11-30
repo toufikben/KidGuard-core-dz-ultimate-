@@ -5,7 +5,6 @@ import {
   Navigation,
   Wifi,
   BatteryCharging,
-  RefreshCw,
   AlertTriangle,
   Lock,
 } from 'lucide-react';
@@ -119,7 +118,7 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             <div>
               <p className="text-xs text-slate-400">{t.batteryOptimization}</p>
               <p className="text-sm font-bold text-white">
-                {health.batteryLevel}% ({health.batteryState})
+                {health.batteryKnown ? `${health.batteryLevel}% (${health.batteryState})` : (lang === 'ar' ? 'غير متاح بعد' : lang === 'fr' ? 'Pas encore disponible' : 'Not available yet')}
               </p>
             </div>
           </div>

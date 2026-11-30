@@ -1,6 +1,6 @@
 /**
- * Signed policy bundle storage (R6 §4). The web layer reads/writes a local
- * copy; the native layer verifies Ed25519 before applying it to the gate.
+ * Local policy bundle storage. There is no remote policy channel and no
+ * signature verification: edits are protected by the on-device PIN gate.
  */
 import { PolicyBundle } from '../types/protection';
 import { defaultPolicy } from './DecisionEngine';
@@ -56,17 +56,13 @@ export class PolicyStore {
   }
 
   async save(policy: PolicyBundle): Promise<void> {
+    const { signature: _obsolete, ...rest } = policy;
     const next: PolicyBundle = {
-      ...policy,
+      ...rest,
       version: policy.version + 1,
       issuedAt: Date.now(),
     };
     await secureSet(POLICY_KEY, JSON.stringify(next));
-  }
-
-  /** Replace without bumping version — used when receiving a signed remote policy. */
-  async applyRemote(policy: PolicyBundle): Promise<void> {
-    await secureSet(POLICY_KEY, JSON.stringify(policy));
   }
 
   async isExpired(): Promise<boolean> {
@@ -77,7 +73,7 @@ export class PolicyStore {
   async renew(days = 30): Promise<PolicyBundle> {
     const p = await this.load();
     const next = { ...p, expiresAt: Date.now() + days * 24 * 60 * 60 * 1000 };
-    await secureSet(POLICY_KEY, JSON.stringify(next));
+    await this.save(next);
     return next;
   }
 }

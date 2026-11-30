@@ -75,7 +75,7 @@ export class EntitlementService {
     }
     if (state.plan === 'lifetime' && state.status === 'ACTIVE') return true;
     if (state.status === 'ACTIVE' || state.status === 'GRACE') {
-      if (state.status === 'GRACE' && state.graceUntil !== null && clock > state.graceUntil) return false;
+      if (state.status === 'GRACE' && (state.graceUntil === null || clock > state.graceUntil)) return false;
       if (state.status === 'ACTIVE' && state.expiresAt !== null && clock > state.expiresAt) return false;
       return true;
     }
@@ -84,7 +84,8 @@ export class EntitlementService {
   }
 
   public remainingTrialDays(state: EntitlementState, now = Date.now()): number {
-    const ms = state.trialEndsAt - now;
+    // A rolled-back clock must not display trial days that isPro() denies.
+    const ms = state.trialEndsAt - Math.max(now, state.lastSeenWallClock);
     return ms <= 0 ? 0 : Math.ceil(ms / DAY);
   }
 

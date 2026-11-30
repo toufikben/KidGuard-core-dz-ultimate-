@@ -228,4 +228,22 @@ console.log('DecisionEngine tests');
   assert.equal(engine('2027-1-3').evaluate('com.game.x').kind, 'BLOCK');
 }
 
-console.log('All 16 DecisionEngine tests passed.');
+// Wrapping windows must stay active on the end day before the end minute.
+{
+  const fridayOnly: TimeWindow = {
+    startMinuteOfDay: 22 * 60, endMinuteOfDay: 6 * 60, daysOfWeek: [5],
+  };
+  assert.equal(windowContains(fridayOnly, new Date(2026, 10, 27, 23, 0)), true, 'Friday 23:00 inside');
+  assert.equal(windowContains(fridayOnly, new Date(2026, 10, 28, 3, 0)), true, 'Saturday 03:00 still inside wrapped Friday window');
+  assert.equal(windowContains(fridayOnly, new Date(2026, 10, 28, 7, 0)), false, 'Saturday 07:00 outside');
+}
+
+// Emergency-call exception must match exact package IDs, not substrings.
+{
+  const p = policy({
+    apps: [{ packageName: 'com.foo.phonegame', label: 'Game', blocked: true, windows: [], bonusMinutesToday: 0, category: 'GAME', addedAt: 0 }],
+  });
+  assert.equal(eng(p, MON).evaluate('com.foo.phonegame').kind, 'BLOCK', 'substring phone must not bypass blocking');
+}
+
+console.log('All 18 DecisionEngine tests passed.');

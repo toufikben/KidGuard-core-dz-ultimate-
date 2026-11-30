@@ -16,7 +16,6 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(SmtpEmailPlugin.class);
         registerPlugin(KidGuardSecurePlugin.class);
         registerPlugin(KidGuardControlPlugin.class);
         registerPlugin(GateStatusPlugin.class);
@@ -24,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KidGuardWatchPlugin.class);
         registerPlugin(KidGuardAdminPlugin.class);
         registerPlugin(KidGuardAppsPlugin.class);
+        registerPlugin(KidGuardBatteryPlugin.class);
         super.onCreate(savedInstanceState);
         configureSystemBars();
         maybeRequestNotificationPermission();
@@ -91,16 +91,9 @@ public class MainActivity extends BridgeActivity {
      * been granted through that flow.
      */
     private void maybeStartForegroundService() {
-        boolean hasLocationPermission =
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED
-            || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED;
-
-        if (!hasLocationPermission) {
-            return;
-        }
-
+        // The visible notification must exist whenever protection is on, even
+        // before location permission is granted. The service type is specialUse
+        // only, so no location permission is required to start it.
         Intent serviceIntent = new Intent(this, KidGuardForegroundService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(serviceIntent);

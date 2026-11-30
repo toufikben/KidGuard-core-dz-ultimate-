@@ -10,7 +10,7 @@ export const translations = {
     // States
     SAFE: 'آمن في المنطقة',
     OUTSIDE_ZONE: 'خارج المنطقة الآمنة',
-    MONITORING: 'تحت المراقبة المباشرة',
+    MONITORING: 'مراقبة محلية نشطة',
     SUSPICIOUS: 'تحرك مريب',
     DANGER: 'خطر محتمل',
     EMERGENCY: 'طوارئ قسوى!',
@@ -83,7 +83,7 @@ export const translations = {
 
     // Local-only notice
     localOnlyTitle: 'التطبيق محلي بالكامل',
-    localOnlyBody: 'كل البيانات والقرارات على هذا الجهاز. لا خادم، لا مزامنة سحابية، لا مراقبة عن بُعد.',
+    localOnlyBody: 'البيانات والقرارات على هذا الجهاز. لا خادم KidGuard ولا مزامنة سحابية ولا مراقبة عن بُعد. خرائط OpenStreetMap للعرض فقط.',
     proTitle: 'KidGuard Pro',
     proSubtitle: 'ميزات متقدمة للآباء — الحماية الأساسية مجانية دائماً',
     proTrial: 'نسخة تجريبية مجانية 21 يوماً',
@@ -97,6 +97,10 @@ export const translations = {
 
     // Phone LTR notice
     phoneDirNotice: 'يتم حفظ رقم الهاتف بصيغة دولية (+213...)',
+    locationRationaleTitle: 'السماح بتحديد موقع هذا الجهاز',
+    locationRationaleBody: 'يستخدم KidGuard موقع هذا الجهاز لتحديد وجود الطفل داخل المناطق الآمنة وتنبيه الوالد عند الخروج منها. يعمل الموقع في الخلفية فقط أثناء تفعيل الحماية، وتظهر إشارة Android المستمرة.',
+    locationRationaleNote: 'لن يُطلب إذن Android قبل ضغطك على زر المتابعة. يمكنك الرفض، لكن تنبيهات الموقع لن تعمل.',
+    locationRationaleLater: 'لاحقاً', locationRationaleContinue: 'متابعة والسماح',
   },
   en: {
     appName: 'KidGuard Core DZ Pro',
@@ -106,7 +110,7 @@ export const translations = {
 
     SAFE: 'Safe Inside Safe Zone',
     OUTSIDE_ZONE: 'Outside Safe Zone',
-    MONITORING: 'Under Direct Monitoring',
+    MONITORING: 'Local monitoring active',
     SUSPICIOUS: 'Suspicious Movement',
     DANGER: 'Potential Danger',
     EMERGENCY: 'CRITICAL EMERGENCY!',
@@ -171,7 +175,7 @@ export const translations = {
     resetOnReturn: 'Auto-reset alert policy when returned to Safe Zone',
 
     localOnlyTitle: 'Fully local app',
-    localOnlyBody: 'All data and decisions stay on this device. No server, no cloud sync, no remote monitoring.',
+    localOnlyBody: 'Data and decisions stay on this device. No KidGuard server, no cloud sync, no remote monitoring. OpenStreetMap tiles only draw the map.',
     proTitle: 'KidGuard Pro',
     proSubtitle: 'Advanced features for parents — core protection stays free',
     proTrial: 'Free 21-day trial',
@@ -184,6 +188,10 @@ export const translations = {
     proExpired: 'Trial ended — your data was kept, nothing was deleted.',
 
     phoneDirNotice: 'Phone number stored in international format (+213...)',
+    locationRationaleTitle: 'Allow location for this device',
+    locationRationaleBody: 'KidGuard uses this device location to check whether the child is inside the safe zones and to alert the parent on exit. Location runs in the background only while protection is on, with a persistent Android notification.',
+    locationRationaleNote: 'Android permission is not requested until you tap Continue. You can decline, but location alerts will not work.',
+    locationRationaleLater: 'Later', locationRationaleContinue: 'Continue & allow',
   },
   fr: {
     appName: 'KidGuard Core DZ Pro',
@@ -193,7 +201,7 @@ export const translations = {
 
     SAFE: 'En sécurité dans la zone',
     OUTSIDE_ZONE: 'Hors de la zone de sécurité',
-    MONITORING: 'Sous surveillance directe',
+    MONITORING: 'Surveillance locale active',
     SUSPICIOUS: 'Mouvement suspect',
     DANGER: 'Danger potentiel',
     EMERGENCY: 'URGENCE CRITIQUE!',
@@ -258,7 +266,7 @@ export const translations = {
     resetOnReturn: 'Réinitialisation automatique lors du retour',
 
     localOnlyTitle: 'Application entièrement locale',
-    localOnlyBody: 'Toutes les données et décisions restent sur cet appareil. Aucun serveur, aucune synchronisation cloud, aucune surveillance à distance.',
+    localOnlyBody: 'Données et décisions restent sur cet appareil. Aucun serveur KidGuard, aucune sync cloud, aucune surveillance à distance. Tuiles OpenStreetMap pour l’affichage seulement.',
     proTitle: 'KidGuard Pro',
     proSubtitle: 'Fonctions avancées pour les parents — la protection de base reste gratuite',
     proTrial: 'Essai gratuit de 21 jours',
@@ -271,5 +279,9 @@ export const translations = {
     proExpired: 'Essai terminé — vos données ont été conservées, rien n’a été supprimé.',
 
     phoneDirNotice: 'Numéro stocké au format international (+213...)',
+    locationRationaleTitle: 'Autoriser la localisation de cet appareil',
+    locationRationaleBody: 'KidGuard utilise la position de cet appareil pour vérifier les zones sûres et alerter le parent à la sortie. La localisation en arrière-plan ne fonctionne que lorsque la protection est active, avec une notification Android permanente.',
+    locationRationaleNote: 'L’autorisation Android n’est pas demandée avant que vous ne touchiez Continuer. Vous pouvez refuser, mais les alertes de localisation ne fonctionneront pas.',
+    locationRationaleLater: 'Plus tard', locationRationaleContinue: 'Continuer et autoriser',
   },
 };

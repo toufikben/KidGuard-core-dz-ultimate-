@@ -48,7 +48,7 @@ interface Props {
   policy: PolicyBundle;
   onChange: (next: PolicyBundle) => void;
   onRefresh: () => void;
-  onClose: () => void;
+  onClose?: () => void;
   embedded?: boolean;
 }
 
@@ -128,7 +128,22 @@ export const AppBlockManager: React.FC<Props> = ({
   };
 
   const removePreset = (pkg: string) => {
-    onChange({ ...policy, blockPresets: presets.filter((p) => p !== pkg) });
+    const installedApp = installed.find((a) => a.packageName === pkg);
+    // Removing a preset must release apps that were only blocked by that
+    // preset; a parent-placed manual rule stays untouched.
+    const apps = policy.apps.map((a) =>
+      a.packageName === pkg && a.auto
+        ? { ...a, blocked: false, auto: false }
+        : a
+    );
+    const exempt = new Set(policy.exemptPackages ?? []);
+    if (installedApp) exempt.add(pkg);
+    onChange({
+      ...policy,
+      apps,
+      blockPresets: presets.filter((p) => p !== pkg),
+      exemptPackages: [...exempt],
+    });
   };
 
   const onDrop = (target: 'allowed' | 'blocked') => (e: React.DragEvent) => {
@@ -143,18 +158,18 @@ export const AppBlockManager: React.FC<Props> = ({
       key={app.packageName}
       draggable
       onDragStart={(e) => e.dataTransfer.setData('text/plain', app.packageName)}
-      className="flex items-center gap-3 rounded-xl border border-slate-700/70 bg-slate-800/70 p-2.5 active:scale-[0.99] transition-transform"
+      className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 p-2.5 active:scale-[0.99] transition-transform"
     >
       {app.icon ? (
         <img src={app.icon} alt="" className="h-10 w-10 shrink-0 rounded-xl bg-white/10 object-contain" />
       ) : (
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-700 text-slate-300">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
           <Ban className="h-4 w-4" />
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-bold text-slate-100">{app.label}</span>
-        <span className="block truncate font-mono text-[10px] text-slate-400" dir="ltr">{app.packageName}</span>
+        <span className="block truncate text-sm font-bold text-slate-900 dark:text-slate-100">{app.label}</span>
+        <span className="block truncate font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">{app.packageName}</span>
         {app.auto && <span className="mt-0.5 inline-block rounded bg-amber-500/15 px-1.5 text-[9px] font-bold text-amber-300">{c.autoAdded}</span>}
       </span>
       <button
@@ -174,7 +189,7 @@ export const AppBlockManager: React.FC<Props> = ({
 
   const stats = (
     <div className="mt-2 flex flex-wrap gap-1.5">
-      <span className="rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300">{installed.length} {lang === 'ar' ? 'مثبّت' : lang === 'fr' ? 'installées' : 'installed'}</span>
+      <span className="rounded-lg bg-slate-100 px-2 py-1 dark:bg-slate-800 text-[10px] font-bold text-slate-300">{installed.length} {lang === 'ar' ? 'مثبّت' : lang === 'fr' ? 'installées' : 'installed'}</span>
       <span className="rounded-lg bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-300">{blocked.length} {c.blockedApps}</span>
       {newCount > 0 && <span className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300">{newCount} {c.newBadge}</span>}
       {presets.length > 0 && <span className="rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300">{presets.length} {c.beforeInstall}</span>}
@@ -189,16 +204,16 @@ export const AppBlockManager: React.FC<Props> = ({
       aria-label={embedded ? undefined : c.manageApps}
     >
       <div className={embedded
-        ? 'flex w-full flex-col rounded-2xl border border-slate-700 bg-slate-900 p-4 text-white shadow-lg sm:p-5'
-        : 'flex max-h-[92vh] w-full max-w-3xl flex-col rounded-t-3xl border border-slate-700 bg-slate-900 p-4 text-white shadow-2xl sm:rounded-2xl sm:p-5'}>
+        ? 'flex w-full flex-col rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white shadow-lg sm:p-5'
+        : 'flex max-h-[92vh] w-full max-w-3xl flex-col rounded-t-3xl border border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white shadow-2xl sm:rounded-2xl sm:p-5'}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-lg font-black">{c.manageApps}</h3>
-            <p className="mt-1 text-[11px] leading-5 text-slate-400">{c.dragHint}</p>
+            <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">{c.dragHint}</p>
             {stats}
           </div>
           {!embedded && (
-            <button type="button" onClick={onClose} aria-label={c.close} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800"><X className="h-5 w-5" /></button>
+            <button type="button" onClick={onClose} aria-label={c.close} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
           )}
         </div>
 
@@ -210,15 +225,15 @@ export const AppBlockManager: React.FC<Props> = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={c.search}
               aria-label={c.search}
-              className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-800 ps-9 pe-3 text-sm text-white outline-none focus:border-emerald-500"
+              className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-white ps-9 pe-3 text-sm text-slate-900 dark:bg-slate-800 dark:text-white outline-none focus:border-emerald-500"
             />
           </div>
-          <button type="button" onClick={onRefresh} className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-200">
+          <button type="button" onClick={onRefresh} className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> {c.refreshApps}
           </button>
         </div>
 
-        <label className="mt-3 flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/60 px-3 text-xs font-semibold text-slate-200">
+        <label className="mt-3 flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
           <input type="checkbox" checked={policy.blockNewApps === true} onChange={(e) => onChange({ ...policy, blockNewApps: e.target.checked })} className="h-4 w-4 accent-emerald-500" />
           {c.autoBlockNew}
         </label>
@@ -228,9 +243,9 @@ export const AppBlockManager: React.FC<Props> = ({
             onDragOver={(e) => { e.preventDefault(); setDragOver('allowed'); }}
             onDragLeave={() => setDragOver(null)}
             onDrop={onDrop('allowed')}
-            className={`flex min-h-[240px] flex-col rounded-2xl border p-2.5 ${dragOver === 'allowed' ? 'border-emerald-500 bg-emerald-500/5' : 'border-slate-700 bg-slate-950/40'}`}
+            className={`flex min-h-[240px] flex-col rounded-2xl border p-2.5 ${dragOver === 'allowed' ? 'border-emerald-500 bg-emerald-500/5' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/40'}`}
           >
-            <h4 className="mb-2 flex items-center gap-2 text-xs font-black text-emerald-300"><Check className="h-4 w-4" /> {c.allowedApps} <span className="ms-auto rounded bg-slate-800 px-1.5 text-[10px]">{allowed.length}</span></h4>
+            <h4 className="mb-2 flex items-center gap-2 text-xs font-black text-emerald-300"><Check className="h-4 w-4" /> {c.allowedApps} <span className="ms-auto rounded bg-slate-100 px-1.5 dark:bg-slate-800 text-[10px]">{allowed.length}</span></h4>
             <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
               {loading && installed.length === 0 ? <li className="p-4 text-center text-xs text-slate-500">{c.loading}</li>
                 : allowed.length === 0 ? <li className="p-4 text-center text-xs text-slate-500">{c.noAppsHere}</li>
@@ -242,9 +257,9 @@ export const AppBlockManager: React.FC<Props> = ({
             onDragOver={(e) => { e.preventDefault(); setDragOver('blocked'); }}
             onDragLeave={() => setDragOver(null)}
             onDrop={onDrop('blocked')}
-            className={`flex min-h-[240px] flex-col rounded-2xl border p-2.5 ${dragOver === 'blocked' ? 'border-red-500 bg-red-500/5' : 'border-slate-700 bg-slate-950/40'}`}
+            className={`flex min-h-[240px] flex-col rounded-2xl border p-2.5 ${dragOver === 'blocked' ? 'border-red-500 bg-red-500/5' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/40'}`}
           >
-            <h4 className="mb-2 flex items-center gap-2 text-xs font-black text-red-300"><Ban className="h-4 w-4" /> {c.blockedApps} <span className="ms-auto rounded bg-slate-800 px-1.5 text-[10px]">{blocked.length}</span></h4>
+            <h4 className="mb-2 flex items-center gap-2 text-xs font-black text-red-300"><Ban className="h-4 w-4" /> {c.blockedApps} <span className="ms-auto rounded bg-slate-100 px-1.5 dark:bg-slate-800 text-[10px]">{blocked.length}</span></h4>
             <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
               {blocked.length === 0 ? <li className="p-4 text-center text-xs text-slate-500">{c.noAppsHere}</li>
                 : blocked.map((a) => row({ ...a, icon: a.icon }, true))}
@@ -252,9 +267,9 @@ export const AppBlockManager: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="mt-3 rounded-2xl border border-slate-700 bg-slate-800/40 p-3">
+        <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
           <h4 className="text-xs font-black text-amber-300">{c.presetsTitle}</h4>
-          <p className="mt-1 text-[10px] text-slate-400">{c.presetsHint}</p>
+          <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{c.presetsHint}</p>
           <div className="mt-2 flex gap-2">
             <input
               value={presetDraft}
@@ -263,14 +278,14 @@ export const AppBlockManager: React.FC<Props> = ({
               placeholder="com.example.app"
               dir="ltr"
               aria-label={c.presetsTitle}
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 text-left font-mono text-xs text-white outline-none focus:border-amber-500"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-left font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white outline-none focus:border-amber-500"
             />
             <button type="button" onClick={addPreset} className="flex min-h-[44px] items-center gap-1 rounded-xl bg-amber-500/20 px-3 text-xs font-bold text-amber-200"><Plus className="h-4 w-4" /> {c.add}</button>
           </div>
           {presets.length > 0 && (
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {presets.map((pkg) => (
-                <li key={pkg} className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-[10px] text-slate-300" dir="ltr">
+                <li key={pkg} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[10px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300" dir="ltr">
                   {pkg}
                   {!installedNames.has(pkg) && <span className="rounded bg-amber-500/15 px-1 text-[9px] text-amber-300">{c.beforeInstall}</span>}
                   <button type="button" onClick={() => removePreset(pkg)} aria-label={`${c.remove} ${pkg}`} className="ms-1 text-slate-500 hover:text-red-300"><Trash2 className="h-3 w-3" /></button>

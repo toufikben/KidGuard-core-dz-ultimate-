@@ -82,6 +82,7 @@ export class HealthMonitorService {
       gpsActive: !security.gpsDisabled && this.permissions.location,
       networkConnected: isOnline,
       batteryLevel: batteryStatus.level,
+      batteryKnown: BatteryEngine.getInstance().isKnown(),
       batteryState: batteryStatus.state,
       lastLocationTime: this.lastLocationTimestamp || (location ? location.timestamp : null),
       lastSyncTime: this.lastSyncTimestamp,

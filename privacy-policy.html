@@ -33,7 +33,8 @@
     <p><strong>إعدادات الوالد والحماية:</strong> تُخزّن المناطق الآمنة وسياسة الحماية (بما فيها قواعد التطبيقات والمواقع والجداول) وسجل الحوادث وحالة الخدمات محلياً. تُحفظ السياسة والمناطق ورمز PIN والإعدادات الحساسة في مخزن مشفّر مبني على Android Keystore (AES-256-GCM/SIV)، وليس في تخزين الويب العادي.</p>
     <p><strong>رمز PIN:</strong> يُخزّن رمز الوالد كتجزئة PBKDF2-HMAC-SHA256 مع ملح عشوائي و210,000 تكرار. لا يُحفظ الرمز نفسه. بعد محاولات فاشلة يُقفل الوصول مؤقتاً، وتُحفظ حالة القفل محلياً.</p>
     <p><strong>لا مراقبة عن بُعد:</strong> لا يوجد خادم ولا حساب ولا مزامنة سحابية ولا ربط بين أجهزة. التنبيهات تبقى على هذا الجهاز حتى يشاركها الوالد يدوياً. لا تُرسل بيانات إلى Firebase أو خدمات إعلانية.</p>
-    <p><strong>الرسائل النصية:</strong> يفتح التطبيق مُنشئ الرسائل فقط بعد مراجعة الوالد، ولا يرسل SMS تلقائياً في الخلفية.</p>
+    <p><strong>الرسائل والبريد:</strong> يفتح التطبيق مُنشئ الرسائل أو البريد فقط بعد مراجعة الوالد، ولا يرسل أي شيء تلقائياً في الخلفية. لا توجد كل مرور SMTP ولا خادم بريد داخل التطبيق.</p>
+    <p><strong>عرض الخريطة:</strong> تستخدم الخريطة بلاطات OpenStreetMap لرسم العرض فقط، ولا يرفع KidGuard الموقع إلى مزوّد البلاطات.</p>
 
     <h2>التخزين والمشاركة</h2>
     <p>تبقى البيانات على الجهاز. لا نبيع البيانات ولا نستخدمها للإعلانات. المشاركة الوحيدة هي المشاركة اليدوية من الوالد (مثل آخر موقع موثوق). تصدير منقّح وحذف كامل للبيانات متاحان في الإعدادات.</p>
@@ -63,7 +64,8 @@
       <p><strong>Parent settings and protection state:</strong> Safe zones, the local policy (app/web rules and schedules), incident history, and service-health snapshots are stored locally. Sensitive values use encrypted storage backed by Android Keystore (AES-256-GCM/SIV), not plain WebView storage.</p>
       <p><strong>PIN:</strong> Stored as PBKDF2-HMAC-SHA256 with a random salt and 210,000 iterations. The raw PIN is never stored. Repeated failures trigger a temporary, persisted lockout.</p>
       <p><strong>No remote monitoring:</strong> The app has no server, no account, no cloud sync and no device-to-device pairing. Alerts stay on this device until the parent shares them manually. No data is sent to Firebase or ad services.</p>
-      <p><strong>SMS:</strong> The app opens the system composer only after explicit parent review; it never sends SMS automatically in the background.</p>
+      <p><strong>SMS and email:</strong> The app opens the system SMS or mail composer only after explicit parent review; it never sends messages automatically in the background. There is no SMTP credential storage and no mail server in the app.</p>
+      <p><strong>Map display:</strong> The map uses OpenStreetMap tiles to draw the view. Map tiles are fetched by the mapping library; no location is uploaded to the tile provider by KidGuard.</p>
 
       <h2>Storage and sharing</h2>
       <p>Data stays on-device. We do not sell data or use it for ads or marketing profiles. The only sharing is manual sharing by the parent (e.g. last reliable location). A redacted export and full local-data deletion are available in Settings.</p>
