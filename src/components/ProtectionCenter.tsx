@@ -633,7 +633,7 @@ export const ProtectionCenter: React.FC<Props> = ({
           installed={installed}
           loading={installedLoading}
           policy={policy}
-          onChange={setPolicy}
+          onChange={(next) => { setPolicy(next); void store.save(next); }}
           onRefresh={() => void refreshInstalled()}
           onClose={() => setPickerOpen(false)}
         />

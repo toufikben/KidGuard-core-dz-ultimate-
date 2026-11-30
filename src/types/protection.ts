@@ -87,6 +87,8 @@ export interface PolicyBundle {
   blockPresets?: string[];
   /** When true, every newly detected installed app is added as blocked. */
   blockNewApps?: boolean;
+  /** Apps the parent manually unblocked — never auto-blocked again. */
+  exemptPackages?: string[];
   schedules: Schedule[];
   global: GlobalRule;
   webFilter: WebFilterConfig;

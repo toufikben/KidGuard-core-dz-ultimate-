@@ -44,13 +44,14 @@ export function autoApplyBlocks(
   installed: InstalledApp[]
 ): PolicyBundle {
   const presets = new Set(policy.blockPresets ?? []);
+  const exempt = new Set(policy.exemptPackages ?? []);
   if (presets.size === 0 && policy.blockNewApps !== true) return policy;
 
   let apps = policy.apps;
   let changed = false;
 
   for (const app of installed) {
-    if (CORE_ALWAYS_ALLOWED.includes(app.packageName)) continue;
+    if (CORE_ALWAYS_ALLOWED.includes(app.packageName) || exempt.has(app.packageName)) continue;
     const shouldBlock = presets.has(app.packageName) || policy.blockNewApps === true;
     if (!shouldBlock) continue;
 

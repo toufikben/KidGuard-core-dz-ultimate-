@@ -231,5 +231,7 @@ const storage = new Map<string, string>();
   assert(guessCategory('com.game.pubg', 'PUBG') === 'GAME', 'Package category heuristic must label games');
   const autoAll = autoApplyBlocks({ ...defaultPolicy(), blockNewApps: true }, scanned);
   assert(autoAll.apps.filter((a) => a.blocked).length === 2, 'Block-new-apps must block every scanned launcher app');
+  const exempt = autoApplyBlocks({ ...defaultPolicy(), blockNewApps: true, exemptPackages: ['com.example.free'] }, scanned);
+  assert(exempt.apps.filter((a) => a.blocked).length === 1, 'A manually unblocked app must stay unblocked on rescan');
 
 console.log('core unit tests passed');

@@ -94,7 +94,14 @@ export const AppBlockManager: React.FC<Props> = ({
     } else {
       apps = policy.apps.map((a) => (a.packageName === pkg ? { ...a, blocked: false, auto: false } : a));
     }
-    onChange({ ...policy, apps });
+    const exempt = new Set(policy.exemptPackages ?? []);
+    if (block) exempt.delete(pkg);
+    else exempt.add(pkg);
+    // A manual unblock also clears any preset so the next scan cannot re-apply it.
+    const nextPresets = block
+      ? presets
+      : presets.filter((p) => p !== pkg);
+    onChange({ ...policy, apps, exemptPackages: [...exempt], blockPresets: nextPresets });
   };
 
   const addPreset = () => {

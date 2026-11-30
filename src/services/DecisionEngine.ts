@@ -142,6 +142,7 @@ export function defaultPolicy(): PolicyBundle {
     apps: [],
     blockPresets: [],
     blockNewApps: false,
+    exemptPackages: [],
     schedules: [],
     global: {
       graceSecondsAfterLimit: 30,
