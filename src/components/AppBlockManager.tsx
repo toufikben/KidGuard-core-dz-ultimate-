@@ -49,10 +49,11 @@ interface Props {
   onChange: (next: PolicyBundle) => void;
   onRefresh: () => void;
   onClose: () => void;
+  embedded?: boolean;
 }
 
 export const AppBlockManager: React.FC<Props> = ({
-  lang, installed, loading, policy, onChange, onRefresh, onClose,
+  lang, installed, loading, policy, onChange, onRefresh, onClose, embedded = false,
 }) => {
   const c = COPY[lang];
   const [query, setQuery] = useState('');
@@ -74,6 +75,10 @@ export const AppBlockManager: React.FC<Props> = ({
     return rules;
   }, [policy.apps, presets, installedNames]);
   const blockedNames = useMemo(() => new Set(blockedRules.map((a) => a.packageName)), [blockedRules]);
+  const newCount = useMemo(
+    () => installed.filter((a) => !policy.apps.some((r) => r.packageName === a.packageName)).length,
+    [installed, policy.apps]
+  );
 
   const allowed = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -167,15 +172,34 @@ export const AppBlockManager: React.FC<Props> = ({
     </li>
   );
 
+  const stats = (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      <span className="rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300">{installed.length} {lang === 'ar' ? 'مثبّت' : lang === 'fr' ? 'installées' : 'installed'}</span>
+      <span className="rounded-lg bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-300">{blocked.length} {c.blockedApps}</span>
+      {newCount > 0 && <span className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300">{newCount} {c.newBadge}</span>}
+      {presets.length > 0 && <span className="rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300">{presets.length} {c.beforeInstall}</span>}
+    </div>
+  );
+
   return (
-    <div className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-950/80 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={c.manageApps}>
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-t-3xl border border-slate-700 bg-slate-900 p-4 text-white shadow-2xl sm:rounded-2xl sm:p-5">
+    <div
+      className={embedded ? 'w-full' : 'fixed inset-0 z-[95] flex items-end justify-center bg-slate-950/80 p-0 sm:items-center sm:p-4'}
+      role={embedded ? undefined : 'dialog'}
+      aria-modal={embedded ? undefined : true}
+      aria-label={embedded ? undefined : c.manageApps}
+    >
+      <div className={embedded
+        ? 'flex w-full flex-col rounded-2xl border border-slate-700 bg-slate-900 p-4 text-white shadow-lg sm:p-5'
+        : 'flex max-h-[92vh] w-full max-w-3xl flex-col rounded-t-3xl border border-slate-700 bg-slate-900 p-4 text-white shadow-2xl sm:rounded-2xl sm:p-5'}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-black">{c.manageApps}</h3>
+            <h3 className="text-lg font-black">{c.manageApps}</h3>
             <p className="mt-1 text-[11px] leading-5 text-slate-400">{c.dragHint}</p>
+            {stats}
           </div>
-          <button type="button" onClick={onClose} aria-label={c.close} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800"><X className="h-5 w-5" /></button>
+          {!embedded && (
+            <button type="button" onClick={onClose} aria-label={c.close} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800"><X className="h-5 w-5" /></button>
+          )}
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
@@ -256,9 +280,11 @@ export const AppBlockManager: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="mt-3 flex justify-end">
-          <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white">{c.close}</button>
-        </div>
+        {!embedded && (
+          <div className="mt-3 flex justify-end">
+            <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white">{c.close}</button>
+          </div>
+        )}
       </div>
     </div>
   );

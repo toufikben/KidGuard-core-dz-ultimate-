@@ -317,7 +317,6 @@ export const ProtectionCenter: React.FC<Props> = ({
   const [tab, setTab] = useState<Tab>('apps');
   const [query, setQuery] = useState('');
   const [newApp, setNewApp] = useState('');
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [installed, setInstalled] = useState<InstalledApp[]>([]);
   const [installedLoading, setInstalledLoading] = useState(false);
   const [newDomain, setNewDomain] = useState('');
@@ -510,11 +509,6 @@ export const ProtectionCenter: React.FC<Props> = ({
     }
   };
 
-  const openPicker = () => {
-    setPickerOpen(true);
-    void refreshInstalled();
-  };
-
   const filtered = useMemo(
     () => policy.apps.filter((a) => a.label.toLowerCase().includes(query.toLowerCase())),
     [policy.apps, query]
@@ -626,19 +620,6 @@ export const ProtectionCenter: React.FC<Props> = ({
         </Card>
       )}
 
-      {/* App block manager */}
-      {pickerOpen && (
-        <AppBlockManager
-          lang={lang}
-          installed={installed}
-          loading={installedLoading}
-          policy={policy}
-          onChange={(next) => { setPolicy(next); void store.save(next); }}
-          onRefresh={() => void refreshInstalled()}
-          onClose={() => setPickerOpen(false)}
-        />
-      )}
-
       {/* Tabs */}
       <nav aria-label={t.title} className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100/70 p-1 dark:border-slate-700 dark:bg-slate-800/60">
         {tabs.map((x) => (
@@ -712,7 +693,22 @@ export const ProtectionCenter: React.FC<Props> = ({
               </ul>
             </Card>
           )}
+          <AppBlockManager
+            lang={lang}
+            installed={installed}
+            loading={installedLoading}
+            policy={policy}
+            onChange={(next) => { setPolicy(next); void store.save(next); }}
+            onRefresh={() => void refreshInstalled()}
+            onClose={() => undefined}
+            embedded
+          />
 
+          <details className="mt-4 rounded-2xl border border-slate-700 bg-slate-900/60 p-3">
+            <summary className="min-h-[44px] cursor-pointer text-sm font-bold text-slate-300">
+              {lang === 'ar' ? 'إعدادات الحدود والجداول المتقدمة' : lang === 'fr' ? 'Limites et plannings avancés' : 'Advanced limits & schedules'}
+            </summary>
+            <div className="mt-3 space-y-4">
           <Card>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -747,9 +743,6 @@ export const ProtectionCenter: React.FC<Props> = ({
                   className={`${inputClass} ps-9`}
                 />
               </div>
-              <Button variant="secondary" onClick={openPicker} ariaLabel={t.manageApps}>
-                <LayoutGrid className="h-4 w-4" /> {t.manageApps}
-              </Button>
             </div>
           </Card>
 
@@ -933,6 +926,8 @@ export const ProtectionCenter: React.FC<Props> = ({
               ))}
             </div>
           )}
+            </div>
+          </details>
         </div>
       )}
 

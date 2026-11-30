@@ -28,7 +28,7 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - S-22 Pro screen — trial countdown, 3 plans, restore
 - S-23 Onboarding — 3 intro pages (what/does-not/consent)
 - S-24 Settings — Play Store link card (copy + QR + open)
-- S-25 App block manager — two lists with icons, drag/tap, presets, auto-block-new
+- S-25 App block manager — primary Apps tab (not a modal): two wide lists with icons, drag/tap, presets, auto-block-new, stats chips; advanced limits/schedules moved into a collapsed section
 - S-26 Local location banner ("خدمة الموقع المحلية")
 
 ## Controls (C) — enumerated from source
