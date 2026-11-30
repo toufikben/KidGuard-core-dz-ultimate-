@@ -37,13 +37,13 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
           <div>
             <h2 className="text-lg font-bold">{t.systemHealth}</h2>
             <p className="text-xs text-slate-400">
-              تشخيص وحالة خدمات الحماية والتتبع ومراقبة العبث في الخلفية
+              {lang === 'ar' ? 'تشخيص خدمات الحماية على هذا الجهاز فقط' : lang === 'fr' ? 'État des services de protection sur cet appareil uniquement' : 'On-device protection diagnostics only'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full text-xs font-semibold">
+        <div className={`flex items-center gap-1.5 px-3 py-1 border border-emerald-500/20 rounded-full text-xs font-semibold ${health.protectionActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
           <ShieldCheck className="w-4 h-4" />
-          <span>Protection: Active 24/7</span>
+          <span>{health.protectionActive ? (lang === 'ar' ? 'الحماية مفعّلة' : lang === 'fr' ? 'Protection active' : 'Protection active') : (lang === 'ar' ? 'الحماية غير مفعّلة' : lang === 'fr' ? 'Protection inactive' : 'Protection inactive')}</span>
         </div>
         <div className="text-left sm:text-right text-[11px] text-slate-400">
           <p>{activeIncident && activeIncident.status !== 'RESOLVED' ? 'حادثة قيد المتابعة محليًا' : 'لا توجد حادثة نشطة'}</p>
@@ -72,10 +72,10 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             </div>
             <div>
               <p className="text-xs text-slate-400">{t.protectionActive}</p>
-              <p className="text-sm font-bold text-emerald-400">نشطة (Foreground)</p>
+              <p className={`text-sm font-bold ${health.protectionActive ? 'text-emerald-400' : 'text-amber-400'}`}>{health.protectionActive ? (lang === 'ar' ? 'مفعّلة' : lang === 'fr' ? 'Active' : 'Active') : (lang === 'ar' ? 'غير مفعّلة' : lang === 'fr' ? 'Inactive' : 'Inactive')}</p>
             </div>
           </div>
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+          <span className={`w-2.5 h-2.5 rounded-full ${health.protectionActive ? 'bg-emerald-400' : 'bg-amber-400'}`} />
         </div>
 
         {/* GPS Sensor */}
@@ -87,7 +87,7 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             <div>
               <p className="text-xs text-slate-400">{t.gpsStatus}</p>
               <p className={`text-sm font-bold ${health.gpsActive ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {health.gpsActive ? 'يعمل بدقة عالية' : 'ضعيف / غير متاح'}
+                {health.gpsActive ? (lang === 'ar' ? 'مسموح' : lang === 'fr' ? 'Autorisé' : 'Allowed') : (lang === 'ar' ? 'غير مسموح' : lang === 'fr' ? 'Non autorisé' : 'Not allowed')}
               </p>
             </div>
           </div>
@@ -102,8 +102,8 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             </div>
             <div>
               <p className="text-xs text-slate-400">{t.networkStatus}</p>
-              <p className={`text-sm font-bold ${health.networkConnected ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {health.networkConnected ? 'متصل بالإنترنت' : 'منقطع (Offline Queue)'}
+              <p className="text-sm font-bold text-slate-300">
+                {lang === 'ar' ? 'غير مطلوب (محلي)' : lang === 'fr' ? 'Non requis (local)' : 'Not required (local)'}
               </p>
             </div>
           </div>

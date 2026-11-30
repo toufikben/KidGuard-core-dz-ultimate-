@@ -130,7 +130,7 @@ export const ChildView: React.FC<ChildViewProps> = ({
 
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300">
           <Lock className="w-4 h-4 text-emerald-400" />
-          <span>خدمة التتبع والتأمين نشطة 24/7 في الخلفية</span>
+          <span>{'التطبيق يعمل على هذا الجهاز فقط · إشعار ظاهر دائماً'}</span>
         </div>
       </div>
 

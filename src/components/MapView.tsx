@@ -484,7 +484,7 @@ export const MapView: React.FC<MapViewProps> = ({
               ? 'bg-emerald-950/95 border-emerald-500 text-emerald-300'
               : 'bg-slate-900/90 hover:bg-slate-800 text-slate-300 border-slate-700/80'
           }`}
-          title={isAutoFollow ? 'إيقاف التتبع التلقائي' : 'تفعيل التتبع التلقائي للتحرك مع الطفل'}
+          title={isAutoFollow ? 'إيقاف المتابعة التلقائية للخريطة' : 'تفعيل المتابعة التلقائية للخريطة'}
         >
           <span className="text-base" aria-hidden="true">🔄</span>
         </button>

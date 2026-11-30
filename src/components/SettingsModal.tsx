@@ -710,15 +710,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center justify-between text-slate-300 font-bold border-b border-slate-700/60 pb-2">
                 <span className="flex items-center gap-1.5">
                   <Activity className="w-4 h-4 text-blue-400" />
-                  <span>حالة النظام والاتصال المباشر</span>
+                  <span>{lang === 'ar' ? 'حالة النظام (محلي)' : lang === 'fr' ? 'État du système (local)' : 'System status (local)'}</span>
                 </span>
                 <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                  {healthStatus.networkConnected ? 'ONLINE' : 'OFFLINE'}
+                  {lang === 'ar' ? 'محلي بالكامل' : lang === 'fr' ? '100 % local' : 'LOCAL ONLY'}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-                <div>نسبة البطارية: <span className="font-mono font-bold text-white">{healthStatus.batteryLevel}%</span></div>
-                <div>دقة GPS: <span className="font-mono font-bold text-white">عالية (&lt;10m)</span></div>
+                <div>{lang === 'ar' ? 'نسبة البطارية' : lang === 'fr' ? 'Batterie' : 'Battery'}: <span className="font-mono font-bold text-white">{healthStatus.batteryLevel}%</span></div>
+                <div>{lang === 'ar' ? 'آخر تحديث محلي' : lang === 'fr' ? 'Dernière maj locale' : 'Last local update'}: <span className="font-mono font-bold text-white">{healthStatus.lastSyncTime ? new Date(healthStatus.lastSyncTime).toLocaleTimeString() : '—'}</span></div>
               </div>
             </div>
           )}

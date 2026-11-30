@@ -175,7 +175,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               {activeIncident?.status === 'ESCALATED'
                 ? 'تصعيد محلي'
                 : activeIncident && activeIncident.status !== 'RESOLVED'
-                ? 'مراقبة نشطة'
+                ? 'حماية نشطة'
                 : 'أدوات الاستجابة'}
             </span>
           </div>

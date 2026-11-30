@@ -24,7 +24,7 @@ const COPY = {
   ar: {
     title: 'مركز إجراءات الاستجابة',
     subtitle: 'مساعدة عملية، وليست بديلًا عن الاتصال بالجهات المختصة.',
-    badge: 'مراقبة حادثة',
+    badge: 'حادثة نشطة',
     noLocation: 'آخر موقع موثوق غير متوفر.',
     location: (name: string, lat: number, lng: number, acc: number) =>
       `${name} — آخر موقع موثوق: ${lat.toFixed(5)}, ${lng.toFixed(5)} (دقة تقريبية ±${Math.round(acc)}م).`,
@@ -39,8 +39,8 @@ const COPY = {
     openMaps: 'فتح في الخرائط',
     safety: 'تعليمات السلامة',
     exportTimeline: 'تصدير خط الحادثة',
-    statusIncident: 'مراقبة حادثة',
-    statusNormal: 'مراقبة عادية',
+    statusIncident: 'حادثة نشطة',
+    statusNormal: 'لا حادثة',
     shareNote: 'تنبيه: هذه مشاركة يدوية لآخر موقع محفوظ وليست تتبعًا حيًا.',
     shareDone: 'تم تجهيز المشاركة لمدة قصيرة؛ تحقّق من المستلم قبل الإرسال.',
     shareCancelled: 'أُلغيت المشاركة ولم تُرسل أي بيانات.',
