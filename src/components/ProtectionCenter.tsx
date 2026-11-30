@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   LayoutGrid,
@@ -33,6 +33,8 @@ import {
 import { defaultPolicy, blockReasonLabel } from '../services/DecisionEngine';
 import { PolicyStore } from '../services/PolicyStore';
 import { checkPinGate } from '../services/SecurityUtils';
+import { autoApplyBlocks, InstalledApp } from '../services/AppPolicyAutoBlock';
+import { AppBlockManager } from './AppBlockManager';
 import { Badge, Button, Card, EmptyState, Field, Toggle, inputClass } from './ui/primitives';
 
 type Lang = 'ar' | 'fr' | 'en';
@@ -84,6 +86,11 @@ const L = {
     pickerEmpty: 'لا توجد تطبيقات مطابقة',
     pickerLoading: 'جارٍ التحميل...', pickerAdded: 'مضاف',
     pickerManual: 'إضافة بحزمة يدوياً', close: 'إغلاق',
+    manageApps: 'إدارة التطبيقات بالسحب', dragHint: 'اسحب التطبيق بين القائمتين أو اضغط زر النقل — يُحفظ فوراً',
+    allowedApps: 'التطبيقات المسموحة', blockedApps: 'التطبيقات المحجوبة',
+    moveToBlocked: 'حظر', moveToAllowed: 'إلغاء الحظر', refreshApps: 'تحديث القائمة',
+    autoBlockNew: 'حظر كل تطبيق جديد تلقائياً', presetsTitle: 'محظورة قبل التثبيت',
+    presetsHint: 'أضف اسم حزمة ليُحظر تلقائياً فور تثبيته لاحقاً', newBadge: 'جديد', noAppsHere: 'لا توجد تطبيقات هنا',
     noApps: 'لا توجد تطبيقات مُدارة بعد', noAppsHint: 'أضف تطبيقاً يدوياً أو سيظهر تلقائياً عند أول فتح.',
     dailyLimit: 'الحد اليومي (دقيقة)', unlimited: 'بلا حد',
     windows: 'النوافذ المسموحة', addWindow: 'إضافة نافذة',
@@ -147,6 +154,11 @@ const L = {
     pickerEmpty: 'Aucune application correspondante',
     pickerLoading: 'Chargement...', pickerAdded: 'Ajoutée',
     pickerManual: 'Ajouter par nom de paquet', close: 'Fermer',
+    manageApps: 'Gérer les applis par glisser-déposer', dragHint: 'Glissez l’appli entre les listes ou appuyez sur le bouton — enregistré immédiatement',
+    allowedApps: 'Applis autorisées', blockedApps: 'Applis bloquées',
+    moveToBlocked: 'Bloquer', moveToAllowed: 'Débloquer', refreshApps: 'Actualiser',
+    autoBlockNew: 'Bloquer automatiquement chaque nouvelle appli', presetsTitle: 'Bloquées avant installation',
+    presetsHint: 'Ajoutez un nom de paquet : elle sera bloquée dès son installation', newBadge: 'Nouveau', noAppsHere: 'Aucune application ici',
     noApps: 'Aucune application gérée', noAppsHint: 'Ajoutez une application ou elle apparaîtra après la première ouverture.',
     dailyLimit: 'Limite quotidienne (min)', unlimited: 'Sans limite',
     windows: 'Plages autorisées', addWindow: 'Ajouter une plage',
@@ -210,6 +222,11 @@ const L = {
     pickerEmpty: 'No matching apps',
     pickerLoading: 'Loading...', pickerAdded: 'Added',
     pickerManual: 'Add by package name', close: 'Close',
+    manageApps: 'Drag & drop app manager', dragHint: 'Drag an app between lists or tap the move button — saved instantly',
+    allowedApps: 'Allowed apps', blockedApps: 'Blocked apps',
+    moveToBlocked: 'Block', moveToAllowed: 'Unblock', refreshApps: 'Refresh',
+    autoBlockNew: 'Auto-block every newly installed app', presetsTitle: 'Blocked before install',
+    presetsHint: 'Add a package name; it will be blocked as soon as it is installed', newBadge: 'New', noAppsHere: 'No apps here',
     noApps: 'No managed apps yet', noAppsHint: 'Add an app, or it will appear after first use.',
     dailyLimit: 'Daily limit (min)', unlimited: 'Unlimited',
     windows: 'Allowed windows', addWindow: 'Add window',
@@ -301,11 +318,8 @@ export const ProtectionCenter: React.FC<Props> = ({
   const [query, setQuery] = useState('');
   const [newApp, setNewApp] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [installed, setInstalled] = useState<
-    Array<{ packageName: string; label: string; icon?: string }>
-  >([]);
+  const [installed, setInstalled] = useState<InstalledApp[]>([]);
   const [installedLoading, setInstalledLoading] = useState(false);
-  const [pickerQuery, setPickerQuery] = useState('');
   const [newDomain, setNewDomain] = useState('');
   const [pinDraft, setPinDraft] = useState('');
   const [pinStatus, setPinStatus] = useState<'idle' | 'ok' | 'bad' | 'locked'>('idle');
@@ -421,14 +435,24 @@ export const ProtectionCenter: React.FC<Props> = ({
     refreshUsage();
     refreshWatch();
     refreshAdmin();
-    // Signals and permission state can change in system settings while the
-    // panel is open. Poll at a low rate; cleanup on unmount keeps it safe.
+    void refreshInstalled();
+    // Pick up newly installed apps when the parent returns to the app or while
+    // the panel stays open. Local bridge only — no network call.
+    const onVisible = () => {
+      if (alive && document.visibilityState === 'visible') void refreshInstalled();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     const timer = window.setInterval(() => {
       if (!alive) return;
       refreshWatch();
       refreshAdmin();
+      void refreshInstalled();
     }, 15_000);
-    return () => { alive = false; window.clearInterval(timer); };
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const persist = async (next: PolicyBundle) => {
@@ -465,29 +489,30 @@ export const ProtectionCenter: React.FC<Props> = ({
     setNewApp('');
   };
 
-  const openPicker = async () => {
-    if (!Capacitor.isNativePlatform()) {
-      setPickerOpen(true);
-      return;
-    }
-    setPickerOpen(true);
-    if (installed.length > 0) return;
+  const refreshInstalled = async () => {
     setInstalledLoading(true);
     try {
       const bridge = (window as unknown as {
-        KidGuardApps?: {
-          list: (opts?: { icons?: boolean }) => Promise<{
-            apps: Array<{ packageName: string; label: string; icon?: string }>;
-          }>;
-        };
+        KidGuardApps?: { list: (opts?: { icons?: boolean }) => Promise<{ apps: InstalledApp[] }> };
       }).KidGuardApps;
       const res = await bridge?.list({ icons: true });
-      setInstalled(res?.apps ?? []);
+      const list = res?.apps ?? [];
+      setInstalled(list);
+      setPolicy((p) => {
+        const next = autoApplyBlocks(p, list);
+        if (next !== p) void store.save(next);
+        return next;
+      });
     } catch {
-      setInstalled([]);
+      // Keep the last known list; the native bridge may be unavailable in a web preview.
     } finally {
       setInstalledLoading(false);
     }
+  };
+
+  const openPicker = () => {
+    setPickerOpen(true);
+    void refreshInstalled();
   };
 
   const filtered = useMemo(
@@ -521,14 +546,6 @@ export const ProtectionCenter: React.FC<Props> = ({
     setNewDomain('');
     return true;
   };
-
-  const pickerList = useMemo(() => {
-    const q = pickerQuery.trim().toLowerCase();
-    const managed = new Set(policy.apps.map((a) => a.packageName));
-    return installed
-      .filter((i) => (q ? i.label.toLowerCase().includes(q) || i.packageName.includes(q) : true))
-      .map((i) => ({ ...i, managed: managed.has(i.packageName) }));
-  }, [installed, pickerQuery, policy.apps]);
 
   const tabs: { id: Tab; icon: React.ReactNode; label: string }[] = [
     { id: 'apps', icon: <LayoutGrid className="h-4 w-4" />, label: t.apps },
@@ -609,110 +626,17 @@ export const ProtectionCenter: React.FC<Props> = ({
         </Card>
       )}
 
-      {/* App picker */}
+      {/* App block manager */}
       {pickerOpen && (
-        <div
-          className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/70 p-0 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.pickerTitle}
-        >
-          <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-3xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:rounded-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">{t.pickerTitle}</h3>
-                <p className="mt-1 text-[11px] leading-5 text-slate-500">{t.pickerHint}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPickerOpen(false)}
-                aria-label={t.close}
-                className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                ✕
-              </button>
-            </div>
-
-            <input
-              value={pickerQuery}
-              onChange={(e) => setPickerQuery(e.target.value)}
-              placeholder={t.search}
-              aria-label={t.search}
-              className={`${inputClass} mt-3`}
-            />
-
-            <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
-              {installedLoading ? (
-                <p className="p-6 text-center text-xs text-slate-500">{t.pickerLoading}</p>
-              ) : pickerList.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500">{t.pickerEmpty}</p>
-              ) : (
-                <ul className="space-y-1">
-                  {pickerList.map((app) => (
-                    <li key={app.packageName}>
-                      <button
-                        type="button"
-                        disabled={app.managed}
-                        onClick={() => {
-                          addApp(app.packageName);
-                          setPickerOpen(false);
-                          setPickerQuery('');
-                        }}
-                        className="flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
-                      >
-                        {app.icon ? (
-                          <img src={app.icon} alt="" className="h-9 w-9 shrink-0 rounded-lg" />
-                        ) : (
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400 dark:bg-slate-800">
-                            <Smartphone className="h-4 w-4" />
-                          </span>
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            {app.label}
-                          </span>
-                          <span className="block truncate font-mono text-[10px] text-slate-500" dir="ltr">
-                            {app.packageName}
-                          </span>
-                        </span>
-                        {app.managed && <Badge tone="success">{t.pickerAdded}</Badge>}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-700">
-              <p className="mb-2 text-[11px] font-semibold text-slate-500">{t.pickerManual}</p>
-              <div className="flex gap-2">
-                <input
-                  value={newApp}
-                  onChange={(e) => setNewApp(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      addApp(newApp);
-                      setPickerOpen(false);
-                    }
-                  }}
-                  placeholder="com.example.app"
-                  aria-label={t.pickerManual}
-                  dir="ltr"
-                  className={`${inputClass} text-left`}
-                />
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    addApp(newApp);
-                    setPickerOpen(false);
-                  }}
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <AppBlockManager
+          lang={lang}
+          installed={installed}
+          loading={installedLoading}
+          policy={policy}
+          onChange={setPolicy}
+          onRefresh={() => void refreshInstalled()}
+          onClose={() => setPickerOpen(false)}
+        />
       )}
 
       {/* Tabs */}
@@ -823,8 +747,8 @@ export const ProtectionCenter: React.FC<Props> = ({
                   className={`${inputClass} ps-9`}
                 />
               </div>
-              <Button variant="secondary" onClick={() => void openPicker()} ariaLabel={t.addApp}>
-                <Plus className="h-4 w-4" /> {t.addApp}
+              <Button variant="secondary" onClick={openPicker} ariaLabel={t.manageApps}>
+                <LayoutGrid className="h-4 w-4" /> {t.manageApps}
               </Button>
             </div>
           </Card>

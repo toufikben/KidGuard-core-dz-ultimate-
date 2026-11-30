@@ -216,4 +216,20 @@ const storage = new Map<string, string>();
   assert(persisted['test-scope'].lockedUntil > Date.now(), 'A persisted lockout must carry a future unlock time');
   assert((await checkPinGate('other-scope', pin, stored)).ok === true, 'Scopes must not share a lockout');
 
+  // App block manager: presets and the auto-block switch apply on device scan.
+  const { autoApplyBlocks, guessCategory } = await import('../src/services/AppPolicyAutoBlock');
+  const { defaultPolicy } = await import('../src/services/DecisionEngine');
+  const presetPolicy = { ...defaultPolicy(), blockPresets: ['com.example.blockedlater'] };
+  const scanned = [
+    { packageName: 'com.example.blockedlater', label: 'Blocked Later' },
+    { packageName: 'com.example.free', label: 'Free App' },
+  ];
+  const applied = autoApplyBlocks(presetPolicy, scanned);
+  assert(applied.apps.some((a) => a.packageName === 'com.example.blockedlater' && a.blocked && a.auto), 'Preset must auto-block when the app is installed');
+  assert(!applied.apps.some((a) => a.packageName === 'com.example.free'), 'Unmatched apps must stay unmanaged');
+  assert(autoApplyBlocks(applied, scanned) === applied, 'A second scan must not rewrite the policy');
+  assert(guessCategory('com.game.pubg', 'PUBG') === 'GAME', 'Package category heuristic must label games');
+  const autoAll = autoApplyBlocks({ ...defaultPolicy(), blockNewApps: true }, scanned);
+  assert(autoAll.apps.filter((a) => a.blocked).length === 2, 'Block-new-apps must block every scanned launcher app');
+
 console.log('core unit tests passed');

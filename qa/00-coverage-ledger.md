@@ -28,6 +28,8 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - S-22 Pro screen — trial countdown, 3 plans, restore
 - S-23 Onboarding — 3 intro pages (what/does-not/consent)
 - S-24 Settings — Play Store link card (copy + QR + open)
+- S-25 App block manager — two lists with icons, drag/tap, presets, auto-block-new
+- S-26 Local location banner ("خدمة الموقع المحلية")
 
 ## Controls (C) — enumerated from source
 ### Global / Nav
@@ -101,6 +103,11 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 - C-68 QR shows and encodes `com.kidguard.app` URL
 - C-69 Health card shows real native gate state, no fake sync badge
 - C-70 Child marker not draggable
+- C-71 Drag/tap app allowed → blocked → allowed with icon retained
+- C-72 Preset package auto-blocked when app appears; preset removable
+- C-73 Auto-block-new toggle applies to newly scanned apps
+- C-74 App list refreshes on return to app / 15s poll
+- C-75 Local location banner wording, no "remote tracking" claim
 
 ## Features (F)
 - F-01 Role/persistence (localStorage role key)

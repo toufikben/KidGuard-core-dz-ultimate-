@@ -140,6 +140,8 @@ export function defaultPolicy(): PolicyBundle {
     expiresAt: now + 30 * 24 * 60 * 60 * 1000,
     mode: 'BLOCKLIST',
     apps: [],
+    blockPresets: [],
+    blockNewApps: false,
     schedules: [],
     global: {
       graceSecondsAfterLimit: 30,

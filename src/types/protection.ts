@@ -22,6 +22,8 @@ export interface AppRule {
   bonusDay?: string;
   category: AppCategory;
   addedAt: number;
+  /** True when the parent rule was created automatically from a preset or a newly-installed app. */
+  auto?: boolean;
 }
 
 export type AppCategory =
@@ -81,6 +83,10 @@ export interface PolicyBundle {
   expiresAt: number;
   mode: PolicyMode;
   apps: AppRule[];
+  /** Packages blocked in advance — auto-applied when the app later appears on the device. */
+  blockPresets?: string[];
+  /** When true, every newly detected installed app is added as blocked. */
+  blockNewApps?: boolean;
   schedules: Schedule[];
   global: GlobalRule;
   webFilter: WebFilterConfig;

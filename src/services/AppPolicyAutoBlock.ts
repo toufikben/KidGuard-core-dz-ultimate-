@@ -1,0 +1,70 @@
+import { AppCategory, AppRule, PolicyBundle } from '../types/protection';
+import { CORE_ALWAYS_ALLOWED } from './DecisionEngine';
+
+export interface InstalledApp {
+  packageName: string;
+  label: string;
+  icon?: string;
+}
+
+/** Best-effort local category from the package name — no network, no store lookup. */
+export function guessCategory(pkg: string, label = ''): AppCategory {
+  const s = `${pkg} ${label}`.toLowerCase();
+  if (/game|play|minecraft|roblox|free|fire|pubg|coc|clash/.test(s)) return 'GAME';
+  if (/tiktok|instagram|facebook|snapchat|twitter|youtube|video|tube|netflix/.test(s)) return 'VIDEO';
+  if (/school|learn|edu|quran|book|study|kids/.test(s)) return 'EDUCATION';
+  if (/whatsapp|telegram|messenger|signal|discord|call|sms|dialer/.test(s)) return 'COMMUNICATION';
+  if (/system|android|launcher|settings|provider/.test(s)) return 'SYSTEM';
+  if (/social|chat|meet|date|talk/.test(s)) return 'SOCIAL';
+  return 'OTHER';
+}
+
+function makeRule(app: InstalledApp, auto: boolean): AppRule {
+  return {
+    packageName: app.packageName,
+    label: app.label,
+    icon: app.icon,
+    blocked: true,
+    dailyLimitMinutes: null,
+    windows: [],
+    bonusMinutesToday: 0,
+    category: guessCategory(app.packageName, app.label),
+    addedAt: Date.now(),
+    auto,
+  };
+}
+
+/**
+ * Applies "block before install" presets and the optional block-new-apps switch
+ * to the locally observed launcher apps. Returns the original object when no
+ * change is needed so callers can skip an unnecessary encrypted write.
+ */
+export function autoApplyBlocks(
+  policy: PolicyBundle,
+  installed: InstalledApp[]
+): PolicyBundle {
+  const presets = new Set(policy.blockPresets ?? []);
+  if (presets.size === 0 && policy.blockNewApps !== true) return policy;
+
+  let apps = policy.apps;
+  let changed = false;
+
+  for (const app of installed) {
+    if (CORE_ALWAYS_ALLOWED.includes(app.packageName)) continue;
+    const shouldBlock = presets.has(app.packageName) || policy.blockNewApps === true;
+    if (!shouldBlock) continue;
+
+    const next = [...apps];
+    const idx = next.findIndex((a) => a.packageName === app.packageName);
+    if (idx < 0) {
+      next.push(makeRule(app, true));
+      apps = next;
+      changed = true;
+    } else if (!next[idx].blocked) {
+      next[idx] = { ...next[idx], blocked: true, auto: true };
+      apps = next;
+      changed = true;
+    }
+  }
+  return changed ? { ...policy, apps } : policy;
+}

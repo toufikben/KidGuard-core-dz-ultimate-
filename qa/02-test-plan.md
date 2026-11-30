@@ -42,6 +42,10 @@ Device QA is paused until the phone is explicitly declared free; do not start wh
 | TC-28 | S-24, C-66..C-68 | P0 | Open Settings → Play card | QR visible & scannable to `com.kidguard.app`, copy button shows confirmation, replay intro reopens pages |
 | TC-29 | C-69, C-70 | P1 | Health tab + map tab | no "offline queue" badge, protectionActive reflects real gate, child pin cannot be dragged to fake location |
 | TC-30 | L-1..L-5 | P0 | Search UI for pairing tab / remote tracking claims | none present; privacy copy says fully local |
+| TC-31 | S-25, C-71 | P0 | Protection Center → manage apps | all launcher apps with icons; tap/drag moves both ways; state persists after reload |
+| TC-32 | S-25, C-72, C-73 | P1 | Add preset + enable auto-block-new; scan | matching app appears in blocked list with "تلقائي"; removing preset keeps manual choice |
+| TC-33 | S-25, C-74 | P1 | Install a harmless test app / resume app | new app appears within 15s or on visibility change without manual refresh |
+| TC-34 | S-26, C-75 | P2 | Header banner + health card | wording says local location service / local only; no ONLINE, no fake GPS accuracy |
 
 ## Entry criteria
 - APK installs clean; app launches; primary device free of other inspector sessions.

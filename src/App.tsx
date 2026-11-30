@@ -798,7 +798,9 @@ export default function App() {
         {/* Native background tracking status */}
         {Capacitor.isNativePlatform() && (
           <div className="bg-slate-900/70 border-b border-slate-800 py-1 px-4 text-center text-[10px] text-emerald-400">
-            {isBgTracking ? '📡 تتبع خلفي نشط' : '📡 تتبع خلفي متوقف'}
+            {isBgTracking
+              ? (lang === 'ar' ? '📍 خدمة الموقع المحلية نشطة' : lang === 'fr' ? '📍 Service de localisation local actif' : '📍 Local location service active')
+              : (lang === 'ar' ? '📍 خدمة الموقع المحلية متوقفة' : lang === 'fr' ? '📍 Service de localisation local arrêté' : '📍 Local location service stopped')}
           </div>
         )}
 
