@@ -59,9 +59,21 @@ export const AppBlockManager: React.FC<Props> = ({
   const [presetDraft, setPresetDraft] = useState('');
   const [dragOver, setDragOver] = useState<'allowed' | 'blocked' | null>(null);
 
-  const blockedRules = useMemo(() => policy.apps.filter((a) => a.blocked), [policy.apps]);
-  const blockedNames = useMemo(() => new Set(blockedRules.map((a) => a.packageName)), [blockedRules]);
   const presets = policy.blockPresets ?? [];
+  const installedNames = useMemo(() => new Set(installed.map((a) => a.packageName)), [installed]);
+  const blockedRules = useMemo(() => {
+    const rules = policy.apps.filter((a) => a.blocked).map((a) => ({ ...a }));
+    // Presets with no installed app yet still appear in the blocked column.
+    for (const pkg of presets) {
+      if (installedNames.has(pkg) || rules.some((a) => a.packageName === pkg)) continue;
+      rules.push({
+        packageName: pkg, label: pkg, blocked: true, windows: [],
+        bonusMinutesToday: 0, category: 'OTHER', addedAt: 0, auto: true,
+      });
+    }
+    return rules;
+  }, [policy.apps, presets, installedNames]);
+  const blockedNames = useMemo(() => new Set(blockedRules.map((a) => a.packageName)), [blockedRules]);
 
   const allowed = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -78,7 +90,6 @@ export const AppBlockManager: React.FC<Props> = ({
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [blockedRules, query]);
 
-  const installedNames = useMemo(() => new Set(installed.map((a) => a.packageName)), [installed]);
 
   const setBlocked = (pkg: string, block: boolean) => {
     const found = installed.find((a) => a.packageName === pkg);
