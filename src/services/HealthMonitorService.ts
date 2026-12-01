@@ -1,6 +1,7 @@
 import { HealthStatus, LocationPoint } from '../types';
 import { BatteryEngine } from './BatteryEngine';
 import { SecurityChecker } from './SecurityChecker';
+import { hasNative, KidGuardGate } from './nativeBridge';
 
 export class HealthMonitorService {
   private static instance: HealthMonitorService;
@@ -42,13 +43,9 @@ export class HealthMonitorService {
 
   public async refreshNativeState(): Promise<void> {
     if (typeof window === 'undefined') return;
-    const w = window as unknown as {
-      KidGuardGate?: { isEnabled: () => Promise<{ enabled: boolean }> };
-      KidGuardVpn?: { status: () => Promise<{ running: boolean }> };
-    };
     try {
-      if (w.KidGuardGate) {
-        const gate = await w.KidGuardGate.isEnabled();
+      if (hasNative('KidGuardGate')) {
+        const gate = await KidGuardGate.isEnabled();
         this.protectionActive = gate.enabled === true;
       }
     } catch {

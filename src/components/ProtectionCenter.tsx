@@ -5,21 +5,17 @@ import {
   Globe2,
   CalendarClock,
   ShieldCheck,
-  Search,
   Plus,
   Trash2,
   Lock,
   Fingerprint,
   WifiOff,
   Clock3,
-  Ban,
   Check,
   AlertTriangle,
   RefreshCw,
   Info,
   ShieldAlert,
-  Smartphone,
-  ArrowLeft,
 } from 'lucide-react';
 import {
   AppCategory,
@@ -33,7 +29,15 @@ import {
 import { defaultPolicy, blockReasonLabel } from '../services/DecisionEngine';
 import { PolicyStore } from '../services/PolicyStore';
 import { checkPinGate } from '../services/SecurityUtils';
-import { autoApplyBlocks, InstalledApp } from '../services/AppPolicyAutoBlock';
+import { autoApplyBlocks, guessCategory, InstalledApp } from '../services/AppPolicyAutoBlock';
+import {
+  hasNative,
+  KidGuardAdmin,
+  KidGuardApps,
+  KidGuardGate,
+  KidGuardUsage,
+  KidGuardWatch,
+} from '../services/nativeBridge';
 import { AppBlockManager } from './AppBlockManager';
 import { Badge, Button, Card, EmptyState, Field, Toggle, inputClass } from './ui/primitives';
 
@@ -79,22 +83,19 @@ const L = {
     apps: 'التطبيقات', web: 'المواقع', schedules: 'الجداول', gate: 'البوابة',
     appsTitle: 'حجب التطبيقات ووقت الاستخدام',
     appsHint: 'اختر وضع القائمة، ثم حدّد لكل تطبيق وقته اليومي ونوافذه المسموحة.',
+    advancedTitle: 'حدود الوقت لكل تطبيق',
+    advancedHint: 'يظهر هنا فقط التطبيقات التي لها حد يومي أو نافذة وقت. الحجب نفسه يُدار من القائمة أعلاه.',
+    modeTitle: 'الوضع الافتراضي',
+    modeHint: '«السماح للجميع» يبقي كل تطبيق متاحاً إلا ما تحجبه. «حجب الجميع» يسمح فقط بما لم تحجبه.',
+    addLimit: 'أضف حدّاً لتطبيق', addLimitPick: 'اختر تطبيقاً...',
+    removeLimit: 'إزالة الحد',
+    noLimits: 'لا توجد حدود زمنية بعد', noLimitsHint: 'التطبيقات بدون حد متاحة دائماً (إلا إن كانت محجوبة).',
+    limitNeedsUsage: 'الحد اليومي يتطلب صلاحية «الاستخدام». لن يُحسب الوقت قبل منحها.',
     allowAll: 'السماح للجميع إلا المحجوب', allowOnly: 'حجب الجميع إلا المسموح',
-    search: 'ابحث عن تطبيق...', addApp: 'إضافة تطبيق بالاسم',
-    pickerTitle: 'اختر تطبيقاً مثبّتاً',
-    pickerHint: 'تُعرض التطبيقات التي لها أيقونة في شاشة الجهاز فقط.',
-    pickerEmpty: 'لا توجد تطبيقات مطابقة',
-    pickerLoading: 'جارٍ التحميل...', pickerAdded: 'مضاف',
-    pickerManual: 'إضافة بحزمة يدوياً', close: 'إغلاق',
-    manageApps: 'إدارة التطبيقات بالسحب', dragHint: 'اسحب التطبيق بين القائمتين أو اضغط زر النقل — يُحفظ فوراً',
-    allowedApps: 'التطبيقات المسموحة', blockedApps: 'التطبيقات المحجوبة',
-    moveToBlocked: 'حظر', moveToAllowed: 'إلغاء الحظر', refreshApps: 'تحديث القائمة',
-    autoBlockNew: 'حظر كل تطبيق جديد تلقائياً', presetsTitle: 'محظورة قبل التثبيت',
-    presetsHint: 'أضف اسم حزمة ليُحظر تلقائياً فور تثبيته لاحقاً', newBadge: 'جديد', noAppsHere: 'لا توجد تطبيقات هنا',
-    noApps: 'لا توجد تطبيقات مُدارة بعد', noAppsHint: 'أضف تطبيقاً يدوياً أو سيظهر تلقائياً عند أول فتح.',
+    noSchedules: 'لا توجد جداول بعد',
     dailyLimit: 'الحد اليومي (دقيقة)', unlimited: 'بلا حد',
     windows: 'النوافذ المسموحة', addWindow: 'إضافة نافذة',
-    from: 'من', to: 'إلى', days: 'الأيام', save: 'حفظ السياسة',
+    from: 'من', to: 'إلى', days: 'الأيام',
     saved: 'تم الحفظ', blocked: 'محجوب', allowed: 'مسموح', bonus: 'وقت إضافي اليوم',
     bonusTitle: 'طلبات وقت إضافي', bonusHint: 'طلبات واردة من شاشة الحجب على هذا الجهاز.',
     bonusApprove: 'موافقة', bonusDeny: 'رفض', bonusGranted: 'تم منح الوقت', bonusEmpty: 'لا توجد طلبات معلّقة',
@@ -147,22 +148,20 @@ const L = {
     apps: 'Applications', web: 'Sites web', schedules: 'Plannings', gate: 'Accès parent',
     appsTitle: 'Blocage des apps et temps d’écran',
     appsHint: 'Choisissez un mode, puis définissez la limite quotidienne et les plages autorisées.',
+    advancedTitle: 'Limites de temps par application',
+    advancedHint: 'Seules les applis avec une limite ou une plage horaire apparaissent ici. Le blocage se gère dans la liste ci-dessus.',
+    modeTitle: 'Mode par défaut',
+    modeHint: '« Tout autoriser » laisse chaque appli disponible sauf celles que vous bloquez. « Tout bloquer » n’autorise que ce que vous ne bloquez pas.',
+    addLimit: 'Ajouter une limite', addLimitPick: 'Choisir une application...',
+    removeLimit: 'Retirer la limite',
+    noLimits: 'Aucune limite de temps', noLimitsHint: 'Une appli sans limite reste disponible, sauf si elle est bloquée.',
+    limitNeedsUsage: 'La limite quotidienne nécessite l’accès « Utilisation ». Le temps ne sera pas compté avant.',
     allowAll: 'Tout autoriser sauf la liste', allowOnly: 'Tout bloquer sauf la liste',
-    search: 'Rechercher une app...', addApp: 'Ajouter une app',
-    pickerTitle: 'Choisir une application installée',
-    pickerHint: 'Seules les applications avec une icône sur l’écran d’accueil sont listées.',
-    pickerEmpty: 'Aucune application correspondante',
-    pickerLoading: 'Chargement...', pickerAdded: 'Ajoutée',
-    pickerManual: 'Ajouter par nom de paquet', close: 'Fermer',
-    manageApps: 'Gérer les applis par glisser-déposer', dragHint: 'Glissez l’appli entre les listes ou appuyez sur le bouton — enregistré immédiatement',
-    allowedApps: 'Applis autorisées', blockedApps: 'Applis bloquées',
-    moveToBlocked: 'Bloquer', moveToAllowed: 'Débloquer', refreshApps: 'Actualiser',
-    autoBlockNew: 'Bloquer automatiquement chaque nouvelle appli', presetsTitle: 'Bloquées avant installation',
-    presetsHint: 'Ajoutez un nom de paquet : elle sera bloquée dès son installation', newBadge: 'Nouveau', noAppsHere: 'Aucune application ici',
-    noApps: 'Aucune application gérée', noAppsHint: 'Ajoutez une application ou elle apparaîtra après la première ouverture.',
+    noApps: 'Aucune application gérée',
+    noSchedules: 'Aucun planning pour l’instant',
     dailyLimit: 'Limite quotidienne (min)', unlimited: 'Sans limite',
     windows: 'Plages autorisées', addWindow: 'Ajouter une plage',
-    from: 'De', to: 'À', days: 'Jours', save: 'Enregistrer', saved: 'Enregistré',
+    from: 'De', to: 'À', days: 'Jours', saved: 'Enregistré',
     blocked: 'Bloquée', allowed: 'Autorisée', bonus: 'Temps bonus aujourd’hui',
     bonusTitle: 'Demandes de temps bonus', bonusHint: 'Demandes venant de l’écran de blocage de cet appareil.',
     bonusApprove: 'Accepter', bonusDeny: 'Refuser', bonusGranted: 'Temps accordé', bonusEmpty: 'Aucune demande en attente',
@@ -215,22 +214,20 @@ const L = {
     apps: 'Apps', web: 'Web', schedules: 'Schedules', gate: 'Parent gate',
     appsTitle: 'App blocking & screen time',
     appsHint: 'Choose a mode, then set a daily limit and allowed windows per app.',
+    advancedTitle: 'Per-app time limits',
+    advancedHint: 'Only apps with a daily limit or a time window appear here. Blocking itself is handled in the list above.',
+    modeTitle: 'Default mode',
+    modeHint: '“Allow all” keeps every app available except the ones you block. “Block all” allows only what you do not block.',
+    addLimit: 'Add a limit for an app', addLimitPick: 'Pick an app...',
+    removeLimit: 'Remove limit',
+    noLimits: 'No time limits yet', noLimitsHint: 'An app without a limit stays available unless it is blocked.',
+    limitNeedsUsage: 'Daily limits need “Usage access”. Time is not counted until it is granted.',
     allowAll: 'Allow all except blocked', allowOnly: 'Block all except allowed',
-    search: 'Search apps...', addApp: 'Add an app',
-    pickerTitle: 'Choose an installed app',
-    pickerHint: 'Only apps with a launcher icon are listed.',
-    pickerEmpty: 'No matching apps',
-    pickerLoading: 'Loading...', pickerAdded: 'Added',
-    pickerManual: 'Add by package name', close: 'Close',
-    manageApps: 'Drag & drop app manager', dragHint: 'Drag an app between lists or tap the move button — saved instantly',
-    allowedApps: 'Allowed apps', blockedApps: 'Blocked apps',
-    moveToBlocked: 'Block', moveToAllowed: 'Unblock', refreshApps: 'Refresh',
-    autoBlockNew: 'Auto-block every newly installed app', presetsTitle: 'Blocked before install',
-    presetsHint: 'Add a package name; it will be blocked as soon as it is installed', newBadge: 'New', noAppsHere: 'No apps here',
-    noApps: 'No managed apps yet', noAppsHint: 'Add an app, or it will appear after first use.',
+    noApps: 'No managed apps yet',
+    noSchedules: 'No schedules yet',
     dailyLimit: 'Daily limit (min)', unlimited: 'Unlimited',
     windows: 'Allowed windows', addWindow: 'Add window',
-    from: 'From', to: 'To', days: 'Days', save: 'Save policy', saved: 'Saved',
+    from: 'From', to: 'To', days: 'Days', saved: 'Saved',
     blocked: 'Blocked', allowed: 'Allowed', bonus: 'Bonus time today',
     bonusTitle: 'Extra-time requests', bonusHint: 'Requests coming from the block screen on this device.',
     bonusApprove: 'Approve', bonusDeny: 'Deny', bonusGranted: 'Time granted', bonusEmpty: 'No pending requests',
@@ -299,7 +296,6 @@ interface Props {
   onVpnToggle?: (enabled: boolean) => void;
   onAccessibilityCheck?: () => boolean | null | Promise<boolean | null>;
   blockEvents?: BlockEvent[];
-  onBack?: () => void;
 }
 
 export const ProtectionCenter: React.FC<Props> = ({
@@ -309,7 +305,6 @@ export const ProtectionCenter: React.FC<Props> = ({
   onVpnToggle,
   onAccessibilityCheck,
   blockEvents = [],
-  onBack,
 }) => {
   const t = L[lang];
   const store = PolicyStore.getInstance();
@@ -317,8 +312,7 @@ export const ProtectionCenter: React.FC<Props> = ({
   const policyRef = useRef(policy);
   useEffect(() => { policyRef.current = policy; }, [policy]);
   const [tab, setTab] = useState<Tab>('apps');
-  const [query, setQuery] = useState('');
-  const [newApp, setNewApp] = useState('');
+  const [limitPicker, setLimitPicker] = useState('');
   const [installed, setInstalled] = useState<InstalledApp[]>([]);
   const [installedLoading, setInstalledLoading] = useState(false);
   const [newDomain, setNewDomain] = useState('');
@@ -337,30 +331,14 @@ export const ProtectionCenter: React.FC<Props> = ({
   >([]);
   const [adminActive, setAdminActive] = useState<boolean | null>(null);
 
-  const adminBridge = () =>
-    (window as unknown as {
-      KidGuardAdmin?: {
-        status: () => Promise<{ active: boolean }>;
-        request: () => Promise<void>;
-        lockNow: () => Promise<{ locked: boolean; reason?: string }>;
-      };
-    }).KidGuardAdmin;
+  const adminBridge = () => (hasNative('KidGuardAdmin') ? KidGuardAdmin : null);
 
   const refreshAdmin = () => {
     if (!Capacitor.isNativePlatform()) return;
     void adminBridge()?.status().then((s) => setAdminActive(s.active)).catch(() => setAdminActive(null));
   };
 
-  const watchBridge = () =>
-    (window as unknown as {
-      KidGuardWatch?: {
-        events: () => Promise<{ events: Array<Record<string, unknown>> }>;
-        health: () => Promise<Record<string, boolean | number>>;
-        clear: () => Promise<void>;
-        bonusRequests: () => Promise<{ requests: Array<Record<string, unknown>> }>;
-        resolveBonusRequest: (o: { id: string; approve: boolean; minutes?: number }) => Promise<void>;
-      };
-    }).KidGuardWatch;
+  const watchBridge = () => (hasNative('KidGuardWatch') ? KidGuardWatch : null);
 
   const refreshWatch = () => {
     if (!Capacitor.isNativePlatform()) return;
@@ -405,13 +383,7 @@ export const ProtectionCenter: React.FC<Props> = ({
 
   const refreshUsage = () => {
     if (!Capacitor.isNativePlatform()) return;
-    const bridge = (window as unknown as {
-      KidGuardUsage?: {
-        status: () => Promise<{ granted: boolean }>;
-        today: () => Promise<Record<string, boolean | number>>;
-        openSettings: () => Promise<void>;
-      };
-    }).KidGuardUsage;
+    const bridge = hasNative('KidGuardUsage') ? KidGuardUsage : null;
     if (!bridge) return;
     void bridge.status()
       .then(async ({ granted }) => {
@@ -477,31 +449,10 @@ export const ProtectionCenter: React.FC<Props> = ({
     persist(next);
   };
 
-  const addApp = (name: string) => {
-    const pkg = name.trim();
-    if (!pkg || policy.apps.some((a) => a.packageName === pkg)) return;
-    const known = installed.find((i) => i.packageName === pkg);
-    const rule: AppRule = {
-      packageName: pkg,
-      label: known?.label ?? pkg.split('.').pop() ?? pkg,
-      icon: known?.icon,
-      blocked: false,
-      dailyLimitMinutes: null,
-      windows: [],
-      bonusMinutesToday: 0,
-      category: 'OTHER',
-      addedAt: Date.now(),
-    };
-    persist({ ...policy, apps: [...policy.apps, rule] });
-    setNewApp('');
-  };
-
   const refreshInstalled = async () => {
     setInstalledLoading(true);
     try {
-      const bridge = (window as unknown as {
-        KidGuardApps?: { list: (opts?: { icons?: boolean }) => Promise<{ apps: InstalledApp[] }> };
-      }).KidGuardApps;
+      const bridge = hasNative('KidGuardApps') ? KidGuardApps : null;
       const res = await bridge?.list({ icons: true });
       const list = res?.apps ?? [];
       setInstalled(list);
@@ -523,10 +474,53 @@ export const ProtectionCenter: React.FC<Props> = ({
     }
   };
 
-  const filtered = useMemo(
-    () => policy.apps.filter((a) => a.label.toLowerCase().includes(query.toLowerCase())),
-    [policy.apps, query]
+  /** Only apps that carry a limit or an allowed window need an advanced card. */
+  const limitedApps = useMemo(
+    () =>
+      policy.apps.filter(
+        (a) => a.dailyLimitMinutes != null || (a.windows?.length ?? 0) > 0
+      ),
+    [policy.apps]
   );
+
+  /** Apps that can still get a limit: everything installed and not already limited. */
+  const limitCandidates = useMemo(() => {
+    const limited = new Set(limitedApps.map((a) => a.packageName));
+    const merged = new Map<string, string>();
+    for (const a of installed) if (!limited.has(a.packageName)) merged.set(a.packageName, a.label);
+    for (const a of policy.apps) if (!limited.has(a.packageName) && !merged.has(a.packageName)) merged.set(a.packageName, a.label);
+    return [...merged.entries()]
+      .map(([packageName, label]) => ({ packageName, label }))
+      .sort((x, y) => x.label.localeCompare(y.label, lang === 'ar' ? 'ar' : lang));
+  }, [installed, policy.apps, limitedApps, lang]);
+
+  const addLimit = (pkg: string) => {
+    setLimitPicker('');
+    if (!pkg) return;
+    const known = installed.find((i) => i.packageName === pkg);
+    const existing = policy.apps.find((a) => a.packageName === pkg);
+    if (existing) {
+      patchApp(pkg, { dailyLimitMinutes: existing.dailyLimitMinutes ?? 60 });
+      return;
+    }
+    const rule: AppRule = {
+      packageName: pkg,
+      label: known?.label ?? pkg.split('.').pop() ?? pkg,
+      icon: known?.icon,
+      blocked: false,
+      dailyLimitMinutes: 60,
+      windows: [],
+      bonusMinutesToday: 0,
+      category: guessCategory(pkg, known?.label),
+      addedAt: Date.now(),
+    };
+    persist({ ...policy, apps: [...policy.apps, rule] });
+  };
+
+  /** Removing the limit keeps the block rule — it stays under Allowed/Blocked. */
+  const removeLimit = (pkg: string) => {
+    patchApp(pkg, { dailyLimitMinutes: null, windows: [] });
+  };
 
   const normalizeDomain = (raw: string): string | null => {
     let v = raw.trim().toLowerCase();
@@ -563,45 +557,42 @@ export const ProtectionCenter: React.FC<Props> = ({
   ];
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 pb-[env(safe-area-inset-bottom)]">
+    <div className="mx-auto w-full max-w-6xl space-y-3 pb-[env(safe-area-inset-bottom)]">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={lang === 'ar' ? 'العودة للوحة الوالد' : lang === 'fr' ? 'Retour au tableau parent' : 'Back to parent dashboard'}
-              className="mb-2 flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <ArrowLeft className="h-4 w-4 shrink-0" />
-              {lang === 'ar' ? '← لوحة الوالد' : lang === 'fr' ? '← Tableau parent' : '← Parent dashboard'}
-            </button>
-          )}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <ShieldCheck className="h-6 w-6 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+            <h2 className="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
               {t.title}
             </h2>
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.subtitle}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {saved && (
+            <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+              <Check className="h-3 w-3" aria-hidden="true" />
+              {t.saved}
+            </span>
+          )}
           <Badge tone={policy.expiresAt > Date.now() ? 'success' : 'danger'}>
-            {t.policyExpiry}: {new Date(policy.expiresAt).toLocaleDateString()}
+            {new Date(policy.expiresAt).toLocaleDateString()}
           </Badge>
-          <Button variant="secondary" onClick={() => store.renew().then(setPolicy)}>
-            <RefreshCw className="h-4 w-4" /> {t.renew}
-          </Button>
-          <Button onClick={() => persist(policy)}>
-            {saved ? <Check className="h-4 w-4" /> : null} {saved ? t.saved : t.save}
-          </Button>
+          <button
+            type="button"
+            onClick={() => store.renew().then(setPolicy)}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[11px] font-bold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            {t.renew}
+          </button>
         </div>
       </div>
 
-      {/* Transparency notice — required by policy, collapsible but open by default */}
-      <details open className="rounded-2xl border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
-        <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+      {/* Transparency notice — required by policy, collapsible */}
+      <details className="rounded-2xl border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
+        <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
           <Info className="h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
           {t.disclosureTitle}
         </summary>
@@ -622,10 +613,8 @@ export const ProtectionCenter: React.FC<Props> = ({
             <Button
               variant="secondary"
               onClick={() => {
-                const bridge = (window as unknown as {
-                  KidGuardUsage?: { openSettings: () => Promise<void> };
-                }).KidGuardUsage;
-                void bridge?.openSettings().catch(() => undefined);
+                if (!hasNative('KidGuardUsage')) return;
+                void KidGuardUsage.openSettings().catch(() => undefined);
               }}
             >
               {t.usageGrant}
@@ -717,228 +706,215 @@ export const ProtectionCenter: React.FC<Props> = ({
             embedded
           />
 
-          <details className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/60">
-            <summary className="min-h-[44px] cursor-pointer text-sm font-bold text-slate-800 dark:text-slate-300">
-              {lang === 'ar' ? 'إعدادات الحدود والجداول المتقدمة' : lang === 'fr' ? 'Limites et plannings avancés' : 'Advanced limits & schedules'}
+          {/* Advanced — per-app limits. Collapsed: the manager above is the primary UI. */}
+          <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/60">
+            <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-200">
+              <Clock3 className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+              {t.advancedTitle}
+              {limitedApps.length > 0 && (
+                <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-300">
+                  {limitedApps.length}
+                </span>
+              )}
             </summary>
-            <div className="mt-3 space-y-4">
-          <Card>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">{t.appsTitle}</h3>
-                <p className="mt-1 text-xs leading-5 text-slate-500">{t.appsHint}</p>
-              </div>
-              <div className="flex gap-1 rounded-lg border border-slate-200 p-1 dark:border-slate-700">
-                {(['BLOCKLIST', 'ALLOWLIST'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => persist({ ...policy, mode })}
-                    className={`min-h-[44px] rounded-md px-3 text-xs font-bold transition-colors ${
-                      policy.mode === mode
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
+            <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+              {t.advancedHint}
+            </p>
+
+            <div className="mt-3 space-y-3">
+              <Card>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{t.addLimit}</span>
+                  <select
+                    value={limitPicker}
+                    onChange={(e) => addLimit(e.target.value)}
+                    className={`${inputClass} mt-2`}
                   >
-                    {mode === 'BLOCKLIST' ? t.allowAll : t.allowOnly}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute inset-y-0 start-3 h-4 w-4 text-slate-400" />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t.search}
-                  aria-label={t.search}
-                  className={`${inputClass} ps-9`}
-                />
-              </div>
-            </div>
-          </Card>
+                    <option value="">{t.addLimitPick}</option>
+                    {limitCandidates.map((a) => (
+                      <option key={a.packageName} value={a.packageName}>{a.label}</option>
+                    ))}
+                  </select>
+                </label>
+                {Capacitor.isNativePlatform() && usageGranted === false && (
+                  <p className="mt-2 text-[11px] leading-5 text-amber-600 dark:text-amber-300">
+                    {t.limitNeedsUsage}
+                  </p>
+                )}
+              </Card>
 
-          {filtered.length === 0 ? (
-            <Card>
-              <EmptyState
-                icon={<Smartphone className="h-9 w-9" />}
-                title={t.noApps}
-                hint={t.noAppsHint}
-              />
-            </Card>
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              {filtered.map((app) => (
-                <Card key={app.packageName} className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
-                        {app.label}
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-slate-400" dir="ltr">
-                        {app.packageName}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`${t.blocked}: ${app.label}`}
-                      onClick={() =>
-                        patchApp(app.packageName, {
-                          blocked: !app.blocked,
-                        })
-                      }
-                      className={`min-h-[44px] shrink-0 rounded-lg border px-2.5 text-xs font-bold transition-colors ${
-                        app.blocked
-                          ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
-                          : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                      }`}
-                    >
-                      {app.blocked ? t.blocked : t.allowed}
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                      <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t.usage}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={refreshUsage}
-                      aria-label={t.usage}
-                      className="min-h-[44px] rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                    >
-                      {usageMinutes[app.packageName] != null
-                        ? t.usageMinutes(Math.round(usageMinutes[app.packageName]))
-                        : t.usageUnknown}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label={t.dailyLimit}>
-                      <input
-                        type="number"
-                        min={0}
-                        max={1440}
-                        value={app.dailyLimitMinutes ?? ''}
-                        placeholder={t.unlimited}
-                        onChange={(e) =>
-                          patchApp(app.packageName, {
-                            dailyLimitMinutes: e.target.value === '' ? null : Number(e.target.value),
-                          })
-                        }
-                        className={inputClass}
-                      />
-                    </Field>
-                    <Field label={t.category}>
-                      <select
-                        value={app.category}
-                        onChange={(e) =>
-                          patchApp(app.packageName, { category: e.target.value as AppCategory })
-                        }
-                        className={inputClass}
-                      >
-                        {(Object.keys(CATEGORY_LABELS[lang]) as AppCategory[]).map((c) => (
-                          <option key={c} value={c}>{CATEGORY_LABELS[lang][c]}</option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-
-                  <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
-                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      {t.windows}
-                    </p>
-                    {app.windows.map((w, i) => (
-                      <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
-                        <select
-                          aria-label={t.from}
-                          value={w.startMinuteOfDay}
-                          onChange={(e) => {
-                            const windows = [...app.windows];
-                            windows[i] = { ...w, startMinuteOfDay: Number(e.target.value) };
-                            patchApp(app.packageName, { windows });
-                          }}
-                          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
-                        >
-                          {Array.from({ length: 24 }, (_, h) => h * 60).map((m) => (
-                            <option key={m} value={m}>{minuteLabel(m)}</option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label={t.to}
-                          value={w.endMinuteOfDay}
-                          onChange={(e) => {
-                            const windows = [...app.windows];
-                            windows[i] = { ...w, endMinuteOfDay: Number(e.target.value) };
-                            patchApp(app.packageName, { windows });
-                          }}
-                          className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
-                        >
-                          {Array.from({ length: 24 }, (_, h) => h * 60).map((m) => (
-                            <option key={m} value={m}>{minuteLabel(m)}</option>
-                          ))}
-                        </select>
-                        <div className="flex gap-0.5">
-                          {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                            <button
-                              key={d}
-                              type="button"
-                              aria-label={`${t.days} ${DAY_LABELS[lang][d - 1]}`}
-                              onClick={() => {
-                                const days = w.daysOfWeek.includes(d as any)
-                                  ? w.daysOfWeek.filter((x) => x !== d)
-                                  : [...w.daysOfWeek, d as any];
-                                const windows = [...app.windows];
-                                windows[i] = { ...w, daysOfWeek: days.sort() };
-                                patchApp(app.packageName, { windows });
-                              }}
-                              className={`min-h-[44px] min-w-[44px] rounded-md text-[10px] font-bold ${
-                                w.daysOfWeek.includes(d as any)
-                                  ? 'bg-blue-600 text-white'
-                                  : 'bg-slate-200 text-slate-500 dark:bg-slate-700'
-                              }`}
-                            >
-                              {DAY_LABELS[lang][d - 1]}
-                            </button>
-                          ))}
+              {limitedApps.length === 0 ? (
+                <Card>
+                  <EmptyState
+                    icon={<Clock3 className="h-9 w-9" />}
+                    title={t.noLimits}
+                    hint={t.noLimitsHint}
+                  />
+                </Card>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {limitedApps.map((app) => (
+                    <Card key={app.packageName} className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
+                            {app.label}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-slate-400" dir="ltr">
+                            {app.packageName}
+                          </p>
                         </div>
                         <button
                           type="button"
-                          aria-label="delete window"
-                          onClick={() =>
-                            patchApp(app.packageName, {
-                              windows: app.windows.filter((_, j) => j !== i),
-                            })
-                          }
-                          className="ms-auto flex min-h-[44px] min-w-[44px] items-center justify-center text-red-500 hover:text-red-700"
+                          aria-label={`${t.removeLimit}: ${app.label}`}
+                          onClick={() => removeLimit(app.packageName)}
+                          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
-                    ))}
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        const w: TimeWindow = {
-                          startMinuteOfDay: 16 * 60,
-                          endMinuteOfDay: 19 * 60,
-                          daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
-                        };
-                        patchApp(app.packageName, { windows: [...app.windows, w] });
-                      }}
-                    >
-                      <Plus className="h-4 w-4" /> {t.addWindow}
-                    </Button>
-                    <p className="text-[11px] text-slate-500">
-                      {t.bonus}: {app.bonusMinutesToday}
-                    </p>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                          <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t.usage}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={refreshUsage}
+                          aria-label={t.usage}
+                          className="min-h-[44px] rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                        >
+                          {usageMinutes[app.packageName] != null
+                            ? t.usageMinutes(Math.round(usageMinutes[app.packageName]))
+                            : t.usageUnknown}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field label={t.dailyLimit}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={1440}
+                            value={app.dailyLimitMinutes ?? ''}
+                            placeholder={t.unlimited}
+                            onChange={(e) =>
+                              patchApp(app.packageName, {
+                                dailyLimitMinutes: e.target.value === '' ? null : Number(e.target.value),
+                              })
+                            }
+                            className={inputClass}
+                          />
+                        </Field>
+                        <Field label={t.category}>
+                          <select
+                            value={app.category}
+                            onChange={(e) =>
+                              patchApp(app.packageName, { category: e.target.value as AppCategory })
+                            }
+                            className={inputClass}
+                          >
+                            {(Object.keys(CATEGORY_LABELS[lang]) as AppCategory[]).map((c) => (
+                              <option key={c} value={c}>{CATEGORY_LABELS[lang][c]}</option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
+
+                      <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          {t.windows}
+                        </p>
+                        {app.windows.map((w, i) => (
+                          <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+                            <select
+                              aria-label={t.from}
+                              value={w.startMinuteOfDay}
+                              onChange={(e) => {
+                                const windows = [...app.windows];
+                                windows[i] = { ...w, startMinuteOfDay: Number(e.target.value) };
+                                patchApp(app.packageName, { windows });
+                              }}
+                              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
+                            >
+                              {Array.from({ length: 24 }, (_, h) => h * 60).map((m) => (
+                                <option key={m} value={m}>{minuteLabel(m)}</option>
+                              ))}
+                            </select>
+                            <select
+                              aria-label={t.to}
+                              value={w.endMinuteOfDay}
+                              onChange={(e) => {
+                                const windows = [...app.windows];
+                                windows[i] = { ...w, endMinuteOfDay: Number(e.target.value) };
+                                patchApp(app.packageName, { windows });
+                              }}
+                              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
+                            >
+                              {Array.from({ length: 24 }, (_, h) => h * 60).map((m) => (
+                                <option key={m} value={m}>{minuteLabel(m)}</option>
+                              ))}
+                            </select>
+                            <div className="flex gap-0.5">
+                              {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  aria-label={`${t.days} ${DAY_LABELS[lang][d - 1]}`}
+                                  onClick={() => {
+                                    const days = w.daysOfWeek.includes(d as any)
+                                      ? w.daysOfWeek.filter((x) => x !== d)
+                                      : [...w.daysOfWeek, d as any];
+                                    const windows = [...app.windows];
+                                    windows[i] = { ...w, daysOfWeek: days.sort() };
+                                    patchApp(app.packageName, { windows });
+                                  }}
+                                  className={`min-h-[44px] min-w-[44px] rounded-md text-[10px] font-bold ${
+                                    w.daysOfWeek.includes(d as any)
+                                      ? 'bg-blue-600 text-white'
+                                      : 'bg-slate-200 text-slate-500 dark:bg-slate-700'
+                                  }`}
+                                >
+                                  {DAY_LABELS[lang][d - 1]}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={t.removeLimit}
+                              onClick={() =>
+                                patchApp(app.packageName, {
+                                  windows: app.windows.filter((_, j) => j !== i),
+                                })
+                              }
+                              className="ms-auto flex min-h-[44px] min-w-[44px] items-center justify-center text-red-500 hover:text-red-700"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                        <Button
+                          variant="ghost"
+                          onClick={() => {
+                            const w: TimeWindow = {
+                              startMinuteOfDay: 16 * 60,
+                              endMinuteOfDay: 19 * 60,
+                              daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+                            };
+                            patchApp(app.packageName, { windows: [...app.windows, w] });
+                          }}
+                        >
+                          <Plus className="h-4 w-4" /> {t.addWindow}
+                        </Button>
+                        <p className="text-[11px] text-slate-500">
+                          {t.bonus}: {app.bonusMinutesToday}
+                        </p>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
             </div>
           </details>
         </div>
@@ -1115,7 +1091,7 @@ export const ProtectionCenter: React.FC<Props> = ({
           </div>
           <div className="mt-4 space-y-3">
             {policy.schedules.length === 0 && (
-              <EmptyState icon={<CalendarClock className="h-9 w-9" />} title={t.noApps} hint={t.scheduleHint} />
+              <EmptyState icon={<CalendarClock className="h-9 w-9" />} title={t.noSchedules} hint={t.scheduleHint} />
             )}
             {policy.schedules.map((s) => (
               <div key={s.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
@@ -1300,10 +1276,8 @@ export const ProtectionCenter: React.FC<Props> = ({
                     variant="secondary"
                     className="mt-3"
                     onClick={() => {
-                      const bridge = (window as unknown as {
-                        KidGuardGate?: { openSettings: () => Promise<void> };
-                      }).KidGuardGate;
-                      if (bridge) void bridge.openSettings().catch(() => undefined);
+                      if (!hasNative('KidGuardGate')) return;
+                      void KidGuardGate.openSettings().catch(() => undefined);
                     }}
                   >
                     {lang === 'ar' ? 'فتح إعدادات إمكانية الوصول' : lang === 'fr' ? 'Ouvrir les paramètres d’accessibilité' : 'Open accessibility settings'}

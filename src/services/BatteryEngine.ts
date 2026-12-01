@@ -5,6 +5,7 @@ export interface BatteryStatus {
 }
 
 import { Capacitor } from '@capacitor/core';
+import { hasNative, KidGuardBattery } from './nativeBridge';
 
 export class BatteryEngine {
   private static instance: BatteryEngine;
@@ -19,11 +20,9 @@ export class BatteryEngine {
   private async listenToNativeBattery(): Promise<void> {
     if (!Capacitor.isNativePlatform()) return;
     const read = async () => {
-      const bridge = (window as unknown as {
-        KidGuardBattery?: { level: () => Promise<{ level: number }> };
-      }).KidGuardBattery;
+      if (!hasNative('KidGuardBattery')) return;
       try {
-        const res = await bridge?.level();
+        const res = await KidGuardBattery.level();
         if (res && Number.isFinite(res.level)) this.currentLevel = res.level;
       } catch {
         // Keep the last real reading; do not invent a value.

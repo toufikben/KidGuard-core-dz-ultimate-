@@ -7,34 +7,22 @@
  * written to plain localStorage on a native build.
  */
 
+import { hasNative, KidGuardSecure } from './nativeBridge';
+
 const NATIVE_KEY = 'kidguard.secure';
 const LEGACY_KEYS = [
   'kidguard_safe_zones', 'kidguard_role', 'kidguard_lang', 'kidguard_alert_policy'
 ];
 
-type NativeBridge = {
-  KidGuardSecure?: {
-    put: (key: string, value: string) => Promise<{ ok: boolean }>;
-    get: (key: string) => Promise<{ value: string | null }>;
-    remove: (key: string) => Promise<{ ok: boolean }>;
-  };
-};
-
 function nativePlugin() {
-  try {
-    const w = window as unknown as NativeBridge & { Capacitor?: { isNativePlatform?: () => boolean } };
-    const isNative = w.Capacitor?.isNativePlatform?.() ?? false;
-    return isNative ? w.KidGuardSecure ?? null : null;
-  } catch {
-    return null;
-  }
+  return hasNative('KidGuardSecure') ? KidGuardSecure : null;
 }
 
 export async function secureGet(key: string): Promise<string | null> {
   const plugin = nativePlugin();
   if (plugin) {
     try {
-      const res = await plugin.get(key);
+      const res = await plugin.get({ key });
       return res.value ?? null;
     } catch {
       return null;
@@ -51,7 +39,7 @@ export async function secureSet(key: string, value: string): Promise<void> {
   const plugin = nativePlugin();
   if (plugin) {
     try {
-      await plugin.put(key, value);
+      await plugin.put({ key, value });
       return;
     } catch {
       // fall through to memory-only behaviour rather than leaking to disk
@@ -68,7 +56,7 @@ export async function secureRemove(key: string): Promise<void> {
   const plugin = nativePlugin();
   if (plugin) {
     try {
-      await plugin.remove(key);
+      await plugin.remove({ key });
     } catch {
       /* ignore */
     }
@@ -92,7 +80,7 @@ export async function migrateLegacyStorage(): Promise<void> {
     try {
       const raw = localStorage.getItem(key);
       if (raw == null) continue;
-      await plugin.put(key, raw);
+      await plugin.put({ key, value: raw });
       localStorage.removeItem(key);
     } catch {
       // leave the original intact if the secure write failed

@@ -1,45 +1,180 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowRight, Ban, Check, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Ban,
+  Check,
+  ChevronDown,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { PolicyBundle } from '../types/protection';
 import { InstalledApp, guessCategory } from '../services/AppPolicyAutoBlock';
+import { CORE_ALWAYS_ALLOWED } from '../services/DecisionEngine';
 
 type Lang = 'ar' | 'fr' | 'en';
 
-const COPY: Record<Lang, {
-  manageApps: string; dragHint: string; allowedApps: string; blockedApps: string;
-  moveToBlocked: string; moveToAllowed: string; refreshApps: string;
-  autoBlockNew: string; presetsTitle: string; presetsHint: string;
-  newBadge: string; noAppsHere: string; close: string; search: string;
-  add: string; remove: string; beforeInstall: string; autoAdded: string; loading: string;
-}> = {
+const COPY: Record<
+  Lang,
+  {
+    title: string;
+    subtitle: string;
+    allowed: string;
+    blocked: string;
+    allowedHint: string;
+    blockedHint: string;
+    block: string;
+    unblock: string;
+    refresh: string;
+    autoBlockNew: string;
+    autoBlockNewHint: string;
+    presets: string;
+    presetsHint: string;
+    newBadge: string;
+    emptyAllowed: string;
+    emptyBlocked: string;
+    close: string;
+    search: string;
+    add: string;
+    remove: string;
+    beforeInstall: string;
+    autoAdded: string;
+    loading: string;
+    installed: string;
+    blockedCount: string;
+    protectedCore: string;
+    searchAllowed: string;
+    searchBlocked: string;
+    showAll: string;
+    showLess: string;
+    tapToBlock: string;
+    tapToUnblock: string;
+    packages: string;
+    mode: string;
+    modeAllow: string;
+    modeBlock: string;
+  }
+> = {
   ar: {
-    manageApps: 'إدارة التطبيقات بالسحب', dragHint: 'اسحب التطبيق بين القائمتين أو اضغط زر النقل — يُحفظ فوراً',
-    allowedApps: 'التطبيقات المسموحة', blockedApps: 'التطبيقات المحجوبة',
-    moveToBlocked: 'حظر', moveToAllowed: 'إلغاء الحظر', refreshApps: 'تحديث القائمة',
-    autoBlockNew: 'حظر كل تطبيق جديد تلقائياً', presetsTitle: 'محظورة قبل التثبيت',
-    presetsHint: 'أضف اسم حزمة ليُحظر تلقائياً فور تثبيته لاحقاً',
-    newBadge: 'جديد', noAppsHere: 'لا توجد تطبيقات هنا', close: 'إغلاق',
-    search: 'ابحث عن تطبيق', add: 'إضافة', remove: 'إزالة', beforeInstall: 'قبل التثبيت', autoAdded: 'تلقائي', loading: 'جارٍ التحميل...',
+    title: 'التطبيقات المسموحة والمحجوبة',
+    subtitle: 'كل تطبيق على الجهاز يبدأ مسموحاً. احجب ما تريد فقط.',
+    allowed: 'مسموحة',
+    blocked: 'محجوبة',
+    allowedHint: 'اضغط أيقونة الحجب لتحجب التطبيق',
+    blockedHint: 'اضغط أيقونة السماح لإرجاع التطبيق',
+    block: 'احجب',
+    unblock: 'اسمح',
+    refresh: 'تحديث القائمة',
+    autoBlockNew: 'احجب كل تطبيق جديد يُثبَّت',
+    autoBlockNewHint: 'يفيد لمنع تثبيت تطبيقات غير مرغوبة مستقبلاً',
+    presets: 'محظورة قبل التثبيت',
+    presetsHint: 'اسم حزمة يُحجب تلقائياً فور تثبيته',
+    newBadge: 'جديد',
+    emptyAllowed: 'لا توجد تطبيقات مسموحة',
+    emptyBlocked: 'لا توجد تطبيقات محجوبة بعد',
+    close: 'إغلاق',
+    search: 'ابحث باسم التطبيق',
+    add: 'إضافة',
+    remove: 'إزالة',
+    beforeInstall: 'قبل التثبيت',
+    autoAdded: 'تلقائي',
+    loading: 'جارٍ تحميل التطبيقات...',
+    installed: 'مثبّت',
+    blockedCount: 'محجوب',
+    protectedCore: 'محمية دائماً',
+    searchAllowed: 'بحث في المسموحة',
+    searchBlocked: 'بحث في المحجوبة',
+    showAll: 'عرض الكل',
+    showLess: 'عرض أقل',
+    tapToBlock: 'احجب',
+    tapToUnblock: 'اسمح',
+    packages: 'حزمة',
+    mode: 'الوضع',
+    modeAllow: 'الكل مسموح',
+    modeBlock: 'الكل محجوب',
   },
   fr: {
-    manageApps: 'Gérer les applis par glisser-déposer', dragHint: 'Glissez l’appli entre les listes ou appuyez sur le bouton — enregistré immédiatement',
-    allowedApps: 'Applis autorisées', blockedApps: 'Applis bloquées',
-    moveToBlocked: 'Bloquer', moveToAllowed: 'Débloquer', refreshApps: 'Actualiser',
-    autoBlockNew: 'Bloquer automatiquement chaque nouvelle appli', presetsTitle: 'Bloquées avant installation',
-    presetsHint: 'Ajoutez un nom de paquet : elle sera bloquée dès son installation',
-    newBadge: 'Nouveau', noAppsHere: 'Aucune application ici', close: 'Fermer',
-    search: 'Rechercher une appli', add: 'Ajouter', remove: 'Retirer', beforeInstall: 'Avant installation', autoAdded: 'Auto', loading: 'Chargement...',
+    title: 'Applications autorisées et bloquées',
+    subtitle: 'Toutes les applis sont autorisées au départ. Bloquez seulement ce que vous voulez.',
+    allowed: 'Autorisées',
+    blocked: 'Bloquées',
+    allowedHint: 'Appuyez sur l’icône pour bloquer',
+    blockedHint: 'Appuyez sur l’icône pour autoriser',
+    block: 'Bloquer',
+    unblock: 'Autoriser',
+    refresh: 'Actualiser',
+    autoBlockNew: 'Bloquer chaque nouvelle appli installée',
+    autoBlockNewHint: 'Utile pour empêcher les installations futures non désirées',
+    presets: 'Bloquées avant installation',
+    presetsHint: 'Un nom de paquet sera bloqué dès son installation',
+    newBadge: 'Nouveau',
+    emptyAllowed: 'Aucune appli autorisée',
+    emptyBlocked: 'Aucune appli bloquée',
+    close: 'Fermer',
+    search: 'Rechercher une appli',
+    add: 'Ajouter',
+    remove: 'Retirer',
+    beforeInstall: 'Avant installation',
+    autoAdded: 'Auto',
+    loading: 'Chargement des applis...',
+    installed: 'installées',
+    blockedCount: 'bloquées',
+    protectedCore: 'toujours autorisées',
+    searchAllowed: 'Chercher dans les autorisées',
+    searchBlocked: 'Chercher dans les bloquées',
+    showAll: 'Tout afficher',
+    showLess: 'Réduire',
+    tapToBlock: 'Bloquer',
+    tapToUnblock: 'Autoriser',
+    packages: 'paquets',
+    mode: 'Mode',
+    modeAllow: 'Tout autorisé',
+    modeBlock: 'Tout bloqué',
   },
   en: {
-    manageApps: 'Drag & drop app manager', dragHint: 'Drag an app between lists or tap the move button — saved instantly',
-    allowedApps: 'Allowed apps', blockedApps: 'Blocked apps',
-    moveToBlocked: 'Block', moveToAllowed: 'Unblock', refreshApps: 'Refresh',
-    autoBlockNew: 'Auto-block every newly installed app', presetsTitle: 'Blocked before install',
-    presetsHint: 'Add a package name; it will be blocked as soon as it is installed',
-    newBadge: 'New', noAppsHere: 'No apps here', close: 'Close',
-    search: 'Search apps', add: 'Add', remove: 'Remove', beforeInstall: 'Before install', autoAdded: 'Auto', loading: 'Loading...',
+    title: 'Allowed and blocked apps',
+    subtitle: 'Every app starts allowed. Block only what you want.',
+    allowed: 'Allowed',
+    blocked: 'Blocked',
+    allowedHint: 'Tap the block icon to block',
+    blockedHint: 'Tap the allow icon to unblock',
+    block: 'Block',
+    unblock: 'Allow',
+    refresh: 'Refresh list',
+    autoBlockNew: 'Block every newly installed app',
+    autoBlockNewHint: 'Useful to stop unwanted future installs',
+    presets: 'Blocked before install',
+    presetsHint: 'A package name is blocked as soon as it is installed',
+    newBadge: 'New',
+    emptyAllowed: 'No allowed apps',
+    emptyBlocked: 'No blocked apps yet',
+    close: 'Close',
+    search: 'Search apps',
+    add: 'Add',
+    remove: 'Remove',
+    beforeInstall: 'Before install',
+    autoAdded: 'Auto',
+    loading: 'Loading apps...',
+    installed: 'installed',
+    blockedCount: 'blocked',
+    protectedCore: 'always allowed',
+    searchAllowed: 'Search allowed',
+    searchBlocked: 'Search blocked',
+    showAll: 'Show all',
+    showLess: 'Show less',
+    tapToBlock: 'Block',
+    tapToUnblock: 'Allow',
+    packages: 'packages',
+    mode: 'Mode',
+    modeAllow: 'All allowed',
+    modeBlock: 'All blocked',
   },
 };
+
+const PAGE_SIZE = 30;
 
 interface Props {
   lang: Lang;
@@ -53,48 +188,88 @@ interface Props {
 }
 
 export const AppBlockManager: React.FC<Props> = ({
-  lang, installed, loading, policy, onChange, onRefresh, onClose, embedded = false,
+  lang,
+  installed,
+  loading,
+  policy,
+  onChange,
+  onRefresh,
+  onClose,
+  embedded = false,
 }) => {
   const c = COPY[lang];
   const [query, setQuery] = useState('');
   const [presetDraft, setPresetDraft] = useState('');
-  const [dragOver, setDragOver] = useState<'allowed' | 'blocked' | null>(null);
+  const [showPresets, setShowPresets] = useState(false);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setLimit(PAGE_SIZE);
+  }, [query]);
 
   const presets = policy.blockPresets ?? [];
   const installedNames = useMemo(() => new Set(installed.map((a) => a.packageName)), [installed]);
+
   const blockedRules = useMemo(() => {
     const rules = policy.apps.filter((a) => a.blocked).map((a) => ({ ...a }));
-    // Presets with no installed app yet still appear in the blocked column.
     for (const pkg of presets) {
       if (installedNames.has(pkg) || rules.some((a) => a.packageName === pkg)) continue;
       rules.push({
-        packageName: pkg, label: pkg, blocked: true, windows: [],
-        bonusMinutesToday: 0, category: 'OTHER', addedAt: 0, auto: true,
+        packageName: pkg,
+        label: pkg,
+        blocked: true,
+        windows: [],
+        bonusMinutesToday: 0,
+        category: 'OTHER',
+        addedAt: 0,
+        auto: true,
       });
     }
     return rules;
   }, [policy.apps, presets, installedNames]);
+
   const blockedNames = useMemo(() => new Set(blockedRules.map((a) => a.packageName)), [blockedRules]);
+
+  /** Apps the engine lets through on an explicit rule (matters in ALLOWLIST mode). */
+  const explicitAllowed = useMemo(
+    () => new Set(policy.apps.filter((a) => !a.blocked).map((a) => a.packageName)),
+    [policy.apps]
+  );
+
   const newCount = useMemo(
     () => installed.filter((a) => !policy.apps.some((r) => r.packageName === a.packageName)).length,
     [installed, policy.apps]
+  );
+
+  const coreCount = useMemo(
+    () => installed.filter((a) => CORE_ALWAYS_ALLOWED.includes(a.packageName)).length,
+    [installed]
   );
 
   const allowed = useMemo(() => {
     const q = query.trim().toLowerCase();
     return installed
       .filter((a) => !blockedNames.has(a.packageName))
+      .filter((a) => (policy.mode === 'ALLOWLIST' ? explicitAllowed.has(a.packageName) || CORE_ALWAYS_ALLOWED.includes(a.packageName) : true))
       .filter((a) => !q || a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [installed, blockedNames, query]);
+      .sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : lang));
+  }, [installed, blockedNames, explicitAllowed, policy.mode, query, lang]);
 
   const blocked = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return blockedRules
+    const items = blockedRules.slice();
+    if (policy.mode === 'ALLOWLIST') {
+      // Rule-less installed apps are blocked by the engine in allowlist mode.
+      for (const app of installed) {
+        if (blockedNames.has(app.packageName) || explicitAllowed.has(app.packageName)) continue;
+        if (CORE_ALWAYS_ALLOWED.includes(app.packageName)) continue;
+        items.push({ packageName: app.packageName, label: app.label, icon: app.icon, blocked: true });
+      }
+    }
+    return items
       .filter((a) => !q || a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [blockedRules, query]);
-
+      .sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : lang));
+  }, [blockedRules, installed, blockedNames, explicitAllowed, policy.mode, query, lang]);
 
   const setBlocked = (pkg: string, block: boolean) => {
     const found = installed.find((a) => a.packageName === pkg);
@@ -104,19 +279,48 @@ export const AppBlockManager: React.FC<Props> = ({
       const rule = existing
         ? { ...existing, blocked: true, auto: false, label: found?.label ?? existing.label, icon: found?.icon ?? existing.icon }
         : found
-          ? { packageName: found.packageName, label: found.label, icon: found.icon, blocked: true, dailyLimitMinutes: null, windows: [], bonusMinutesToday: 0, category: guessCategory(found.packageName, found.label), addedAt: Date.now(), auto: false }
+          ? {
+              packageName: found.packageName,
+              label: found.label,
+              icon: found.icon,
+              blocked: true,
+              dailyLimitMinutes: null,
+              windows: [],
+              bonusMinutesToday: 0,
+              category: guessCategory(found.packageName, found.label),
+              addedAt: Date.now(),
+              auto: false,
+            }
           : null;
       apps = rule ? [...policy.apps.filter((a) => a.packageName !== pkg), rule] : policy.apps;
     } else {
-      apps = policy.apps.map((a) => (a.packageName === pkg ? { ...a, blocked: false, auto: false } : a));
+      const allowRule = existing
+        ? { ...existing, blocked: false, auto: false }
+        : found
+          ? {
+              packageName: found.packageName,
+              label: found.label,
+              icon: found.icon,
+              blocked: false,
+              dailyLimitMinutes: null,
+              windows: [],
+              bonusMinutesToday: 0,
+              category: guessCategory(found.packageName, found.label),
+              addedAt: Date.now(),
+              auto: false,
+            }
+          : null;
+      // In ALLOWLIST mode an app is only reachable through an explicit allow rule,
+      // so unblocking must create one instead of editing a non-existent rule.
+      apps = allowRule
+        ? [...policy.apps.filter((a) => a.packageName !== pkg), allowRule]
+        : policy.apps;
     }
     const exempt = new Set(policy.exemptPackages ?? []);
     if (block) exempt.delete(pkg);
     else exempt.add(pkg);
     // A manual unblock also clears any preset so the next scan cannot re-apply it.
-    const nextPresets = block
-      ? presets
-      : presets.filter((p) => p !== pkg);
+    const nextPresets = block ? presets : presets.filter((p) => p !== pkg);
     onChange({ ...policy, apps, exemptPackages: [...exempt], blockPresets: nextPresets });
   };
 
@@ -129,12 +333,8 @@ export const AppBlockManager: React.FC<Props> = ({
 
   const removePreset = (pkg: string) => {
     const installedApp = installed.find((a) => a.packageName === pkg);
-    // Removing a preset must release apps that were only blocked by that
-    // preset; a parent-placed manual rule stays untouched.
     const apps = policy.apps.map((a) =>
-      a.packageName === pkg && a.auto
-        ? { ...a, blocked: false, auto: false }
-        : a
+      a.packageName === pkg && a.auto ? { ...a, blocked: false, auto: false } : a
     );
     const exempt = new Set(policy.exemptPackages ?? []);
     if (installedApp) exempt.add(pkg);
@@ -146,158 +346,367 @@ export const AppBlockManager: React.FC<Props> = ({
     });
   };
 
-  const onDrop = (target: 'allowed' | 'blocked') => (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(null);
-    const pkg = e.dataTransfer.getData('text/plain');
-    if (pkg) setBlocked(pkg, target === 'blocked');
+  /** Row used in both columns. Whole row is the action target (min 56px). */
+  const row = (
+    app: { packageName: string; label: string; icon?: string; auto?: boolean; blocked?: boolean },
+    isBlocked: boolean
+  ) => {
+    const isCore = CORE_ALWAYS_ALLOWED.includes(app.packageName);
+    const isNew = !policy.apps.some((r) => r.packageName === app.packageName) && !isBlocked;
+    return (
+      <li key={app.packageName}>
+        <button
+          type="button"
+          disabled={isCore}
+          onClick={() => setBlocked(app.packageName, !isBlocked)}
+          aria-label={`${isBlocked ? c.tapToUnblock : c.tapToBlock} ${app.label}`}
+          className={`group flex w-full min-h-[60px] items-center gap-3 rounded-xl border p-2.5 text-start transition-all ${
+            isCore
+              ? 'cursor-default border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40'
+              : isBlocked
+                ? 'border-red-300 bg-red-50 hover:border-red-400 dark:border-red-900/70 dark:bg-red-950/30'
+                : 'border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:border-emerald-600'
+          } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
+        >
+          {app.icon ? (
+            <img
+              src={app.icon}
+              alt=""
+              aria-hidden="true"
+              className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain shadow-sm dark:bg-slate-900"
+            />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+              <Smartphone className="h-5 w-5" aria-hidden="true" />
+            </span>
+          )}
+
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                {app.label}
+              </span>
+              {isNew && (
+                <span className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[9px] font-bold text-blue-600 dark:text-blue-300">
+                  {c.newBadge}
+                </span>
+              )}
+            </span>
+            <span
+              className="mt-0.5 block truncate font-mono text-[10px] text-slate-500 dark:text-slate-400"
+              dir="ltr"
+            >
+              {app.packageName}
+            </span>
+          </span>
+
+          {isCore ? (
+            <span className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500/10 px-2 py-1 text-[9px] font-bold text-emerald-600 dark:text-emerald-300">
+              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+              {c.protectedCore}
+            </span>
+          ) : (
+            <span
+              aria-hidden="true"
+              className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                isBlocked
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                  : 'border-red-500/40 bg-red-500/10 text-red-500 dark:text-red-300 group-hover:bg-red-500/20'
+              }`}
+            >
+              {isBlocked ? <Check className="h-5 w-5" /> : <Ban className="h-5 w-5" />}
+            </span>
+          )}
+        </button>
+      </li>
+    );
   };
 
-  const row = (app: { packageName: string; label: string; icon?: string; auto?: boolean }, isBlocked: boolean) => (
-    <li
-      key={app.packageName}
-      draggable
-      onDragStart={(e) => e.dataTransfer.setData('text/plain', app.packageName)}
-      className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 p-2.5 active:scale-[0.99] transition-transform"
-    >
-      {app.icon ? (
-        <img src={app.icon} alt="" className="h-10 w-10 shrink-0 rounded-xl bg-white/10 object-contain" />
-      ) : (
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-          <Ban className="h-4 w-4" />
-        </span>
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-bold text-slate-900 dark:text-slate-100">{app.label}</span>
-        <span className="block truncate font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">{app.packageName}</span>
-        {app.auto && <span className="mt-0.5 inline-block rounded bg-amber-500/15 px-1.5 text-[9px] font-bold text-amber-300">{c.autoAdded}</span>}
-      </span>
-      <button
-        type="button"
-        onClick={() => setBlocked(app.packageName, !isBlocked)}
-        aria-label={isBlocked ? c.moveToAllowed : c.moveToBlocked}
-        className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${
-          isBlocked
-            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-            : 'border-red-500/40 bg-red-500/15 text-red-300'
+  const column = (
+    kind: 'allowed' | 'blocked',
+    items: Array<{ packageName: string; label: string; icon?: string; auto?: boolean; blocked?: boolean }>
+  ) => {
+    const isBlockedCol = kind === 'blocked';
+    const total = items.length;
+    const visible = items.slice(0, limit);
+    return (
+      <section
+        aria-label={isBlockedCol ? c.blocked : c.allowed}
+        className={`flex min-h-[280px] flex-col rounded-2xl border p-3 ${
+          isBlockedCol
+            ? 'border-red-200 bg-red-50/40 dark:border-red-900/50 dark:bg-red-950/10'
+            : 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/10'
         }`}
       >
-        {isBlocked ? <Check className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
-      </button>
-    </li>
-  );
+        <header className="mb-2 flex items-center gap-2">
+          <span
+            className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+              isBlockedCol
+                ? 'bg-red-500/15 text-red-600 dark:text-red-300'
+                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+            }`}
+          >
+            {isBlockedCol ? (
+              <Ban className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Check className="h-4 w-4" aria-hidden="true" />
+            )}
+          </span>
+          <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+            {isBlockedCol ? c.blocked : c.allowed}
+          </h3>
+          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 shadow-sm dark:bg-slate-800 dark:text-slate-300">
+            {total}
+          </span>
+        </header>
+        <p className="mb-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+          {isBlockedCol ? c.blockedHint : c.allowedHint}
+        </p>
 
-  const stats = (
-    <div className="mt-2 flex flex-wrap gap-1.5">
-      <span className="rounded-lg bg-slate-100 px-2 py-1 dark:bg-slate-800 text-[10px] font-bold text-slate-300">{installed.length} {lang === 'ar' ? 'مثبّت' : lang === 'fr' ? 'installées' : 'installed'}</span>
-      <span className="rounded-lg bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-300">{blocked.length} {c.blockedApps}</span>
-      {newCount > 0 && <span className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300">{newCount} {c.newBadge}</span>}
-      {presets.length > 0 && <span className="rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300">{presets.length} {c.beforeInstall}</span>}
-    </div>
-  );
+        <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pe-0.5">
+          {kind === 'allowed' && loading && installed.length === 0 ? (
+            <li className="p-6 text-center text-xs text-slate-500">{c.loading}</li>
+          ) : total === 0 ? (
+            <li className="p-6 text-center text-xs text-slate-500">
+              {isBlockedCol ? c.emptyBlocked : c.emptyAllowed}
+            </li>
+          ) : (
+            visible.map((a) => row(a, isBlockedCol))
+          )}
+        </ul>
+
+        {total > limit && (
+          <button
+            type="button"
+            onClick={() => setLimit((v) => (v >= total ? PAGE_SIZE : total))}
+            className="mt-2 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/70 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200"
+          >
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${limit >= total ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+            {limit >= total ? c.showLess : `${c.showAll} (${total})`}
+          </button>
+        )}
+      </section>
+    );
+  };
 
   return (
     <div
-      className={embedded ? 'w-full' : 'fixed inset-0 z-[95] flex items-end justify-center bg-slate-950/80 p-0 sm:items-center sm:p-4'}
+      className={
+        embedded
+          ? 'w-full'
+          : 'fixed inset-0 z-[95] flex items-end justify-center bg-slate-950/80 p-0 sm:items-center sm:p-4'
+      }
       role={embedded ? undefined : 'dialog'}
       aria-modal={embedded ? undefined : true}
-      aria-label={embedded ? undefined : c.manageApps}
+      aria-label={embedded ? undefined : c.title}
     >
-      <div className={embedded
-        ? 'flex w-full flex-col rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white shadow-lg sm:p-5'
-        : 'flex max-h-[92vh] w-full max-w-3xl flex-col rounded-t-3xl border border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white shadow-2xl sm:rounded-2xl sm:p-5'}>
+      <div
+        className={
+          embedded
+            ? 'flex w-full flex-col gap-3'
+            : 'flex max-h-[92vh] w-full max-w-4xl flex-col gap-3 overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl sm:rounded-2xl sm:p-5 dark:border-slate-700 dark:bg-slate-900 dark:text-white'
+        }
+      >
+        {/* Header */}
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-black">{c.manageApps}</h3>
-            <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">{c.dragHint}</p>
-            {stats}
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-lg font-black text-slate-900 dark:text-slate-50">
+              <ShieldCheck className="h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              {c.title}
+            </h2>
+            <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">{c.subtitle}</p>
           </div>
-          {!embedded && (
-            <button type="button" onClick={onClose} aria-label={c.close} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
+          {!embedded && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={c.close}
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        {/* Summary chips */}
+        <div className="flex flex-wrap gap-1.5">
+          <span className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            {installed.length} {c.installed}
+          </span>
+          <span className="rounded-lg bg-red-500/15 px-2 py-1 text-[10px] font-bold text-red-600 dark:text-red-300">
+            {blocked.length} {c.blockedCount}
+          </span>
+          {newCount > 0 && (
+            <span className="rounded-lg bg-blue-500/15 px-2 py-1 text-[10px] font-bold text-blue-600 dark:text-blue-300">
+              {newCount} {c.newBadge}
+            </span>
+          )}
+          {coreCount > 0 && (
+            <span className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+              {coreCount} {c.protectedCore}
+            </span>
+          )}
+          {presets.length > 0 && (
+            <span className="rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-600 dark:text-amber-300">
+              {presets.length} {c.beforeInstall}
+            </span>
+          )}
+        </div>
+
+        {/* Search + refresh */}
+        <div className="flex flex-wrap gap-2">
           <div className="relative min-w-[180px] flex-1">
-            <Search className="pointer-events-none absolute inset-y-0 start-3 h-4 w-4 text-slate-500" />
+            <Search
+              className="pointer-events-none absolute inset-y-0 start-3 my-auto h-4 w-4 text-slate-400"
+              aria-hidden="true"
+            />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={c.search}
               aria-label={c.search}
-              className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-white ps-9 pe-3 text-sm text-slate-900 dark:bg-slate-800 dark:text-white outline-none focus:border-emerald-500"
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white ps-9 pe-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
             />
           </div>
-          <button type="button" onClick={onRefresh} className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> {c.refreshApps}
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {c.refresh}
           </button>
         </div>
 
-        <label className="mt-3 flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
-          <input type="checkbox" checked={policy.blockNewApps === true} onChange={(e) => onChange({ ...policy, blockNewApps: e.target.checked })} className="h-4 w-4 accent-emerald-500" />
-          {c.autoBlockNew}
-        </label>
-
-        <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
-          <div
-            onDragOver={(e) => { e.preventDefault(); setDragOver('allowed'); }}
-            onDragLeave={() => setDragOver(null)}
-            onDrop={onDrop('allowed')}
-            className={`flex min-h-[240px] flex-col rounded-2xl border p-2.5 ${dragOver === 'allowed' ? 'border-emerald-500 bg-emerald-500/5' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/40'}`}
-          >
-            <h4 className="mb-2 flex items-center gap-2 text-xs font-black text-emerald-300"><Check className="h-4 w-4" /> {c.allowedApps} <span className="ms-auto rounded bg-slate-100 px-1.5 dark:bg-slate-800 text-[10px]">{allowed.length}</span></h4>
-            <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
-              {loading && installed.length === 0 ? <li className="p-4 text-center text-xs text-slate-500">{c.loading}</li>
-                : allowed.length === 0 ? <li className="p-4 text-center text-xs text-slate-500">{c.noAppsHere}</li>
-                : allowed.map((a) => row(a, false))}
-            </ul>
-          </div>
-
-          <div
-            onDragOver={(e) => { e.preventDefault(); setDragOver('blocked'); }}
-            onDragLeave={() => setDragOver(null)}
-            onDrop={onDrop('blocked')}
-            className={`flex min-h-[240px] flex-col rounded-2xl border p-2.5 ${dragOver === 'blocked' ? 'border-red-500 bg-red-500/5' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/40'}`}
-          >
-            <h4 className="mb-2 flex items-center gap-2 text-xs font-black text-red-300"><Ban className="h-4 w-4" /> {c.blockedApps} <span className="ms-auto rounded bg-slate-100 px-1.5 dark:bg-slate-800 text-[10px]">{blocked.length}</span></h4>
-            <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
-              {blocked.length === 0 ? <li className="p-4 text-center text-xs text-slate-500">{c.noAppsHere}</li>
-                : blocked.map((a) => row({ ...a, icon: a.icon }, true))}
-            </ul>
+        {/* Mode — explains why an app sits on the left or right side */}
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800/60">
+          <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            {c.mode}
+          </span>
+          <div className="flex flex-1 gap-1" role="group" aria-label={c.mode}>
+            {(['BLOCKLIST', 'ALLOWLIST'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={policy.mode === m}
+                onClick={() => onChange({ ...policy, mode: m })}
+                className={`min-h-[40px] flex-1 rounded-lg px-2 text-[11px] font-bold transition-colors ${
+                  policy.mode === m
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                {m === 'BLOCKLIST' ? c.modeAllow : c.modeBlock}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
-          <h4 className="text-xs font-black text-amber-300">{c.presetsTitle}</h4>
-          <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{c.presetsHint}</p>
-          <div className="mt-2 flex gap-2">
-            <input
-              value={presetDraft}
-              onChange={(e) => setPresetDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') addPreset(); }}
-              placeholder="com.example.app"
-              dir="ltr"
-              aria-label={c.presetsTitle}
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-left font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white outline-none focus:border-amber-500"
+        {/* Auto-block-new */}
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 dark:border-slate-700 dark:bg-slate-800/60">
+          <input
+            type="checkbox"
+            checked={policy.blockNewApps === true}
+            onChange={(e) => onChange({ ...policy, blockNewApps: e.target.checked })}
+            className="h-5 w-5 shrink-0 accent-emerald-600"
+          />
+          <span className="min-w-0">
+            <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{c.autoBlockNew}</span>
+            <span className="block text-[10px] leading-4 text-slate-500 dark:text-slate-400">{c.autoBlockNewHint}</span>
+          </span>
+        </label>
+
+        {/* Two columns */}
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {column('allowed', allowed)}
+          {column('blocked', blocked)}
+        </div>
+
+        {/* Presets (collapsed by default — secondary feature) */}
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setShowPresets((v) => !v)}
+            aria-expanded={showPresets}
+            className="flex min-h-[44px] w-full items-center gap-2 px-3 text-xs font-black text-slate-700 dark:text-slate-200"
+          >
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${showPresets ? '' : '-rotate-90'}`}
+              aria-hidden="true"
             />
-            <button type="button" onClick={addPreset} className="flex min-h-[44px] items-center gap-1 rounded-xl bg-amber-500/20 px-3 text-xs font-bold text-amber-200"><Plus className="h-4 w-4" /> {c.add}</button>
-          </div>
-          {presets.length > 0 && (
-            <ul className="mt-2 flex flex-wrap gap-1.5">
-              {presets.map((pkg) => (
-                <li key={pkg} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[10px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300" dir="ltr">
-                  {pkg}
-                  {!installedNames.has(pkg) && <span className="rounded bg-amber-500/15 px-1 text-[9px] text-amber-300">{c.beforeInstall}</span>}
-                  <button type="button" onClick={() => removePreset(pkg)} aria-label={`${c.remove} ${pkg}`} className="ms-1 text-slate-500 hover:text-red-300"><Trash2 className="h-3 w-3" /></button>
-                </li>
-              ))}
-            </ul>
+            {c.presets}
+            {presets.length > 0 && (
+              <span className="rounded-full bg-amber-500/15 px-1.5 text-[10px] font-bold text-amber-600 dark:text-amber-300">
+                {presets.length}
+              </span>
+            )}
+          </button>
+          {showPresets && (
+            <div className="border-t border-slate-200 p-3 dark:border-slate-700">
+              <p className="text-[10px] leading-4 text-slate-500 dark:text-slate-400">{c.presetsHint}</p>
+              <div className="mt-2 flex gap-2">
+                <input
+                  value={presetDraft}
+                  onChange={(e) => setPresetDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') addPreset();
+                  }}
+                  placeholder="com.example.app"
+                  dir="ltr"
+                  aria-label={c.presets}
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-left font-mono text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={addPreset}
+                  className="flex min-h-[44px] items-center gap-1 rounded-xl bg-amber-500/20 px-3 text-xs font-bold text-amber-700 dark:text-amber-200"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {c.add}
+                </button>
+              </div>
+              {presets.length > 0 && (
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {presets.map((pkg) => (
+                    <li
+                      key={pkg}
+                      className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[10px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      dir="ltr"
+                    >
+                      {pkg}
+                      {!installedNames.has(pkg) && (
+                        <span className="rounded bg-amber-500/15 px-1 text-[9px] text-amber-600 dark:text-amber-300">
+                          {c.beforeInstall}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removePreset(pkg)}
+                        aria-label={`${c.remove} ${pkg}`}
+                        className="ms-1 flex h-6 w-6 items-center justify-center text-slate-400 hover:text-red-500"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </div>
 
-        {!embedded && (
-          <div className="mt-3 flex justify-end">
-            <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white">{c.close}</button>
+        {!embedded && onClose && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] rounded-xl bg-blue-600 px-6 text-sm font-bold text-white hover:bg-blue-700"
+            >
+              {c.close}
+            </button>
           </div>
         )}
       </div>

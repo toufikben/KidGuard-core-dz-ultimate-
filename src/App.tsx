@@ -37,6 +37,12 @@ import { migrateLegacyStorage, secureGet, secureSet } from './services/SecureSto
 import { PolicyStore } from './services/PolicyStore';
 import { isInternetBlockingSchedule } from './services/DecisionEngine';
 import { BlockEvent } from './types/protection';
+import {
+  hasNative,
+  KidGuardBilling,
+  KidGuardGate,
+  KidGuardVpn,
+} from './services/nativeBridge';
 import { Button, inputClass } from './components/ui/primitives';
 import { EntitlementService, EntitlementState, BillingSnapshot } from './services/EntitlementService';
 import { ProScreen } from './components/ProScreen';
@@ -139,7 +145,7 @@ export default function App() {
   const [isSimulatingOutside, setIsSimulatingOutside] = useState(false);
   const [parentActiveTab, setParentActiveTab] = useState<
     'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'protection'
-  >('map');
+  >('protection');
   const [blockEvents, setBlockEvents] = useState<BlockEvent[]>([]);
   const entitlementRef = useRef(EntitlementService.getInstance());
   const [proState, setProState] = useState<EntitlementState | null>(null);
@@ -501,9 +507,8 @@ export default function App() {
   // requests/stops the tunnel, never bypasses that consent.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    const bridge = (window as unknown as {
-      KidGuardVpn?: { start: () => Promise<void>; stop: () => Promise<void> };
-    }).KidGuardVpn;
+    if (!hasNative('KidGuardVpn')) return;
+    const bridge = KidGuardVpn;
     if (!bridge) return;
     let disposed = false;
     let wasBlocking = false;
@@ -549,8 +554,8 @@ export default function App() {
         setIsSettingsModalOpen(false);
       } else if (showLocationRationale) {
         setShowLocationRationale(false);
-      } else if (role === 'PARENT' && parentActiveTab !== 'map') {
-        setParentActiveTab('map');
+      } else if (role === 'PARENT' && parentActiveTab !== 'protection') {
+        setParentActiveTab('protection');
       } else {
         void CapApp.exitApp();
       }
@@ -909,29 +914,21 @@ export default function App() {
                   pinHash={alertPolicy.parentPinHash}
                   onPinChange={(hash) => handleUpdateAlertPolicy({ parentPinHash: hash })}
                   onVpnToggle={(enabled) => {
-                    const bridge = (window as unknown as {
-                      KidGuardVpn?: { start: () => Promise<void>; stop: () => Promise<void> };
-                    }).KidGuardVpn;
-                    if (!Capacitor.isNativePlatform() || !bridge) return;
-                    void (enabled ? bridge.start() : bridge.stop()).catch((error) =>
+                    if (!Capacitor.isNativePlatform() || !hasNative('KidGuardVpn')) return;
+                    void (enabled ? KidGuardVpn.start() : KidGuardVpn.stop()).catch((error) =>
                       console.warn('[VPN] toggle failed', error)
                     );
                   }}
                   onAccessibilityCheck={async () => {
-                    if (!Capacitor.isNativePlatform()) return null;
+                    if (!Capacitor.isNativePlatform() || !hasNative('KidGuardGate')) return null;
                     try {
-                      const bridge = (window as unknown as {
-                        KidGuardGate?: { isEnabled: () => Promise<{ enabled: boolean }> };
-                      }).KidGuardGate;
-                      if (!bridge) return false;
-                      const res = await bridge.isEnabled();
+                      const res = await KidGuardGate.isEnabled();
                       return res.enabled;
                     } catch {
                       return false;
                     }
                   }}
                   blockEvents={blockEvents}
-                  onBack={() => setParentActiveTab('map')}
                 />
               ) : null
             }
@@ -980,24 +977,18 @@ export default function App() {
               state={proState}
               onBack={() => setShowPro(false)}
               onPurchase={async (planId) => {
-                const bridge = (window as unknown as {
-                  KidGuardBilling?: { purchase: (o: { planId: string }) => Promise<{ ok: boolean }> };
-                }).KidGuardBilling;
-                if (!bridge) return;
+                if (!hasNative('KidGuardBilling')) return;
                 try {
-                  const result = await bridge.purchase({ planId });
+                  const result = await KidGuardBilling.purchase({ planId });
                   if (result?.ok) setProState(await entitlementRef.current.load());
                 } catch (error) {
                   console.warn('[Billing] purchase failed', error);
                 }
               }}
               onRestore={async () => {
-                const bridge = (window as unknown as {
-                  KidGuardBilling?: { restore: () => Promise<BillingSnapshot> };
-                }).KidGuardBilling;
-                if (!bridge) return;
+                if (!hasNative('KidGuardBilling')) return;
                 try {
-                  const snap = await bridge.restore();
+                  const snap = (await KidGuardBilling.restore()) as unknown as BillingSnapshot;
                   const current = proState ?? (await entitlementRef.current.load());
                   setProState(entitlementRef.current.applyBilling(current, snap));
                 } catch (error) {
