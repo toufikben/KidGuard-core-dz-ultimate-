@@ -155,7 +155,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         </div>
       )}
 
-      {/* 1. Incident and trusted-location panel */}
+      {/* 1. Incident and trusted-location panel — urgent, so it stays visible on
+          every tab. It only appears with a live incident or a pending check-in. */}
       {((activeIncident && activeIncident.status !== 'RESOLVED') ||
         checkIn?.status === 'PENDING') && (
         <div className="bg-red-950/60 border border-red-500/40 rounded-3xl p-5 text-white space-y-4">
@@ -229,6 +230,10 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         </div>
       )}
 
+      {/* Response/status summary is dashboard context, not part of the protection
+          centre — hiding it keeps the centre the first thing on its own tab. */}
+      {activeTab !== 'protection' && (
+        <>
       <ResponseCenter
         lastKnownLocation={lastKnownLocation}
         activeIncident={activeIncident}
@@ -349,6 +354,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
           </a>
         </div>
       </div>
+        </>
+      )}
 
       {/* 3. Navigation Tabs — sticky so the tab bar is always reachable */}
       <div className="sticky top-0 z-20 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl flex items-center gap-2 overflow-x-auto no-scrollbar">
