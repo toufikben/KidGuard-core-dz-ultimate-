@@ -38,8 +38,14 @@ jobs:
     - name: Run Unit Tests & Coverage
       run: npm run test:coverage
 
+    - name: Run Entitlement tests
+      run: npm run test:entitlement
+
     - name: Run DecisionEngine tests
       run: npx tsx tests/decision-engine.test.ts
+
+    - name: Run AppBlockManager column tests
+      run: npm run test:app-columns
 
 
     - name: Build Web App
