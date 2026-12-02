@@ -276,4 +276,23 @@ console.log('DecisionEngine tests');
   assert.equal(eng(p, MON).evaluate('com.android.dialer').kind, 'ALLOW', 'a core app is never blocked');
 }
 
-console.log('All 22 DecisionEngine tests passed.');
+// A schedule with no windows must never activate - native AppGateService treats
+// an empty window array as "always", which used to block the whole phone.
+{
+  const windowless: Schedule = {
+    id: 's1',
+    name: 'Bedtime',
+    windows: [],
+    behavior: 'BLOCK_ALL',
+    enabled: true,
+    exceptPackages: [],
+  };
+  assert.equal(scheduleMatches(windowless, MON), false, 'a windowless schedule must not match');
+  assert.equal(scheduleMatches({ ...windowless, enabled: false }, MON), false, 'a disabled schedule must not match');
+
+  const p = policy({ schedules: [windowless] });
+  assert.equal(eng(p, MON).evaluate('com.game.x').kind, 'ALLOW', 'a windowless schedule must not block apps');
+  assert.equal(eng(p, MON).evaluate('com.android.settings').kind, 'ALLOW', 'core apps stay allowed regardless');
+}
+
+console.log('All 23 DecisionEngine tests passed.');
