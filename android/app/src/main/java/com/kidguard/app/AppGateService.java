@@ -96,7 +96,12 @@ public class AppGateService extends AccessibilityService {
                     if (!s.optBoolean("enabled", false)) continue;
                     String behavior = s.optString("behavior", "");
                     if (!behavior.equals("BLOCK_ALL") && !behavior.equals("BLOCK_ALL_EXCEPT")) continue;
-                    if (!matchesWindows(s.optJSONArray("windows"), nowMs)) continue;
+                    // A schedule with no window never matches, exactly like
+                    // scheduleMatches() in JS. matchesWindows() treats an empty
+                    // array as "always", which here would block the phone forever.
+                    JSONArray schedWindows = s.optJSONArray("windows");
+                    if (schedWindows == null || schedWindows.length() == 0) continue;
+                    if (!matchesWindows(schedWindows, nowMs)) continue;
                     if (behavior.equals("BLOCK_ALL_EXCEPT")) {
                         JSONArray except = s.optJSONArray("exceptPackages");
                         if (except != null && contains(except, pkg)) return null;
@@ -183,7 +188,9 @@ public class AppGateService extends AccessibilityService {
         }
         try {
             JSONObject g = policy.optJSONObject("global");
-            if (g != null) {
+            // Custom always-allowed packages only apply while the parent keeps
+            // the emergency-call exception on, matching DecisionEngine.isDialer.
+            if (g != null && g.optBoolean("allowEmergencyCallsAlways", true)) {
                 JSONArray always = g.optJSONArray("alwaysAllowedPackages");
                 if (always != null && contains(always, pkg)) return true;
             }
