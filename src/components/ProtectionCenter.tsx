@@ -462,11 +462,22 @@ export const ProtectionCenter: React.FC<Props> = ({
         return found ? { ...a, label: found.label, icon: found.icon ?? a.icon } : a;
       });
       const next = autoApplyBlocks({ ...base, apps: withFreshIcons }, list);
-      if (next !== base) {
-        policyRef.current = next;
-        persist(next);
-        void store.save(next);
-      }
+      // The refresh runs on a timer, so it must not write unless something the
+      // policy actually stores changed. A new object identity is not a change.
+      const changed =
+        next.apps.length !== base.apps.length ||
+        next.apps.some((a, i) => {
+          const prev = base.apps[i];
+          return (
+            !prev ||
+            prev.packageName !== a.packageName ||
+            prev.blocked !== a.blocked ||
+            prev.auto !== a.auto ||
+            prev.label !== a.label ||
+            prev.icon !== a.icon
+          );
+        });
+      if (changed) persist(next);
     } catch {
       // Keep the last known list; the native bridge may be unavailable in a web preview.
     } finally {
