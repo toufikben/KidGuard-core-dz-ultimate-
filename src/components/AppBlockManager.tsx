@@ -174,7 +174,73 @@ const COPY: Record<
   },
 };
 
-const PAGE_SIZE = 30;
+export const PAGE_SIZE = 30;
+
+export interface AppBlockColumns {
+  allowed: InstalledApp[];
+  blocked: Array<{ packageName: string; label: string; icon?: string; auto?: boolean; blocked?: boolean }>;
+}
+
+/**
+ * Splits installed apps into the two columns the manager shows.
+ *
+ * The split must agree with DecisionEngine: in ALLOWLIST mode an app with no
+ * rule is blocked, so leaving it under "Allowed" would promise access the
+ * engine never grants. Pure so the mapping can be tested without a DOM.
+ */
+export function splitAppColumns(
+  policy: PolicyBundle,
+  installed: InstalledApp[],
+  lang: Lang
+): AppBlockColumns {
+  const presets = policy.blockPresets ?? [];
+  const installedNames = new Set(installed.map((a) => a.packageName));
+  const sorted = (a: { label: string }, b: { label: string }) =>
+    a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : lang);
+
+  const blockedRules: Array<{
+    packageName: string;
+    label: string;
+    icon?: string;
+    auto?: boolean;
+    blocked?: boolean;
+  }> = policy.apps.filter((a) => a.blocked).map((a) => ({ ...a }));
+
+  for (const pkg of presets) {
+    if (installedNames.has(pkg) || blockedRules.some((a) => a.packageName === pkg)) continue;
+    blockedRules.push({ packageName: pkg, label: pkg, blocked: true, auto: true });
+  }
+
+  const blockedNames = new Set(blockedRules.map((a) => a.packageName));
+  const explicitAllowed = new Set(
+    policy.apps.filter((a) => !a.blocked).map((a) => a.packageName)
+  );
+
+  const allowed = installed
+    .filter((a) => !blockedNames.has(a.packageName))
+    .filter((a) =>
+      policy.mode === 'ALLOWLIST'
+        ? explicitAllowed.has(a.packageName) || CORE_ALWAYS_ALLOWED.includes(a.packageName)
+        : true
+    )
+    .sort(sorted);
+
+  const blocked = blockedRules.slice();
+  if (policy.mode === 'ALLOWLIST') {
+    for (const app of installed) {
+      if (blockedNames.has(app.packageName) || explicitAllowed.has(app.packageName)) continue;
+      if (CORE_ALWAYS_ALLOWED.includes(app.packageName)) continue;
+      blocked.push({
+        packageName: app.packageName,
+        label: app.label,
+        icon: app.icon,
+        blocked: true,
+      });
+    }
+  }
+
+  return { allowed, blocked: blocked.sort(sorted) };
+}
 
 interface Props {
   lang: Lang;
@@ -210,30 +276,13 @@ export const AppBlockManager: React.FC<Props> = ({
   const presets = policy.blockPresets ?? [];
   const installedNames = useMemo(() => new Set(installed.map((a) => a.packageName)), [installed]);
 
-  const blockedRules = useMemo(() => {
-    const rules = policy.apps.filter((a) => a.blocked).map((a) => ({ ...a }));
-    for (const pkg of presets) {
-      if (installedNames.has(pkg) || rules.some((a) => a.packageName === pkg)) continue;
-      rules.push({
-        packageName: pkg,
-        label: pkg,
-        blocked: true,
-        windows: [],
-        bonusMinutesToday: 0,
-        category: 'OTHER',
-        addedAt: 0,
-        auto: true,
-      });
-    }
-    return rules;
-  }, [policy.apps, presets, installedNames]);
-
-  const blockedNames = useMemo(() => new Set(blockedRules.map((a) => a.packageName)), [blockedRules]);
-
-  /** Apps the engine lets through on an explicit rule (matters in ALLOWLIST mode). */
-  const explicitAllowed = useMemo(
-    () => new Set(policy.apps.filter((a) => !a.blocked).map((a) => a.packageName)),
-    [policy.apps]
+  const columns = useMemo(
+    () => splitAppColumns(policy, installed, lang),
+    [policy, installed, lang]
+  );
+  const blockedNames = useMemo(
+    () => new Set(columns.blocked.map((a) => a.packageName)),
+    [columns]
   );
 
   const newCount = useMemo(
@@ -248,28 +297,17 @@ export const AppBlockManager: React.FC<Props> = ({
 
   const allowed = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return installed
-      .filter((a) => !blockedNames.has(a.packageName))
-      .filter((a) => (policy.mode === 'ALLOWLIST' ? explicitAllowed.has(a.packageName) || CORE_ALWAYS_ALLOWED.includes(a.packageName) : true))
-      .filter((a) => !q || a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q))
-      .sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : lang));
-  }, [installed, blockedNames, explicitAllowed, policy.mode, query, lang]);
+    return columns.allowed.filter(
+      (a) => !q || a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
+    );
+  }, [columns, query]);
 
   const blocked = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const items = blockedRules.slice();
-    if (policy.mode === 'ALLOWLIST') {
-      // Rule-less installed apps are blocked by the engine in allowlist mode.
-      for (const app of installed) {
-        if (blockedNames.has(app.packageName) || explicitAllowed.has(app.packageName)) continue;
-        if (CORE_ALWAYS_ALLOWED.includes(app.packageName)) continue;
-        items.push({ packageName: app.packageName, label: app.label, icon: app.icon, blocked: true });
-      }
-    }
-    return items
-      .filter((a) => !q || a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q))
-      .sort((a, b) => a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : lang));
-  }, [blockedRules, installed, blockedNames, explicitAllowed, policy.mode, query, lang]);
+    return columns.blocked.filter(
+      (a) => !q || a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
+    );
+  }, [columns, query]);
 
   const setBlocked = (pkg: string, block: boolean) => {
     const found = installed.find((a) => a.packageName === pkg);

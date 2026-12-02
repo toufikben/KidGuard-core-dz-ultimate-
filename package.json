@@ -12,6 +12,9 @@
     "audit": "npm audit --production",
     "test": "tsx tests/core.test.ts",
     "test:entitlement": "tsx tests/entitlement.test.ts",
+    "test:decision": "tsx tests/decision-engine.test.ts",
+    "test:app-columns": "tsx tests/app-columns.test.ts",
+    "test:all": "tsx tests/core.test.ts && tsx tests/entitlement.test.ts && tsx tests/decision-engine.test.ts && tsx tests/app-columns.test.ts",
     "test:coverage": "npm test"
   },
   "dependencies": {
