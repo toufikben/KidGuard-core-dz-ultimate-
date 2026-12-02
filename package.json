@@ -14,7 +14,8 @@
     "test:entitlement": "tsx tests/entitlement.test.ts",
     "test:decision": "tsx tests/decision-engine.test.ts",
     "test:app-columns": "tsx tests/app-columns.test.ts",
-    "test:all": "tsx tests/core.test.ts && tsx tests/entitlement.test.ts && tsx tests/decision-engine.test.ts && tsx tests/app-columns.test.ts",
+    "test:auto-block": "tsx tests/auto-block.test.ts",
+    "test:all": "tsx tests/core.test.ts && tsx tests/entitlement.test.ts && tsx tests/decision-engine.test.ts && tsx tests/app-columns.test.ts && tsx tests/auto-block.test.ts",
     "test:coverage": "npm test"
   },
   "dependencies": {

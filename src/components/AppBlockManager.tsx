@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { PolicyBundle } from '../types/protection';
-import { InstalledApp, guessCategory } from '../services/AppPolicyAutoBlock';
+import { InstalledApp, enableBlockNewApps, disableBlockNewApps, guessCategory } from '../services/AppPolicyAutoBlock';
 import { CORE_ALWAYS_ALLOWED } from '../services/DecisionEngine';
 
 type Lang = 'ar' | 'fr' | 'en';
@@ -68,8 +68,8 @@ const COPY: Record<
     block: 'احجب',
     unblock: 'اسمح',
     refresh: 'تحديث القائمة',
-    autoBlockNew: 'احجب كل تطبيق جديد يُثبَّت',
-    autoBlockNewHint: 'يفيد لمنع تثبيت تطبيقات غير مرغوبة مستقبلاً',
+    autoBlockNew: 'احجب كل تطبيق يُثبَّت لاحقاً',
+    autoBlockNewHint: 'التطبيقات الموجودة الآن تبقى كما هي — يُحجب فقط ما يُثبَّت بعد التفعيل',
     presets: 'محظورة قبل التثبيت',
     presetsHint: 'اسم حزمة يُحجب تلقائياً فور تثبيته',
     newBadge: 'جديد',
@@ -106,8 +106,8 @@ const COPY: Record<
     block: 'Bloquer',
     unblock: 'Autoriser',
     refresh: 'Actualiser',
-    autoBlockNew: 'Bloquer chaque nouvelle appli installée',
-    autoBlockNewHint: 'Utile pour empêcher les installations futures non désirées',
+    autoBlockNew: 'Bloquer chaque appli installée plus tard',
+    autoBlockNewHint: 'Les applis déjà présentes restent inchangées — seules les nouvelles installations sont bloquées',
     presets: 'Bloquées avant installation',
     presetsHint: 'Un nom de paquet sera bloqué dès son installation',
     newBadge: 'Nouveau',
@@ -144,8 +144,8 @@ const COPY: Record<
     block: 'Block',
     unblock: 'Allow',
     refresh: 'Refresh list',
-    autoBlockNew: 'Block every newly installed app',
-    autoBlockNewHint: 'Useful to stop unwanted future installs',
+    autoBlockNew: 'Block every app installed from now on',
+    autoBlockNewHint: 'Apps already on the phone are left as they are — only later installs are blocked',
     presets: 'Blocked before install',
     presetsHint: 'A package name is blocked as soon as it is installed',
     newBadge: 'New',
@@ -382,6 +382,17 @@ export const AppBlockManager: React.FC<Props> = ({
       blockPresets: presets.filter((p) => p !== pkg),
       exemptPackages: [...exempt],
     });
+  };
+
+  /**
+   * "Block every newly installed app" must mean *newly installed*, not
+   * "everything on the phone right now". Turning it on snapshots the current
+   * package list into exemptPackages, so only later installs get blocked.
+   */
+  const setBlockNewApps = (enabled: boolean) => {
+    onChange(
+      enabled ? enableBlockNewApps(policy, installed) : disableBlockNewApps(policy)
+    );
   };
 
   /** Row used in both columns. Whole row is the action target (min 56px). */
@@ -648,7 +659,7 @@ export const AppBlockManager: React.FC<Props> = ({
           <input
             type="checkbox"
             checked={policy.blockNewApps === true}
-            onChange={(e) => onChange({ ...policy, blockNewApps: e.target.checked })}
+            onChange={(e) => setBlockNewApps(e.target.checked)}
             className="h-5 w-5 shrink-0 accent-emerald-600"
           />
           <span className="min-w-0">

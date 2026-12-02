@@ -47,6 +47,9 @@ jobs:
     - name: Run AppBlockManager column tests
       run: npm run test:app-columns
 
+    - name: Run auto-block tests
+      run: npm run test:auto-block
+
 
     - name: Build Web App
       run: npm run build

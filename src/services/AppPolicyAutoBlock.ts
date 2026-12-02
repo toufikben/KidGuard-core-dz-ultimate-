@@ -35,6 +35,26 @@ function makeRule(app: InstalledApp, auto: boolean): AppRule {
 }
 
 /**
+ * Enables "block every app installed from now on".
+ *
+ * The switch must only affect *future* installs. Without snapshotting the
+ * current package list, the next scan would block every app already on the
+ * phone, which is a lockout, not a preference.
+ */
+export function enableBlockNewApps(
+  policy: PolicyBundle,
+  installed: InstalledApp[]
+): PolicyBundle {
+  const exempt = new Set(policy.exemptPackages ?? []);
+  for (const app of installed) exempt.add(app.packageName);
+  return { ...policy, blockNewApps: true, exemptPackages: [...exempt] };
+}
+
+export function disableBlockNewApps(policy: PolicyBundle): PolicyBundle {
+  return { ...policy, blockNewApps: false };
+}
+
+/**
  * Applies "block before install" presets and the optional block-new-apps switch
  * to the locally observed launcher apps. Returns the original object when no
  * change is needed so callers can skip an unnecessary encrypted write.
