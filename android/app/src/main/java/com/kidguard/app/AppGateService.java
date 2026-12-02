@@ -112,6 +112,23 @@ public class AppGateService extends AccessibilityService {
             } else if (rule != null && rule.optBoolean("blocked", false)) {
                 return "BLOCKED_BY_PARENT";
             }
+
+            // "Blocked before install" presets and the block-new-installs switch.
+            // Both are decided here so a freshly installed app is gated at launch
+            // instead of waiting for the parent to reopen KidGuard.
+            JSONArray presets = p.optJSONArray("blockPresets");
+            if (presets != null && contains(presets, pkg)) return "BLOCKED_BY_PARENT";
+            // A parent's explicit allow rule wins over the bulk switch.
+            boolean explicitlyAllowed = rule != null && !rule.optBoolean("blocked", true);
+            if (p.optBoolean("blockNewApps", false) && !explicitlyAllowed) {
+                JSONArray exempt = p.optJSONArray("exemptPackages");
+                // An empty snapshot means the switch predates the snapshot fix;
+                // fail open rather than lock out every app on the phone.
+                if (exempt != null && exempt.length() > 0 && !contains(exempt, pkg)) {
+                    return "BLOCKED_BY_PARENT";
+                }
+            }
+
             if (rule != null && !matchesWindows(rule.optJSONArray("windows"), nowMs)) {
                 return "OUTSIDE_WINDOW";
             }
@@ -136,14 +153,34 @@ public class AppGateService extends AccessibilityService {
                 if (limit >= 0) {
                     long usedMinutes = foregroundMinutesToday(pkg);
                     if (usedMinutes >= limit + bonus) return "LIMIT_REACHED";
-                }            }
+                }
+            }
             return null;
         } catch (Exception e) {
             return null; // malformed policy -> fail open, never trap the device
         }
     }
 
+    /**
+     * The same absolute exceptions DecisionEngine applies in JS.
+     *
+     * Matching must be exact. Substring matching ("phone", "dialer") let any
+     * package such as com.foo.phonegame skip every rule, schedules included -
+     * a silent hole in the gate, not a convenience.
+     */
+    private static final String[] CORE_ALWAYS_ALLOWED = {
+            "com.kidguard.app",
+            "com.android.dialer",
+            "com.google.android.dialer",
+            "com.android.settings",
+            "com.android.systemui",
+            "com.google.android.apps.messaging",
+    };
+
     private boolean isAlwaysAllowed(JSONObject policy, String pkg) {
+        for (String core : CORE_ALWAYS_ALLOWED) {
+            if (core.equals(pkg)) return true;
+        }
         try {
             JSONObject g = policy.optJSONObject("global");
             if (g != null) {
@@ -151,8 +188,7 @@ public class AppGateService extends AccessibilityService {
                 if (always != null && contains(always, pkg)) return true;
             }
         } catch (Exception ignored) { }
-        String lower = pkg.toLowerCase();
-        return lower.contains("dialer") || lower.contains("emergency") || lower.contains("phone");
+        return false;
     }
 
     private JSONObject findRule(JSONArray apps, String pkg) {

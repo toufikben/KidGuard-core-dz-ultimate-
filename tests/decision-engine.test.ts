@@ -246,4 +246,34 @@ console.log('DecisionEngine tests');
   assert.equal(eng(p, MON).evaluate('com.foo.phonegame').kind, 'BLOCK', 'substring phone must not bypass blocking');
 }
 
-console.log('All 18 DecisionEngine tests passed.');
+// Presets must block the package even when the manager never wrote a rule.
+{
+  const p = policy({ blockPresets: ['com.notyet.installed'] });
+  const d = eng(p, MON).evaluate('com.notyet.installed');
+  assert.equal(d.kind, 'BLOCK', 'a before-install preset must block at launch');
+  if (d.kind === 'BLOCK') assert.equal(d.reason, 'BLOCKED_BY_PARENT');
+  assert.equal(eng(p, MON).evaluate('com.other.app').kind, 'ALLOW', 'a preset must not block unrelated apps');
+}
+
+// "Block new installs" blocks anything outside the activation snapshot...
+{
+  const p = policy({ blockNewApps: true, exemptPackages: ['com.existing.app'] });
+  assert.equal(eng(p, MON).evaluate('com.existing.app').kind, 'ALLOW', 'an app present at activation stays allowed');
+  const d = eng(p, MON).evaluate('com.installed.later');
+  assert.equal(d.kind, 'BLOCK', 'an app installed after activation must be blocked');
+  if (d.kind === 'BLOCK') assert.equal(d.reason, 'BLOCKED_BY_PARENT');
+}
+
+// ...but an empty snapshot must never lock out the whole phone.
+{
+  const p = policy({ blockNewApps: true, exemptPackages: [] });
+  assert.equal(eng(p, MON).evaluate('com.any.app').kind, 'ALLOW', 'an empty snapshot must fail open');
+}
+
+// Core apps stay reachable even with block-new-installs on.
+{
+  const p = policy({ blockNewApps: true, exemptPackages: ['com.existing.app'] });
+  assert.equal(eng(p, MON).evaluate('com.android.dialer').kind, 'ALLOW', 'a core app is never blocked');
+}
+
+console.log('All 22 DecisionEngine tests passed.');

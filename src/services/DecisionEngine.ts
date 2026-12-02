@@ -105,6 +105,22 @@ export class DecisionEngine {
       return { kind: 'BLOCK', reason: 'BLOCKED_BY_PARENT', detail: rule.label };
     }
 
+    // 4b) Presets ("blocked before install") and the block-new-installs switch.
+    // The manager lists a preset app as blocked, so the engine must agree -
+    // otherwise the gate lets it run until the parent opens the panel.
+    if (this.policy.blockPresets?.includes(packageName)) {
+      return { kind: 'BLOCK', reason: 'BLOCKED_BY_PARENT', detail: packageName };
+    }
+    if (this.policy.blockNewApps === true && !(rule && rule.blocked === false)) {
+      // Firebase-style snapshot: apps present when the switch was enabled are
+      // exempt. An empty snapshot means the switch was enabled by an older
+      // build that never took one - fail open rather than lock out the phone.
+      const exempt = this.policy.exemptPackages ?? [];
+      if (exempt.length > 0 && !exempt.includes(packageName)) {
+        return { kind: 'BLOCK', reason: 'BLOCKED_BY_PARENT', detail: packageName };
+      }
+    }
+
     // 5) Allowed time windows.
     if (rule?.windows.length && !rule.windows.some((w) => windowContains(w, now))) {
       return { kind: 'BLOCK', reason: 'OUTSIDE_WINDOW', detail: rule.label };

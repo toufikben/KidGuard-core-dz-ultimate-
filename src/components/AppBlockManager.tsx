@@ -194,7 +194,6 @@ export function splitAppColumns(
   lang: Lang
 ): AppBlockColumns {
   const presets = policy.blockPresets ?? [];
-  const installedNames = new Set(installed.map((a) => a.packageName));
   const sorted = (a: { label: string }, b: { label: string }) =>
     a.label.localeCompare(b.label, lang === 'ar' ? 'ar' : lang);
 
@@ -207,8 +206,17 @@ export function splitAppColumns(
   }> = policy.apps.filter((a) => a.blocked).map((a) => ({ ...a }));
 
   for (const pkg of presets) {
-    if (installedNames.has(pkg) || blockedRules.some((a) => a.packageName === pkg)) continue;
-    blockedRules.push({ packageName: pkg, label: pkg, blocked: true, auto: true });
+    if (blockedRules.some((a) => a.packageName === pkg)) continue;
+    // A preset blocks the package whether or not it is installed yet - the
+    // engine checks blockPresets before any rule, so the column must match.
+    const found = installed.find((a) => a.packageName === pkg);
+    blockedRules.push({
+      packageName: pkg,
+      label: found?.label ?? pkg,
+      icon: found?.icon,
+      blocked: true,
+      auto: true,
+    });
   }
 
   const blockedNames = new Set(blockedRules.map((a) => a.packageName));
@@ -216,8 +224,18 @@ export function splitAppColumns(
     policy.apps.filter((a) => !a.blocked).map((a) => a.packageName)
   );
 
+  // The block-new-installs switch blocks anything outside its snapshot, so the
+  // columns must show it as blocked even before the next scan writes a rule.
+  const newAppSnapshot = policy.blockNewApps === true ? policy.exemptPackages ?? [] : [];
+  const blocksNewApps = newAppSnapshot.length > 0;
+  const isNewlyBlocked = (pkg: string) =>
+    blocksNewApps &&
+    !newAppSnapshot.includes(pkg) &&
+    !CORE_ALWAYS_ALLOWED.includes(pkg) &&
+    !explicitAllowed.has(pkg);
+
   const allowed = installed
-    .filter((a) => !blockedNames.has(a.packageName))
+    .filter((a) => !blockedNames.has(a.packageName) && !isNewlyBlocked(a.packageName))
     .filter((a) =>
       policy.mode === 'ALLOWLIST'
         ? explicitAllowed.has(a.packageName) || CORE_ALWAYS_ALLOWED.includes(a.packageName)
@@ -235,6 +253,17 @@ export function splitAppColumns(
         label: app.label,
         icon: app.icon,
         blocked: true,
+      });
+    }
+  } else {
+    for (const app of installed) {
+      if (blockedNames.has(app.packageName) || !isNewlyBlocked(app.packageName)) continue;
+      blocked.push({
+        packageName: app.packageName,
+        label: app.label,
+        icon: app.icon,
+        blocked: true,
+        auto: true,
       });
     }
   }

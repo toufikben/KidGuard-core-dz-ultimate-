@@ -121,6 +121,69 @@ function policy(overrides: Partial<PolicyBundle>): PolicyBundle {
   }
 }
 
+// --- A preset for an INSTALLED app must still show blocked, and the engine agrees ---
+{
+  const p = policy({ blockPresets: ['com.example.game'] });
+  const cols = splitAppColumns(p, installed, 'en');
+  assert(
+    cols.blocked.some((a) => a.packageName === 'com.example.game'),
+    'an installed app that carries a preset must sit in the blocked column'
+  );
+  assert(
+    !cols.allowed.some((a) => a.packageName === 'com.example.game'),
+    'an installed app that carries a preset must not also appear as allowed'
+  );
+  assert(
+    new DecisionEngine(p).evaluate('com.example.game').kind === 'BLOCK',
+    'the engine must block a preset app that is already installed'
+  );
+}
+
+// --- block-new-installs parity: snapshot apps allowed, later installs blocked ---
+{
+  const p = policy({
+    blockNewApps: true,
+    exemptPackages: ['com.example.game', 'com.example.chat'],
+  });
+  const later = [...installed, { packageName: 'com.later.app', label: 'Later' }];
+  const engine = new DecisionEngine(p);
+  const cols = splitAppColumns(p, later, 'en');
+  for (const app of later) {
+    const verdict = engine.evaluate(app.packageName);
+    const shownAllowed = cols.allowed.some((a) => a.packageName === app.packageName);
+    assert(
+      (verdict.kind === 'ALLOW') === shownAllowed,
+      `block-new-installs mismatch for ${app.packageName}`
+    );
+  }
+  assert(
+    !cols.allowed.some((a) => a.packageName === 'com.later.app'),
+    'an app outside the snapshot must be listed as blocked'
+  );
+  assert(
+    cols.allowed.some((a) => a.packageName === 'com.example.game'),
+    'an app inside the snapshot must stay allowed'
+  );
+}
+
+// --- an explicit allow rule beats the block-new-installs switch ---
+{
+  const p = policy({
+    blockNewApps: true,
+    exemptPackages: ['com.example.chat'],
+    apps: [rule('com.example.game', false)],
+  });
+  assert(
+    new DecisionEngine(p).evaluate('com.example.game').kind === 'ALLOW',
+    'a parent allow rule must win over block-new-installs'
+  );
+  const cols = splitAppColumns(p, installed, 'en');
+  assert(
+    cols.allowed.some((a) => a.packageName === 'com.example.game'),
+    'the column must agree with the engine for an explicit allow'
+  );
+}
+
 // --- Columns are sorted by localised label, not by package name ---
 {
   const cols = splitAppColumns(policy({}), installed, 'en');
