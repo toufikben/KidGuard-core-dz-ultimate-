@@ -108,6 +108,8 @@ const L = {
     bed: 'النوم', school: 'المدرسة', addSchedule: 'جدول جديد',
     name: 'الاسم', behavior: 'السلوك', blockAll: 'حجب كل التطبيقات',
     blockExcept: 'حجب الكل إلا المسموح', internetOnly: 'قطع الإنترنت فقط',
+    noLimitCounting: 'لا يحتسب من الوقت المحدد',
+    scheduleOn: 'مفعّل', scheduleOff: 'موقوف',
     gateTitle: 'بوابة الوالد', gateHint: 'تحمي الإعدادات ببصمة الجهاز أو رمز PIN.',
     biometrics: 'بصمة / قفل الجهاز', pin: 'رمز PIN', setPin: 'تعيين PIN',
     verifyPin: 'تحقق', pinOk: 'تم التحقق', pinBad: 'رمز غير صحيح',
@@ -174,6 +176,8 @@ const L = {
     bed: 'Nuit', school: 'École', addSchedule: 'Nouveau planning',
     name: 'Nom', behavior: 'Comportement', blockAll: 'Bloquer toutes les apps',
     blockExcept: 'Tout bloquer sauf', internetOnly: 'Couper Internet seulement',
+    noLimitCounting: 'Ne compte pas dans le temps limité',
+    scheduleOn: 'Actif', scheduleOff: 'En pause',
     gateTitle: 'Accès parent', gateHint: 'Protégez les réglages par biométrie ou PIN.',
     biometrics: 'Biométrie / verrouillage', pin: 'Code PIN', setPin: 'Définir le PIN',
     verifyPin: 'Vérifier', pinOk: 'Vérifié', pinBad: 'Code incorrect',
@@ -240,6 +244,8 @@ const L = {
     bed: 'Bedtime', school: 'School', addSchedule: 'New schedule',
     name: 'Name', behavior: 'Behavior', blockAll: 'Block all apps',
     blockExcept: 'Block all except', internetOnly: 'Cut internet only',
+    noLimitCounting: 'Does not count toward the limit',
+    scheduleOn: 'Active', scheduleOff: 'Paused',
     gateTitle: 'Parent gate', gateHint: 'Protect settings with device biometrics or a PIN.',
     biometrics: 'Biometrics / device lock', pin: 'PIN', setPin: 'Set PIN',
     verifyPin: 'Verify', pinOk: 'Verified', pinBad: 'Incorrect PIN',
@@ -1120,7 +1126,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                       className="min-h-[44px] w-40 rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold dark:border-slate-600 dark:bg-slate-800"
                     />
                     <Badge tone={s.enabled ? 'success' : 'neutral'}>
-                      {s.enabled ? t.allowed : t.blocked}
+                      {s.enabled ? t.scheduleOn : t.scheduleOff}
                     </Badge>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1140,7 +1146,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                       <option value="BLOCK_ALL">{t.blockAll}</option>
                       <option value="BLOCK_ALL_EXCEPT">{t.blockExcept}</option>
                       <option value="BLOCK_INTERNET_ONLY">{t.internetOnly}</option>
-                      <option value="NO_LIMIT_COUNTING">NO_LIMIT_COUNTING</option>
+                      <option value="NO_LIMIT_COUNTING">{t.noLimitCounting}</option>
                     </select>
                     <Toggle
                       checked={s.enabled}
