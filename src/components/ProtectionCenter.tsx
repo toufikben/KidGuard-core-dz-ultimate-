@@ -110,6 +110,7 @@ const L = {
     blockExcept: 'حجب الكل إلا المسموح', internetOnly: 'قطع الإنترنت فقط',
     noLimitCounting: 'لا يحتسب من الوقت المحدد',
     scheduleOn: 'مفعّل', scheduleOff: 'موقوف',
+    deleteSchedule: 'احذف جدول',
     gateTitle: 'بوابة الوالد', gateHint: 'تحمي الإعدادات ببصمة الجهاز أو رمز PIN.',
     biometrics: 'بصمة / قفل الجهاز', pin: 'رمز PIN', setPin: 'تعيين PIN',
     verifyPin: 'تحقق', pinOk: 'تم التحقق', pinBad: 'رمز غير صحيح',
@@ -178,6 +179,7 @@ const L = {
     blockExcept: 'Tout bloquer sauf', internetOnly: 'Couper Internet seulement',
     noLimitCounting: 'Ne compte pas dans le temps limité',
     scheduleOn: 'Actif', scheduleOff: 'En pause',
+    deleteSchedule: 'Supprimer le planning',
     gateTitle: 'Accès parent', gateHint: 'Protégez les réglages par biométrie ou PIN.',
     biometrics: 'Biométrie / verrouillage', pin: 'Code PIN', setPin: 'Définir le PIN',
     verifyPin: 'Vérifier', pinOk: 'Vérifié', pinBad: 'Code incorrect',
@@ -246,6 +248,7 @@ const L = {
     blockExcept: 'Block all except', internetOnly: 'Cut internet only',
     noLimitCounting: 'Does not count toward the limit',
     scheduleOn: 'Active', scheduleOff: 'Paused',
+    deleteSchedule: 'Delete schedule',
     gateTitle: 'Parent gate', gateHint: 'Protect settings with device biometrics or a PIN.',
     biometrics: 'Biometrics / device lock', pin: 'PIN', setPin: 'Set PIN',
     verifyPin: 'Verify', pinOk: 'Verified', pinBad: 'Incorrect PIN',
@@ -1156,11 +1159,11 @@ export const ProtectionCenter: React.FC<Props> = ({
                           schedules: policy.schedules.map((x) => x.id === s.id ? { ...x, enabled: v } : x),
                         })
                       }
-                      label={`${t.allowed} ${s.name}`}
+                      label={`${s.enabled ? t.scheduleOff : t.scheduleOn} ${s.name}`}
                     />
                     <button
                       type="button"
-                      aria-label={`delete ${s.name}`}
+                      aria-label={`${t.deleteSchedule} ${s.name}`}
                       onClick={() =>
                         persist({ ...policy, schedules: policy.schedules.filter((x) => x.id !== s.id) })
                       }
