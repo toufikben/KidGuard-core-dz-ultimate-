@@ -74,11 +74,14 @@ export function Toggle({
   onChange,
   label,
   description,
+  ariaLabel,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   label: string;
   description?: string;
+  /** Accessible name, when the visible label does not describe the control. */
+  ariaLabel?: string;
 }) {
   return (
     <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4">
@@ -96,7 +99,7 @@ export function Toggle({
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         onClick={() => onChange(!checked)}
         className={`relative h-7 w-12 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
           checked ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'

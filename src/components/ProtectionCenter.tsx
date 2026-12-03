@@ -110,6 +110,8 @@ const L = {
     blockExcept: 'حجب الكل إلا المسموح', internetOnly: 'قطع الإنترنت فقط',
     noLimitCounting: 'لا يحتسب من الوقت المحدد',
     scheduleOn: 'مفعّل', scheduleOff: 'موقوف',
+    pauseSchedule: 'أوقف جدول',
+    resumeSchedule: 'فعّل جدول',
     deleteSchedule: 'احذف جدول',
     gateTitle: 'بوابة الوالد', gateHint: 'تحمي الإعدادات ببصمة الجهاز أو رمز PIN.',
     biometrics: 'بصمة / قفل الجهاز', pin: 'رمز PIN', setPin: 'تعيين PIN',
@@ -179,6 +181,8 @@ const L = {
     blockExcept: 'Tout bloquer sauf', internetOnly: 'Couper Internet seulement',
     noLimitCounting: 'Ne compte pas dans le temps limité',
     scheduleOn: 'Actif', scheduleOff: 'En pause',
+    pauseSchedule: 'Mettre en pause le planning',
+    resumeSchedule: 'Reprendre le planning',
     deleteSchedule: 'Supprimer le planning',
     gateTitle: 'Accès parent', gateHint: 'Protégez les réglages par biométrie ou PIN.',
     biometrics: 'Biométrie / verrouillage', pin: 'Code PIN', setPin: 'Définir le PIN',
@@ -248,6 +252,8 @@ const L = {
     blockExcept: 'Block all except', internetOnly: 'Cut internet only',
     noLimitCounting: 'Does not count toward the limit',
     scheduleOn: 'Active', scheduleOff: 'Paused',
+    pauseSchedule: 'Pause schedule',
+    resumeSchedule: 'Resume schedule',
     deleteSchedule: 'Delete schedule',
     gateTitle: 'Parent gate', gateHint: 'Protect settings with device biometrics or a PIN.',
     biometrics: 'Biometrics / device lock', pin: 'PIN', setPin: 'Set PIN',
@@ -1159,7 +1165,8 @@ export const ProtectionCenter: React.FC<Props> = ({
                           schedules: policy.schedules.map((x) => x.id === s.id ? { ...x, enabled: v } : x),
                         })
                       }
-                      label={`${s.enabled ? t.scheduleOff : t.scheduleOn} ${s.name}`}
+                      label={s.name}
+                      ariaLabel={`${s.enabled ? t.pauseSchedule : t.resumeSchedule} · ${s.name}`}
                     />
                     <button
                       type="button"
