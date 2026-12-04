@@ -94,22 +94,6 @@ jobs:
         cd android
         ./gradlew assembleRelease bundleRelease --no-daemon
 
-    # Debug APK is a QA artifact only: it is debuggable, so the WebView DOM can
-    # be inspected from adb and the UI can be verified without guessing from
-    # pixels. It is never published and carries its own applicationId suffix so
-    # it installs side by side with the release build.
-    - name: Build Android APK (Debug, for UI verification)
-      run: |
-        cd android
-        ./gradlew assembleDebug --no-daemon
-
-    - name: Upload Android APK (Debug)
-      uses: actions/upload-artifact@v7
-      with:
-        name: android-apk-debug
-        path: android/app/build/outputs/apk/debug/*.apk
-        retention-days: 7
-
     - name: Upload Web Build Artifacts
       uses: actions/upload-artifact@v7
       with:
