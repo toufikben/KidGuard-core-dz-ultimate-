@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>سياسة خصوصية KidGuard</title>
+  <style>
+    :root { color-scheme: light; font-family: Arial, "Noto Sans Arabic", sans-serif; }
+    body { margin: 0; background: #f5f7fb; color: #172033; line-height: 1.8; }
+    main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+    article { background: #fff; padding: 28px; border-radius: 14px; box-shadow: 0 8px 30px rgba(23,32,51,.08); }
+    h1, h2 { color: #123b70; line-height: 1.35; }
+    h1 { margin-top: 0; font-size: 1.8rem; }
+    h2 { margin-top: 32px; font-size: 1.25rem; }
+    .meta { color: #5a667a; font-size: .95rem; }
+    .en { direction: ltr; text-align: left; border-top: 1px solid #e3e8f0; margin-top: 40px; padding-top: 28px; }
+    .note { background: #eef6ff; border-right: 4px solid #2563eb; padding: 14px 18px; border-radius: 8px; }
+    a { color: #075bb5; }
+  </style>
+</head>
+<body>
+<main>
+  <article>
+    <h1>سياسة خصوصية KidGuard</h1>
+    <p class="meta">آخر تحديث: 5 ديسمبر 2026 · الإصدار 2.3</p>
+    <p class="note">KidGuard أداة تحكم أبوي للآباء فقط، للإشراف على أجهزة أطفالهم القاصرين بصورة معلنة وواضحة. التطبيق لا يعمل بشكل مخفي، ولا يخفي أيقونته، ويعرض إشعاراً دائماً يُظهر حالة الحماية. ليس بديلاً عن الإشراف الأبوي أو خدمات الطوارئ الرسمية.</p>
+
+    <h2>البيانات التي يعالجها التطبيق</h2>
+    <p><strong>الموقع - مناطق آمنة فقط:</strong> يُقرأ موقع هذا الجهاز بإذن لتحديد الدخول/الخروج من المناطق الآمنة التي يضبطها الوالد، ولعرض آخر موقع موثوق مع وقت الالتقاط ودقة القياس. لا يُرسل الموقع إلى أي خادم ولا يُستخدم للإعلانات.</p>
+    <p><strong>اسم التطبيق في المقدمة (Accessibility):</strong> يقرأ التطبيق اسم التطبيق المفتوح فقط لتطبيق قواعد الوالد (حجب، حد يومي، جدول نوم/مدرسة). لا يقرأ نصوص الشاشة أو الرسائل أو كلمات المرور، لأن <code>canRetrieveWindowContent=false</code>. يمكن تعطيل الخدمة في أي time من إعدادات Android ← إمكانية الوصول.</p>
+    <p><strong>مدة الاستخدام اليومية (UsageStats):</strong> يُستخدم إجمالي الدقائق اليومية لكل تطبيق لتطبيق الحدود التي يضعها الوالد. لا تُقرأ أحداث التطبيقات الفردية أو الإشعارات أو محتوى الشاشة، ولا تُرسل هذه البيانات خارج الجهاز.</p>
+    <p><strong>فلترة المواقع (VPN محلي):</strong> ينشئ التطبيق نفق VPN يعمل على الجهاز فقط لتطبيق قوائم الحجب واستثناءات الوالد وفرض البحث الآمن. لا يُنشأ نفق بعيد، ولا يُرسل سجل التصفح إلى أي خادم، ولا تُجمّع عناوين المواقع التي يزورها الطفل.</p>
+    <p><strong>إعدادات الوالد والحماية:</strong> تُخزّن المناطق الآمنة وسياسة الحماية (بما فيها قواعد التطبيقات والمواقع والجداول) وسجل الحوادث وحالة الخدمات محلياً. تُحفظ السياسة والمناطق ورمز PIN والإعدادات الحساسة في مخزن مشفّر مبني على Android Keystore (AES-256-GCM/SIV)، وليس في تخزين الويب العادي.</p>
+    <p><strong>رمز PIN:</strong> يُخزّن رمز الوالد كتجزئة PBKDF2-HMAC-SHA256 مع ملح عشوائي و210,000 تكرار. لا يُحفظ الرمز نفسه. بعد محاولات فاشلة يُقفل الوصول مؤقتاً، وتُحفظ حالة القفل محلياً.</p>
+    <p><strong>لا مراقبة عن بُعد:</strong> لا يوجد خادم ولا حساب ولا مزامنة سحابية ولا ربط بين أجهزة. التنبيهات تبقى على هذا الجهاز حتى يشاركها الوالد يدوياً. لا تُرسل بيانات إلى Firebase أو خدمات إعلانية.</p>
+    <p><strong>الرسائل والبريد:</strong> يفتح التطبيق مُنشئ الرسائل أو البريد فقط بعد مراجعة الوالد، ولا يرسل أي شيء تلقائياً في الخلفية. لا توجد كل مرور SMTP ولا خادم بريد داخل التطبيق.</p>
+    <p><strong>عرض الخريطة:</strong> تستخدم الخريطة بلاطات OpenStreetMap لرسم العرض فقط، ولا يرفع KidGuard الموقع إلى مزوّد البلاطات.</p>
+
+    <h2>التخزين والمشاركة</h2>
+    <p>تبقى البيانات على الجهاز. لا نبيع البيانات ولا نستخدمها للإعلانات. المشاركة الوحيدة هي المشاركة اليدوية من الوالد (مثل آخر موقع موثوق). تصدير منقّح وحذف كامل للبيانات متاحان في الإعدادات.</p>
+
+    <h2>الأمان</h2>
+    <p>يستخدم التطبيق مخزناً مشفّراً، وتجزئة PIN مقاومة للتخمين، ومعرّفات عشوائية آمنة، ويتحقق من حداثة قراءات GPS لتقليل الإنذارات الكاذبة. لا توجد وسيلة تقنية تضمن أماناً مطلقاً؛ يجب حماية الجهاز وعدم مشاركة رمز PIN.</p>
+
+    <h2>الاحتفاظ والحذف</h2>
+    <p>تبقى البيانات المحلية حتى حذفها من الإعدادات ← حذف كل البيانات المحلية، أو حتى مسح بيانات التطبيق من إعدادات Android. لا توجد نسخة عن بُعد.</p>
+
+    <h2>الأطفال والجمهور المستهدف</h2>
+    <p>المستخدم المباشر للتطبيق هو الوالد/الولي (18+)، والجهاز الخاضع للإشراف هو جهاز الطفل القاصر. لا نستهدف الأطفال بالإعلانات أو التسويق. يجب احترام القوانين المحلية وإشراف الطفل على الإعدادات.</p>
+
+    <h2>التغييرات والتواصل</h2>
+    <p>قد نحدّث هذه السياسة عند تغيير الوظائف. للاستفسارات: <a href="mailto:dbdz200@gmail.com">dbdz200@gmail.com</a>.</p>
+
+    <section class="en" lang="en" dir="ltr">
+      <h1>KidGuard Privacy Policy</h1>
+      <p class="meta">Last updated: December 5, 2026 · v2.3</p>
+      <p class="note">KidGuard is a parental-control tool for parents supervising their minor child's device. It is never covert: a visible icon and a persistent notification always show that protection is active. KidGuard does not replace parental supervision or emergency services.</p>
+
+      <h2>Information processed</h2>
+      <p><strong>Location - safe zones only:</strong> With permission and protection enabled, location is read to detect entry/exit of parent-defined safe zones on this device and to show the last reliable location with capture time and accuracy. Location is never sent to a server and is not used for advertising or commercial tracking.</p>
+      <p><strong>Foreground app name (Accessibility):</strong> The app reads only the name of the foreground app to apply parent rules (blocking, daily limits, bedtime/school schedules). It does not read screen text, messages, or passwords (<code>canRetrieveWindowContent=false</code>). The service can be disabled any time in Android Settings → Accessibility.</p>
+      <p><strong>Daily app duration (UsageStats):</strong> Aggregate daily minutes per app are used only to enforce parent-set limits. No event-level app history, notifications, or screen content is read, and this data never leaves the device.</p>
+      <p><strong>Web filtering (local VPN):</strong> An on-device-only VPN applies parent block lists, exceptions, and SafeSearch. No remote tunnel is created, browsing history is not sent anywhere, and visited domains are not collected.</p>
+      <p><strong>Parent settings and protection state:</strong> Safe zones, the local policy (app/web rules and schedules), incident history, and service-health snapshots are stored locally. Sensitive values use encrypted storage backed by Android Keystore (AES-256-GCM/SIV), not plain WebView storage.</p>
+      <p><strong>PIN:</strong> Stored as PBKDF2-HMAC-SHA256 with a random salt and 210,000 iterations. The raw PIN is never stored. Repeated failures trigger a temporary, persisted lockout.</p>
+      <p><strong>No remote monitoring:</strong> The app has no server, no account, no cloud sync and no device-to-device pairing. Alerts stay on this device until the parent shares them manually. No data is sent to Firebase or ad services.</p>
+      <p><strong>SMS and email:</strong> The app opens the system SMS or mail composer only after explicit parent review; it never sends messages automatically in the background. There is no SMTP credential storage and no mail server in the app.</p>
+      <p><strong>Map display:</strong> The map uses OpenStreetMap tiles to draw the view. Map tiles are fetched by the mapping library; no location is uploaded to the tile provider by KidGuard.</p>
+
+      <h2>Storage and sharing</h2>
+      <p>Data stays on-device. We do not sell data or use it for ads or marketing profiles. The only sharing is manual sharing by the parent (e.g. last reliable location). A redacted export and full local-data deletion are available in Settings.</p>
+<p>Purchases are processed by Google Play; the app stores only the encrypted entitlement state on-device and never sees card details.</p>
+
+      <h2>Security</h2>
+      <p>Encrypted storage, guess-resistant PIN hashing, secure random IDs, and GPS freshness checks reduce false alarms. No technical measure is absolute; protect the device and never share the PIN.</p>
+
+      <h2>Retention and deletion</h2>
+      <p>Local data remains until deleted in Settings → Delete all local data, or until the app's data is cleared in Android settings. There is no remote copy.</p>
+
+      <h2>Children and audience</h2>
+      <p>The direct user is the parent/guardian (18+); the supervised device belongs to a minor child. We do not target children for ads or marketing. Local law and the child's awareness of supervision must be respected.</p>
+
+      <h2>Changes and contact</h2>
+      <p>This policy may change with app features. Questions: <a href="mailto:dbdz200@gmail.com">dbdz200@gmail.com</a>.</p>
+    </section>
+  </article>
+</main>
+</body>
+</html>
