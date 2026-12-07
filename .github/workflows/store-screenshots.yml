@@ -78,8 +78,10 @@ jobs:
             # the WebView is actually rendering and FLAG_DEBUGGABLE is honoured.
             PID=""
             for i in $(seq 1 60); do
-              PID=$(adb shell pidof com.kidguard.app 2>/dev/null | tr -d '\r' | tr -d ' ')
-              if [ -n "$PID" ] && adb shell "cat /proc/net/unix 2>/dev/null" | grep -q "webview_devtools_remote_"; then
+              # `|| true` matters: under `set -euo pipefail` a missing process
+              # makes pidof exit 1 and kills the loop on the very first turn.
+              PID=$(adb shell pidof com.kidguard.app 2>/dev/null | tr -d '\r' | tr -d ' ' || true)
+              if [ -n "$PID" ] && adb shell "cat /proc/net/unix 2>/dev/null" | grep -q "webview_devtools_remote_" 2>/dev/null; then
                 break
               fi
               sleep 2
