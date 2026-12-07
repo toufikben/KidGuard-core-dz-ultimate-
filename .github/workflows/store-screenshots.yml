@@ -59,48 +59,10 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: |
-            set -euo pipefail
-            adb wait-for-device
-            # Let the launcher settle so the app list is populated.
-            sleep 10
-
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm grant com.kidguard.app android.permission.POST_NOTIFICATIONS || true
-            adb shell pm grant com.kidguard.app android.permission.ACCESS_FINE_LOCATION || true
-            adb shell pm grant com.kidguard.app android.permission.ACCESS_COARSE_LOCATION || true
-            adb shell appops set com.kidguard.app GET_USAGE_STATS allow || true
-
-            adb shell am start -n com.kidguard.app/.MainActivity
-
-            # Wait up to 2 minutes for the WebView devtools socket. The process
-            # can take a while on a cold emulator; the socket only appears once
-            # the WebView is actually rendering and FLAG_DEBUGGABLE is honoured.
-            PID=""
-            for i in $(seq 1 60); do
-              # `|| true` matters: under `set -euo pipefail` a missing process
-              # makes pidof exit 1 and kills the loop on the very first turn.
-              PID=$(adb shell pidof com.kidguard.app 2>/dev/null | tr -d '\r' | tr -d ' ' || true)
-              if [ -n "$PID" ] && adb shell "cat /proc/net/unix 2>/dev/null" | grep -q "webview_devtools_remote_" 2>/dev/null; then
-                break
-              fi
-              sleep 2
-            done
-            echo "app pid: $PID"
-            if [ -z "$PID" ]; then
-              echo "=== app did not stay alive; logcat tail ==="
-              adb logcat -d 2>/dev/null | grep -iE "kidguard|AndroidRuntime|FATAL|Force finishing|died|Process: com.kidguard" | tail -80 || true
-              echo "=== foreground activity ==="
-              adb shell dumpsys activity activities 2>/dev/null | grep -iE "topResumedActivity|mResumedActivity" | tail -5 || true
-              exit 1
-            fi
-            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
-
-            python3 -m pip install --quiet websockets
-            python3 tools/store_shots.py store-assets/shots
-
-            # Leave the device clean; the runner is discarded anyway.
-            adb shell am force-stop com.kidguard.app || true
+          # A single line on purpose: the runner executes each line of `script`
+          # in its own shell, so all state-bearing logic lives in the script.
+          script: >-
+            bash tools/store_shots.sh android/app/build/outputs/apk/debug/app-debug.apk store-assets/shots
 
       - name: Upload screenshots
         if: always()
