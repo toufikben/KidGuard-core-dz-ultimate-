@@ -90,18 +90,23 @@ Console asks why `FOREGROUND_SERVICE_SPECIAL_USE` is needed. Answer:
   by editing `privacy-policy.html` and copying it to that path.
 - `metadata.json` no longer claims microphone or Gemini API capabilities that
   are not in the build. Data safety answers must match it.
-- Screenshots in `store-assets/` are **not** screenshots of the app — they are
-  invented mock-ups showing "Pair a device", "Location sharing" and a photo of a
-  child, none of which exist in the build. They must not be uploaded. See
-  `store-assets/README-CAPTURE.md` for the real capture list.
+- Screenshots in `store-assets/` are now **real captures of the running app**,
+  produced by the `Store Screenshots` workflow on an emulator
+  (`tools/store_shots.py` + `.github/workflows/store-screenshots.yml`): Protection
+  Center, two blocked apps, a bedtime schedule, web filtering, and the parent
+  gate. The earlier invented mock-ups ("Pair a device", "Location sharing", a
+  photo of a child) have been deleted — they showed surfaces that do not exist in
+  the build. See `store-assets/README-CAPTURE.md` for the file list and how to
+  regenerate.
 
 ## 10. Launch readiness gaps (not fixable by code alone)
 - Upload the Accessibility demo video and App content declarations in Play
   Console, and create the three subscription products (`pro_monthly`,
   `pro_yearly` as subscriptions; `pro_lifetime` as a one-time product — these
   exact IDs are hard-coded in `KidGuardBillingPlugin.java`).
-- Regenerate store assets from the 2.3 release build; the current images are
-  mock-ups, not captures.
+- Store screenshots are captured from the 2.3 build by the `Store Screenshots`
+  workflow (five real, Play-valid 24-bit PNGs). The Accessibility demo video is
+  still outstanding.
 - If the account is a personal developer account created after Nov 2023,
   budget the closed-test/tester requirement before production access.
 

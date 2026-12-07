@@ -40,24 +40,37 @@ def adb(*args, check=True, binary=False):
     return r.stdout if binary else r.stdout.decode('utf-8', 'replace')
 
 
-def png_size(path):
+def png_header(path):
+    """Return (width, height, color_type) from the IHDR chunk."""
     with open(path, 'rb') as f:
         head = f.read(26)
     if head[:8] != b'\x89PNG\r\n\x1a\n':
         raise RuntimeError('%s is not a PNG' % path)
     w, h = struct.unpack('>II', head[16:24])
-    return w, h
+    return w, h, head[25]   # byte 25 is the IHDR colour type
 
 
-def png_has_alpha_chunks(path):
-    """True if the PNG carries a tRNS chunk (palette transparency)."""
-    with open(path, 'rb') as f:
-        data = f.read()
-    return b'tRNS' in data
+def png_has_alpha(path):
+    """True if the PNG stores an alpha channel.
+
+    Play requires a 24-bit PNG with no alpha. Alpha is declared by the IHDR
+    colour type (4 = grey+alpha, 6 = RGB+alpha) -- NOT by a tRNS chunk, which
+    only carries palette transparency for colour type 3. Checking tRNS (as
+    this used to) silently passed every 32-bit RGBA screenshot that Play
+    would have rejected."""
+    return png_header(path)[2] in (4, 6)
+
+
+def to_rgb(path):
+    """Re-encode a PNG as 24-bit RGB (no alpha) in place."""
+    from PIL import Image
+    with Image.open(path) as img:
+        if img.mode != 'RGB':
+            img.convert('RGB').save(path, format='PNG', optimize=True)
 
 
 def validate(path):
-    w, h = png_size(path)
+    w, h, color_type = png_header(path)
     problems = []
     if min(w, h) < 320:
         problems.append('short side %d < 320' % min(w, h))
@@ -65,10 +78,10 @@ def validate(path):
         problems.append('long side %d > 3840' % max(w, h))
     if max(w, h) / min(w, h) > 2.0:
         problems.append('aspect %.2f > 2:1' % (max(w, h) / min(w, h)))
-    if png_has_alpha_chunks(path):
-        problems.append('has tRNS transparency')
-    print('  %-26s %4dx%-4d %6.1f KB  %s' % (
-        os.path.basename(path), w, h, os.path.getsize(path) / 1024.0,
+    if color_type in (4, 6):
+        problems.append('alpha channel (colour type %d)' % color_type)
+    print('  %-26s %4dx%-4d ct=%d %6.1f KB  %s' % (
+        os.path.basename(path), w, h, color_type, os.path.getsize(path) / 1024.0,
         'OK' if not problems else 'PROBLEM: ' + '; '.join(problems)))
     return not problems
 
@@ -134,6 +147,8 @@ async def main():
             path = os.path.join(outdir, name + '.png')
             with open(path, 'wb') as f:
                 f.write(data)
+            # Chrome emits 32-bit RGBA; Play only accepts 24-bit PNG.
+            to_rgb(path)
             return path
 
         async def click_text(text):

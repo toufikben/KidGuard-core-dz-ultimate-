@@ -2,56 +2,49 @@
 
 ## Status (v2.3)
 
-**The four screenshots in this folder are not screenshots of KidGuard.** They are
-invented mock-ups, and they contradict the shipped app in ways that would get the
-listing rejected:
+**The screenshots in this folder are real captures of the running app.** They are
+produced by the `Store Screenshots` GitHub Actions workflow
+(`.github/workflows/store-screenshots.yml`), which builds the debug APK, boots an
+Android emulator, drives the real WebView DOM over the Chrome DevTools protocol
+(`tools/store_shots.py`), and captures one screenshot per surface. The older
+invented mock-ups ("Pair a device", "Location sharing", a stock photo of a child,
+…), which contradicted the shipped app and would have got the listing rejected,
+have been deleted.
 
-| Mock-up shows | The app actually |
+| File | Screen shown |
 | --- | --- |
-| "Pair a device" | has no pairing, no account, no sync |
-| "Location sharing" toggle, ON | never shares location off-device |
-| "Home" as the root screen | opens on Protection Center (`مركز الحماية`) |
-| English UI | defaults to Arabic |
-| A photograph of a child | is for an 18+ parent audience, no child imagery |
-| "Maya", battery 84% | has no child profile or battery readout |
+| `kidguard-phone-01-protection-center.png` | Protection Center, apps tab, real installed-app list (18 installed / 0 blocked) |
+| `kidguard-phone-02-blocked-apps.png` | same list after blocking two apps (2 blocked) — proves blocking works |
+| `kidguard-phone-03-schedules.png` | a created bedtime schedule with window chip (`21:30–06:30`) |
+| `kidguard-phone-04-web-filter.png` | web filtering categories, SafeSearch / adult content forced on |
+| `kidguard-phone-05-parent-gate.png` | parent gate: biometric + PIN, with the KDF parameters shown |
 
-Two of them (`-01-dashboard`, `-03-geofence`) carry a stock photo of a real
-child. Play treats imagery of a child in a parental-control listing as a
-targeting problem, and the listing copy itself (line 109 of
-`PLAY-LISTING-COPY.md`) already forbids it. **Do not upload them.**
+All five are 1081x2140 (aspect 1.98:1), 24-bit PNG with no alpha channel —
+inside Play's accepted range (short side ≥ 320, long side ≤ 3840, long side ≤
+2× short side, no transparency). The capture script re-encodes every shot to
+24-bit RGB and refuses to pass anything Play would reject, so a red run means a
+genuinely unusable asset rather than a silent bad upload.
 
-`kidguard-feature-graphic-1024x500.png` is real artwork and is correctly sized;
-the older 2688x1152 file is kept only as the source it was cropped from.
+## How to (re)capture
 
-## How to capture the real ones
+Run the **Store Screenshots** workflow from the Actions tab
+(`workflow_dispatch`). It is manual because it boots an emulator (~4 minutes) and
+produces an artifact, not a release. Download the `store-screenshots` artifact
+and drop the files here. The workflow never ships anything: the debug APK it
+builds is discarded with the runner.
 
-Build and install the release APK from GitHub Actions, then drive the app to each
-surface and run `capture.py`, which refuses anything Play would reject (alpha,
-wrong aspect, short side under 320).
-
-Required captures, in the order the listing should show them:
-
-1. `01-protection-center` — the default screen. The app list filled with real
-   installed apps, the "116 installed / 0 blocked" counters, and the mode switch.
-   This is the screen that proves the core feature.
-2. `02-block-action` — the same list after blocking one app, with the blocked
-   column now non-empty. Shows the blocking actually happens.
-3. `03-schedules` — a bedtime schedule with its window chip and the behaviour
-   selector (all four options now translated).
-4. `04-web-filter` — SafeSearch on, blocked-domain list visible.
-5. `05-gate` — accessibility status, protection signals card, Device Admin card.
-6. `06-map` — map with a safe zone and the last reliable location plus its age.
-
-Capture at the device's native resolution (this one is 720x1604, which is inside
-Play's accepted range) with no device frame, no fake ratings, no store badges, no
-child imagery. Reset the clock mismatch: all captures in one batch, so the status
-bar time does not jump between them.
+To capture on a physical device instead, install the release APK and drive each
+surface, then run `capture.py` (the same Play validation rules). Capture at the
+device's native resolution with no device frame, no fake ratings, no store
+badges, no child imagery, and all shots in one batch so the status-bar clock
+does not jump between them.
 
 ## Feature graphic / icon
 
 - `kidguard-icon-512.png` — 512x512, verify no transparent margin Play will crop.
 - `kidguard-feature-graphic-1024x500.png` — 1024x500, no ranking claims, legible
-  at thumbnail size.
+  at thumbnail size. (`kidguard-feature-graphic.png` is the larger source it was
+  cropped from.)
 
 ## Play Console text
 

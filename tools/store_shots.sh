@@ -49,7 +49,7 @@ if [ -z "$PID" ]; then
 fi
 
 adb forward tcp:9222 "localabstract:webview_devtools_remote_$PID"
-python3 -m pip install --quiet websockets
+python3 -m pip install --quiet websockets pillow
 python3 tools/store_shots.py "$OUTDIR"
 
 # Leave the device clean; the runner is discarded anyway.

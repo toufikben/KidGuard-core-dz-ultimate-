@@ -10,3 +10,7 @@ coverage/
 .qa-run
 ui.txt
 qa/artifacts/
+
+# Python bytecode from tools/*.py
+__pycache__/
+*.pyc
