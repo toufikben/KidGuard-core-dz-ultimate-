@@ -30,7 +30,10 @@ TAB_GATE = '\u0627\u0644\u0628\u0648\u0627\u0628\u0629'
 NEXT = '\u0627\u0644\u062a\u0627\u0644\u064a'
 GOT_IT = '\u0641\u0647\u0645\u062a'
 BLOCK_PREFIX = '\u0627\u062d\u062c\u0628'   # "block"
-ADD_SCHEDULE = '\u062c\u062f\u0648\u0644 \u062c\u062f\u064a\u062f'
+ADD_SCHEDULE = '\u062c\u062f\u0648\u0644 \u062c\u062f\u064a\u062f'   # "new schedule"
+# Section titles that only exist once a tab's content has rendered.
+WEB_TITLE = '\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0645\u0648\u0627\u0642\u0639'      # "web filtering"
+GATE_TITLE = '\u0628\u0648\u0627\u0628\u0629 \u0627\u0644\u0648\u0627\u0644\u062f'           # "parent gate"
 
 
 def adb(*args, check=True, binary=False):
@@ -165,26 +168,66 @@ async def main():
 """ % json.dumps(text)
             return await evaluate(expr)
 
+        async def body_has(text):
+            return bool(await evaluate(
+                "(document.body && document.body.innerText || '').indexOf(%s) !== -1"
+                % json.dumps(text)))
+
+        async def wait_for(js, timeout, interval=0.75):
+            """Poll a JS boolean until it is true.
+
+            The WebView boots and hydrates React asynchronously; clicking before
+            that silently does nothing and every capture comes out identical
+            (which is exactly how one run emitted five copies of the splash)."""
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                try:
+                    if await evaluate(js):
+                        return True
+                except RuntimeError:
+                    pass
+                await asyncio.sleep(interval)
+            return False
+
+        async def wait_for_text(text, timeout):
+            return await wait_for(
+                "(document.body && document.body.innerText || '').indexOf(%s) !== -1"
+                % json.dumps(text), timeout)
+
+        async def goto_tab(tab, expect_title):
+            await click_text(tab)
+            if expect_title:
+                await wait_for_text(expect_title, 20)
+            await asyncio.sleep(1.2)
+
         await send('Page.enable')
         await send('Runtime.enable')
 
-        # 1. Clear the onboarding dialog (3 pages: next, next, got it).
-        for _ in range(8):
-            done = await evaluate(
-                "!!document.querySelector('[role=dialog]') && "
-                "document.body.innerText.indexOf(%s) === -1" % json.dumps(GOT_IT))
-            if await click_text(NEXT) == 'miss':
-                if await click_text(GOT_IT) == 'miss':
-                    break
-            await asyncio.sleep(1.2)
-        await asyncio.sleep(2)
+        # 0. Wait until the app is actually interactive before touching it.
+        if not await wait_for_text(TAB_APPS, 150) and not await wait_for_text(NEXT, 1):
+            raise RuntimeError('app UI never became interactive')
+
+        # 1. Clear the onboarding dialog (3 pages: next, next, got it) and wait
+        #    for the hand-off to the main app rather than assuming it worked.
+        for _ in range(15):
+            if await body_has(TAB_APPS):
+                break
+            if await click_text(NEXT) != 'ok':
+                await click_text(GOT_IT)
+            await asyncio.sleep(1.0)
+        if not await wait_for_text(TAB_APPS, 30):
+            raise RuntimeError('onboarding did not complete')
 
         # 2. Protection Center with the real installed-app list.
-        await click_text(TAB_APPS)
-        await asyncio.sleep(2)
+        await goto_tab(TAB_APPS, None)
+        await asyncio.sleep(1.0)
         paths = [await shot('01-protection-center')]
 
         # 3. Block two apps so the blocked column proves the feature works.
+        await wait_for(
+            "(function(){var p=%s;var b=document.querySelectorAll('button[aria-label]');"
+            "for(var i=0;i<b.length;i++){if((b[i].getAttribute('aria-label')||'').indexOf(p)===0)return true;}"
+            "return false;})()" % json.dumps(BLOCK_PREFIX), 30)
         blocked = 0
         for _ in range(2):
             r = await evaluate("""
@@ -203,24 +246,25 @@ async def main():
             blocked += 1
             await asyncio.sleep(1.5)
         print('blocked %d app(s)' % blocked)
+        if blocked == 0:
+            raise RuntimeError('could not block any app; the list never rendered')
         await asyncio.sleep(1)
         paths.append(await shot('02-apps-blocked'))
 
         # 4. Schedules, with one schedule created so the tab is not empty.
-        await click_text(TAB_SCHED)
-        await asyncio.sleep(1.5)
-        if await click_text(ADD_SCHEDULE) != 'miss':
-            await asyncio.sleep(2)   # the confirm() is auto-accepted by send()
+        await goto_tab(TAB_SCHED, None)
+        if await click_text(ADD_SCHEDULE) == 'ok':
+            # The confirm() is auto-accepted by send(); give the card time to
+            # render before the capture.
+            await asyncio.sleep(2.5)
         paths.append(await shot('03-schedules'))
 
         # 5. Web filtering.
-        await click_text(TAB_WEB)
-        await asyncio.sleep(1.5)
+        await goto_tab(TAB_WEB, WEB_TITLE)
         paths.append(await shot('04-web-filter'))
 
         # 6. Gate / protection signals.
-        await click_text(TAB_GATE)
-        await asyncio.sleep(1.5)
+        await goto_tab(TAB_GATE, GATE_TITLE)
         paths.append(await shot('05-gate'))
 
     bad = 0
@@ -231,7 +275,18 @@ async def main():
     if bad:
         print('\n%d screenshot(s) would be rejected by Play' % bad)
         return 1
-    print('\nall screenshots valid')
+
+    # A run where every capture is byte-identical means the driver never
+    # reached the app (e.g. it was still on the splash), which otherwise ships
+    # five copies of the same non-screen. Catch that here.
+    import hashlib
+    digests = {hashlib.md5(open(p, 'rb').read()).hexdigest() for p in paths}
+    if len(digests) < len(paths):
+        print('\n%d of %d screenshots are identical - the driver did not reach '
+              'the app' % (len(paths) - len(digests) + 1, len(paths)))
+        return 1
+
+    print('\nall screenshots valid and distinct')
     return 0
 
 
