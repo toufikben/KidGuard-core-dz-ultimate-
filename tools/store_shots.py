@@ -168,11 +168,6 @@ async def main():
 """ % json.dumps(text)
             return await evaluate(expr)
 
-        async def body_has(text):
-            return bool(await evaluate(
-                "(document.body && document.body.innerText || '').indexOf(%s) !== -1"
-                % json.dumps(text)))
-
         async def wait_for(js, timeout, interval=0.75):
             """Poll a JS boolean until it is true.
 
@@ -203,19 +198,26 @@ async def main():
         await send('Page.enable')
         await send('Runtime.enable')
 
-        # 0. Wait until the app is actually interactive before touching it.
-        if not await wait_for_text(TAB_APPS, 150) and not await wait_for_text(NEXT, 1):
+        # The onboarding is a full-screen role=dialog overlay (opaque, z-80);
+        # the main app's tabs remain mounted behind it, so "a tab exists" or
+        # "the page text says التطبيقات" is NOT proof the app is reachable -
+        # that mistake left every capture as the same onboarding page. The
+        # dialog element itself is the reliable signal.
+        dialog_js = "!!document.querySelector('[role=dialog]')"
+        if not await wait_for(
+                "%s || (function(){var e=document.querySelectorAll('button,[role=tab],a');"
+                "for(var i=0;i<e.length;i++){if((e[i].innerText||'').trim()===%s)return true;}"
+                "return false;})()" % (dialog_js, json.dumps(NEXT)), 180):
             raise RuntimeError('app UI never became interactive')
 
-        # 1. Clear the onboarding dialog (3 pages: next, next, got it) and wait
-        #    for the hand-off to the main app rather than assuming it worked.
+        # 1. Dismiss the onboarding overlay (3 pages: next, next, got it).
         for _ in range(15):
-            if await body_has(TAB_APPS):
+            if not await evaluate(dialog_js):
                 break
             if await click_text(NEXT) != 'ok':
                 await click_text(GOT_IT)
             await asyncio.sleep(1.0)
-        if not await wait_for_text(TAB_APPS, 30):
+        if await evaluate(dialog_js):
             raise RuntimeError('onboarding did not complete')
 
         # 2. Protection Center with the real installed-app list.
