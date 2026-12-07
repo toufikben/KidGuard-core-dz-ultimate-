@@ -83,20 +83,25 @@ Console asks why `FOREGROUND_SERVICE_SPECIAL_USE` is needed. Answer:
   in the Play Console form before submitting (limits may have changed).
 - `privacy-policy.html` was rewritten to match the shipped code: PBKDF2 PIN,
   encrypted storage, Accessibility reads foreground app name only, UsageStats
-  aggregate daily duration, local VPN only, no Firebase/ads. **A public HTTPS
-  URL hosting this file is still required** — Play rejects a local file path.
+  aggregate daily duration, local VPN only, no Firebase/ads.
+- **Published URL (use this in Play Console):**
+  `https://toufikben.github.io/KidGuard-core-dz-ultimate-/privacy/`
+  Served by GitHub Pages from `docs/privacy/index.html`, HTTPS enforced. Re-publish
+  by editing `privacy-policy.html` and copying it to that path.
 - `metadata.json` no longer claims microphone or Gemini API capabilities that
   are not in the build. Data safety answers must match it.
-- Screenshots in `store-assets/` are from an earlier UI. Regenerate from the
-  1.6 build on the device before upload — stale screenshots count as misleading
-  metadata. The 4 new surfaces to capture: app picker, extra-time approval card,
-  web-filter tab with SafeSearch, gate tab with signals/admin cards.
+- Screenshots in `store-assets/` are **not** screenshots of the app — they are
+  invented mock-ups showing "Pair a device", "Location sharing" and a photo of a
+  child, none of which exist in the build. They must not be uploaded. See
+  `store-assets/README-CAPTURE.md` for the real capture list.
 
 ## 10. Launch readiness gaps (not fixable by code alone)
-- Upload the public privacy policy URL, Accessibility demo video, and App
-  content declarations in Play Console.
-- Regenerate store assets from the 1.6 release build; the current JPGs predate
-  the redesign.
+- Upload the Accessibility demo video and App content declarations in Play
+  Console, and create the three subscription products (`pro_monthly`,
+  `pro_yearly` as subscriptions; `pro_lifetime` as a one-time product — these
+  exact IDs are hard-coded in `KidGuardBillingPlugin.java`).
+- Regenerate store assets from the 2.3 release build; the current images are
+  mock-ups, not captures.
 - If the account is a personal developer account created after Nov 2023,
   budget the closed-test/tester requirement before production access.
 

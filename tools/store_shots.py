@@ -1,0 +1,224 @@
+"""Drive KidGuard on an emulator over CDP and capture Play-ready screenshots.
+
+Runs inside the store-screenshots workflow. The build under test is the debug
+APK: Capacitor enables WebView debugging from FLAG_DEBUGGABLE, so the running
+DOM can be read and clicked exactly instead of guessing from pixels.
+
+Every screenshot is validated the way Play validates uploads: PNG, no alpha,
+shortest side >= 320, longest side <= 3840, aspect no wider than 2:1.
+"""
+import asyncio
+import base64
+import json
+import os
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import websockets
+
+PACKAGE = 'com.kidguard.app'
+
+# Arabic UI strings (the app defaults to Arabic).
+TAB_APPS = '\u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a'
+TAB_WEB = '\u0627\u0644\u0645\u0648\u0627\u0642\u0639'
+TAB_SCHED = '\u0627\u0644\u062c\u062f\u0627\u0648\u0644'
+TAB_GATE = '\u0627\u0644\u0628\u0648\u0627\u0628\u0629'
+NEXT = '\u0627\u0644\u062a\u0627\u0644\u064a'
+GOT_IT = '\u0641\u0647\u0645\u062a'
+BLOCK_PREFIX = '\u0627\u062d\u062c\u0628'   # "block"
+ADD_SCHEDULE = '\u062c\u062f\u0648\u0644 \u062c\u062f\u064a\u062f'
+
+
+def adb(*args, check=True, binary=False):
+    r = subprocess.run(['adb', *args], capture_output=True)
+    if check and r.returncode != 0:
+        raise RuntimeError('adb %s failed: %s' % (' '.join(args), r.stderr.decode('utf-8', 'replace')))
+    return r.stdout if binary else r.stdout.decode('utf-8', 'replace')
+
+
+def png_size(path):
+    with open(path, 'rb') as f:
+        head = f.read(26)
+    if head[:8] != b'\x89PNG\r\n\x1a\n':
+        raise RuntimeError('%s is not a PNG' % path)
+    w, h = struct.unpack('>II', head[16:24])
+    return w, h
+
+
+def png_has_alpha_chunks(path):
+    """True if the PNG carries a tRNS chunk (palette transparency)."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    return b'tRNS' in data
+
+
+def validate(path):
+    w, h = png_size(path)
+    problems = []
+    if min(w, h) < 320:
+        problems.append('short side %d < 320' % min(w, h))
+    if max(w, h) > 3840:
+        problems.append('long side %d > 3840' % max(w, h))
+    if max(w, h) / min(w, h) > 2.0:
+        problems.append('aspect %.2f > 2:1' % (max(w, h) / min(w, h)))
+    if png_has_alpha_chunks(path):
+        problems.append('has tRNS transparency')
+    print('  %-26s %4dx%-4d %6.1f KB  %s' % (
+        os.path.basename(path), w, h, os.path.getsize(path) / 1024.0,
+        'OK' if not problems else 'PROBLEM: ' + '; '.join(problems)))
+    return not problems
+
+
+def wait_for_devtools(timeout=90):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=5) as r:
+                targets = json.loads(r.read())
+            pages = [t for t in targets if t.get('type') == 'page']
+            if pages:
+                return pages[0]
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+        time.sleep(2)
+    raise RuntimeError('WebView devtools never became reachable')
+
+
+async def main():
+    outdir = sys.argv[1] if len(sys.argv) > 1 else 'store-assets/shots'
+    os.makedirs(outdir, exist_ok=True)
+
+    page = wait_for_devtools()
+    print('attached to:', page.get('title'), page.get('url'))
+
+    async with websockets.connect(page['webSocketDebuggerUrl'], max_size=64 * 1024 * 1024) as ws:
+        seq = 0
+
+        async def send(method, params=None):
+            nonlocal seq
+            seq += 1
+            await ws.send(json.dumps({'id': seq, 'method': method, 'params': params or {}}))
+            while True:
+                msg = json.loads(await ws.recv())
+                # A JS confirm()/alert() blocks every evaluate until dismissed.
+                # Accept it so a native dialog can never wedge the run.
+                if msg.get('method') == 'Page.javascriptDialogOpening':
+                    await ws.send(json.dumps({
+                        'id': 900000 + seq,
+                        'method': 'Page.handleJavaScriptDialog',
+                        'params': {'accept': True},
+                    }))
+                    continue
+                if msg.get('id') == seq:
+                    return msg
+
+        async def evaluate(expr):
+            r = await send('Runtime.evaluate', {
+                'expression': expr,
+                'returnByValue': True,
+                'awaitPromise': True,
+            })
+            result = r.get('result', {})
+            if 'exceptionDetails' in result:
+                detail = json.dumps(result['exceptionDetails'])[:200]
+                raise RuntimeError('JS exception: ' + detail)
+            return result.get('result', {}).get('value')
+
+        async def shot(name):
+            r = await send('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False})
+            data = base64.b64decode(r['result']['data'])
+            path = os.path.join(outdir, name + '.png')
+            with open(path, 'wb') as f:
+                f.write(data)
+            return path
+
+        async def click_text(text):
+            expr = """
+(function(){
+  var t = %s;
+  var els = document.querySelectorAll('button, [role=tab], a');
+  for (var i = 0; i < els.length; i++) {
+    var s = (els[i].innerText || '').trim();
+    if (s === t) { els[i].click(); return 'ok'; }
+  }
+  return 'miss';
+})()
+""" % json.dumps(text)
+            return await evaluate(expr)
+
+        await send('Page.enable')
+        await send('Runtime.enable')
+
+        # 1. Clear the onboarding dialog (3 pages: next, next, got it).
+        for _ in range(8):
+            done = await evaluate(
+                "!!document.querySelector('[role=dialog]') && "
+                "document.body.innerText.indexOf(%s) === -1" % json.dumps(GOT_IT))
+            if await click_text(NEXT) == 'miss':
+                if await click_text(GOT_IT) == 'miss':
+                    break
+            await asyncio.sleep(1.2)
+        await asyncio.sleep(2)
+
+        # 2. Protection Center with the real installed-app list.
+        await click_text(TAB_APPS)
+        await asyncio.sleep(2)
+        paths = [await shot('01-protection-center')]
+
+        # 3. Block two apps so the blocked column proves the feature works.
+        blocked = 0
+        for _ in range(2):
+            r = await evaluate("""
+(function(){
+  var p = %s;
+  var btns = document.querySelectorAll('button[aria-label]');
+  for (var i = 0; i < btns.length; i++) {
+    var a = btns[i].getAttribute('aria-label') || '';
+    if (a.indexOf(p) === 0) { btns[i].click(); return a; }
+  }
+  return 'miss';
+})()
+""" % json.dumps(BLOCK_PREFIX))
+            if r == 'miss':
+                break
+            blocked += 1
+            await asyncio.sleep(1.5)
+        print('blocked %d app(s)' % blocked)
+        await asyncio.sleep(1)
+        paths.append(await shot('02-apps-blocked'))
+
+        # 4. Schedules, with one schedule created so the tab is not empty.
+        await click_text(TAB_SCHED)
+        await asyncio.sleep(1.5)
+        if await click_text(ADD_SCHEDULE) != 'miss':
+            await asyncio.sleep(2)   # the confirm() is auto-accepted by send()
+        paths.append(await shot('03-schedules'))
+
+        # 5. Web filtering.
+        await click_text(TAB_WEB)
+        await asyncio.sleep(1.5)
+        paths.append(await shot('04-web-filter'))
+
+        # 6. Gate / protection signals.
+        await click_text(TAB_GATE)
+        await asyncio.sleep(1.5)
+        paths.append(await shot('05-gate'))
+
+    bad = 0
+    print('\nvalidating %d screenshot(s):' % len(paths))
+    for p in paths:
+        if not validate(p):
+            bad += 1
+    if bad:
+        print('\n%d screenshot(s) would be rejected by Play' % bad)
+        return 1
+    print('\nall screenshots valid')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(asyncio.run(main()))
