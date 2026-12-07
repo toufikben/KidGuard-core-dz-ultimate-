@@ -72,10 +72,26 @@ jobs:
             adb shell appops set com.kidguard.app GET_USAGE_STATS allow || true
 
             adb shell am start -n com.kidguard.app/.MainActivity
-            sleep 12
 
-            PID=$(adb shell pidof com.kidguard.app | tr -d '\r')
+            # Wait up to 2 minutes for the WebView devtools socket. The process
+            # can take a while on a cold emulator; the socket only appears once
+            # the WebView is actually rendering and FLAG_DEBUGGABLE is honoured.
+            PID=""
+            for i in $(seq 1 60); do
+              PID=$(adb shell pidof com.kidguard.app 2>/dev/null | tr -d '\r' | tr -d ' ')
+              if [ -n "$PID" ] && adb shell "cat /proc/net/unix 2>/dev/null" | grep -q "webview_devtools_remote_"; then
+                break
+              fi
+              sleep 2
+            done
             echo "app pid: $PID"
+            if [ -z "$PID" ]; then
+              echo "=== app did not stay alive; logcat tail ==="
+              adb logcat -d 2>/dev/null | grep -iE "kidguard|AndroidRuntime|FATAL|Force finishing|died|Process: com.kidguard" | tail -80 || true
+              echo "=== foreground activity ==="
+              adb shell dumpsys activity activities 2>/dev/null | grep -iE "topResumedActivity|mResumedActivity" | tail -5 || true
+              exit 1
+            fi
             adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
 
             python3 -m pip install --quiet websockets
