@@ -970,14 +970,10 @@ export const ProtectionCenter: React.FC<Props> = ({
               {(Object.keys(FILTER_LABELS[lang]) as FilterCategory[]).map((cat) => (
                 <div
                   key={cat}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 px-3 dark:border-slate-700"
+                  className="rounded-xl border border-slate-200 px-3 dark:border-slate-700"
                 >
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {FILTER_LABELS[lang][cat]}
-                    {cat === 'PORNOGRAPHY' && (
-                      <span className="me-2 text-[10px] text-red-500">{t.sensitive}</span>
-                    )}
-                  </span>
+                  {/* The label lives inside Toggle; rendering it here as well
+                      duplicated the category name in the row. */}
                   <Toggle
                     checked={policy.webFilter.categories[cat]}
                     onChange={(v) => {
@@ -985,6 +981,11 @@ export const ProtectionCenter: React.FC<Props> = ({
                       persist({ ...policy, webFilter: wf });
                     }}
                     label={FILTER_LABELS[lang][cat]}
+                    description={
+                      cat === 'PORNOGRAPHY' ? (
+                        <span className="text-red-500">{t.sensitive}</span>
+                      ) : undefined
+                    }
                   />
                 </div>
               ))}

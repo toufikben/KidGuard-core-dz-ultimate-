@@ -79,7 +79,7 @@ export function Toggle({
   checked: boolean;
   onChange: (v: boolean) => void;
   label: string;
-  description?: string;
+  description?: React.ReactNode;
   /** Accessible name, when the visible label does not describe the control. */
   ariaLabel?: string;
 }) {
