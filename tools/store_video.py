@@ -278,7 +278,7 @@ async def main():
             await click_text(TAB_GATE)
             await asyncio.sleep(2.4)
             if await click_text(OPEN_A11Y) == 'ok':
-                await asyncio.sleep(6.5)   # in-app prominent disclosure, long enough to read
+                await asyncio.sleep(5.5)   # in-app prominent disclosure, long enough to read
                 await click_text(AGREE)
                 # Wait for the real Accessibility list (not a blank frame) before
                 # flipping the service on, so the "KidGuard — On" row is filmed.
@@ -287,7 +287,7 @@ async def main():
                 adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services',
                     A11Y_COMPONENT, check=False)
                 adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1', check=False)
-                await asyncio.sleep(5.0)   # row flips to "KidGuard  On"
+                await asyncio.sleep(4.0)   # row flips to "KidGuard  On"
                 adb('shell', 'input', 'keyevent', '4', check=False)  # BACK to the app
                 await asyncio.sleep(3.0)   # card flips to "service is on"
             else:
@@ -298,13 +298,21 @@ async def main():
             await click_text(TAB_WEB)
             await asyncio.sleep(2.4)
             if await click_aria(WEB_TOGGLE) == 'ok':
-                await asyncio.sleep(6.5)   # in-app prominent disclosure, long enough to read
+                await asyncio.sleep(5.5)   # in-app prominent disclosure, long enough to read
                 await click_text(AGREE)
-                await asyncio.sleep(5.5)   # VPN starts (consent is pre-granted via appops)
+                await asyncio.sleep(4.5)   # VPN starts (consent is pre-granted via appops)
             else:
                 print('warning: web filter toggle not found')
 
-            await asyncio.sleep(3.5)       # hold on the enabled state + VPN key in status bar
+            await asyncio.sleep(2.0)       # hold on the enabled state + VPN key in status bar
+
+            # The foreground-service declaration asks for evidence that the
+            # long-running service is user-visible: pull down the shade and let
+            # the permanent notification be read.
+            adb('shell', 'cmd', 'statusbar', 'expand-notifications', check=False)
+            await asyncio.sleep(3.5)
+            adb('shell', 'cmd', 'statusbar', 'collapse', check=False)
+            await asyncio.sleep(1.2)
 
             # 5. A blocked app is opened and the native block screen appears --
             #    the last item the Accessibility declaration asks for.
@@ -317,8 +325,8 @@ async def main():
                 await asyncio.sleep(2.0)        # rule is written to the native gate
                 adb('shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1',
                     check=False)
-                await asyncio.sleep(5.5)        # gate overlay appears over the app
-                await asyncio.sleep(4.0)        # hold so the block screen is legible
+                await asyncio.sleep(4.5)        # gate overlay appears over the app
+                await asyncio.sleep(3.0)        # hold so the block screen is legible
             else:
                 print('warning: no launchable app row found to block')
 
