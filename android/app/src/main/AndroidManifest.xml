@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Google Play Billing: required before Play Console will let the app
+         define subscriptions or one-time products. -->
+    <uses-permission android:name="com.android.vending.BILLING" />
+
     <!-- Location: parent-facing app, declared in Play Console (target 18+) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
