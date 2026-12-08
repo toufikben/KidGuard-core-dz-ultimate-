@@ -323,10 +323,16 @@ async def main():
             print('blocked package:', pkg)
             if pkg and pkg != 'none':
                 await asyncio.sleep(2.0)        # rule is written to the native gate
-                adb('shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1',
-                    check=False)
+                launch = ['shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1']
+                adb(*launch, check=False)
+                # The gate closes the blocked app with GLOBAL_ACTION_HOME and then
+                # presents BlockActivity. On a slow emulator the HOME transition
+                # can land on top of it, so the app is opened a second time --
+                # the gate dedups rapid repeats, and the second pass is filmed.
+                await asyncio.sleep(3.0)
+                adb(*launch, check=False)
                 await asyncio.sleep(4.5)        # gate overlay appears over the app
-                await asyncio.sleep(3.0)        # hold so the block screen is legible
+                await asyncio.sleep(3.5)        # hold so the block screen is legible
             else:
                 print('warning: no launchable app row found to block')
 

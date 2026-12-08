@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
@@ -64,8 +66,15 @@ public class AppGateService extends AccessibilityService {
         if (decision != null) {
             // Leave the blocked app first, then present the explanation on top.
             // Reversed order would push the block screen straight to the back.
+            // The HOME transition is asynchronous, so the explanation is posted
+            // shortly after it instead of immediately: starting BlockActivity in
+            // the same frame lets the launcher settle over it, which made the
+            // block screen invisible on slower devices.
             performGlobalAction(GLOBAL_ACTION_HOME);
-            showBlockScreen(pkg, decision);
+            final String blockedPkg = pkg;
+            final String blockedReason = decision;
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> showBlockScreen(blockedPkg, blockedReason), 400L);
         }
     }
 
