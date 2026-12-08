@@ -13,6 +13,17 @@ PKG="com.kidguard.app"
 adb wait-for-device
 sleep 10
 
+# The CI runner renders through swiftshader, so it is CPU-bound. Turning every
+# scale animation off is what keeps the launcher from throwing its own
+# "isn't responding" dialog on top of the app mid-recording -- that dialog
+# covers the very disclosure screens the video has to show.
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb shell settings put system window_animation_scale 0
+adb shell settings put system transition_animation_scale 0
+adb shell settings put system animator_duration_scale 0
+
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant "$PKG" android.permission.ACCESS_FINE_LOCATION || true

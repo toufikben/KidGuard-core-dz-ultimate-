@@ -2,17 +2,27 @@
 
 Produces the clip required by three App-content declarations:
   * Accessibility service   -> shows the in-app prominent disclosure + consent
-  * VPN service             -> shows the app opened and the local VPN enabled
-  * Foreground service      -> the same run also drives the protection center
+  * VPN service             -> shows the local VPN being enabled after consent
+  * Foreground service      -> the same run drives the protection center
 
 The build under test is the debug APK (FLAG_DEBUGGABLE makes the WebView
 debuggable), so the driver clicks real DOM nodes over CDP instead of guessing
 pixel coordinates. `adb shell screenrecord` captures the screen meanwhile, so
-the native Android dialogs (Accessibility settings, VPN consent) are in frame.
+the native Android dialogs (Accessibility settings) are in frame.
+
+Two environment quirks this script has to survive:
+  * The emulator renders through swiftshader on a shared CI runner, so the
+    *launcher* sometimes throws an "isn't responding" dialog. That dialog is
+    drawn by the system above every app and covers the disclosure screens --
+    so it is detected through a uiautomator dump and dismissed by tapping
+    "Wait" before recording starts and between scenes.
+  * Recording only starts after the WebView reports an interactive DOM, so the
+    clip never opens on a black splash screen.
 """
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -23,12 +33,14 @@ import websockets
 
 PACKAGE = 'com.kidguard.app'
 REMOTE_MP4 = '/sdcard/kidguard-demo.mp4'
+REMOTE_XML = '/sdcard/kg_ui.xml'
 
 # Arabic UI strings (the app defaults to Arabic).
 NEXT = '\u0627\u0644\u062a\u0627\u0644\u064a'                       # "next"
 GOT_IT = '\u0641\u0647\u0645\u062a'                                  # "got it"
 TAB_APPS = '\u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a' # "apps"
 TAB_WEB = '\u0627\u0644\u0645\u0648\u0627\u0642\u0639'               # "websites"
+TAB_GATE = '\u0627\u0644\u0628\u0648\u0627\u0628\u0629'              # "gate"
 WEB_TOGGLE = '\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0645\u0648\u0627\u0642\u0639'  # "web filtering"
 OPEN_A11Y = '\u0641\u062a\u062d \u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0625\u0645\u0643\u0627\u0646\u064a\u0629 \u0627\u0644\u0648\u0635\u0648\u0644'  # "open accessibility settings"
 AGREE = '\u0623\u0648\u0627\u0641\u0642\u060c \u062a\u0627\u0628\u0639'  # "I agree, continue"
@@ -43,10 +55,35 @@ def adb(*args, check=True):
     return r.stdout.decode('utf-8', 'replace')
 
 
+def dismiss_anr():
+    """Tap 'Wait' on a system 'isn't responding' dialog, if one is showing.
+
+    The dialog belongs to the launcher (or system UI), not to KidGuard, and it
+    is drawn above every window -- left alone it hides the whole recording.
+    """
+    try:
+        adb('shell', 'uiautomator', 'dump', REMOTE_XML, check=False)
+        xml = adb('shell', 'cat', REMOTE_XML, check=False)
+    except Exception:
+        return False
+    if 'responding' not in xml:
+        return False
+    m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if not m:
+        m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*text="Wait"', xml)
+    if not m:
+        return False
+    x1, y1, x2, y2 = (int(v) for v in m.groups())
+    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2), check=False)
+    time.sleep(1.0)
+    print('dismissed a system ANR dialog')
+    return True
+
+
 def start_recording():
-    """Start screenrecord on the device; it finishes when we send it SIGINT."""
+    """Start screenrecord natively (no --size: scaling squashes the frame)."""
     proc = subprocess.Popen(
-        ['adb', 'shell', 'screenrecord', '--size', '720x1280', '--bit-rate', '4500000',
+        ['adb', 'shell', 'screenrecord', '--bit-rate', '5000000',
          '--time-limit', '180', REMOTE_MP4],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(2.0)
@@ -57,7 +94,7 @@ def stop_recording(local_path):
     adb('shell', 'pkill', '-INT', 'screenrecord', check=False)
     time.sleep(3.0)
     adb('pull', REMOTE_MP4, local_path, check=False)
-    adb('shell', 'rm', '-f', REMOTE_MP4, check=False)
+    adb('shell', 'rm', '-f', REMOTE_MP4, REMOTE_XML, check=False)
     return os.path.exists(local_path) and os.path.getsize(local_path) > 0
 
 
@@ -82,8 +119,8 @@ async def main():
 
     page = wait_for_devtools()
     print('attached to:', page.get('title'), page.get('url'))
-    rec = start_recording()
 
+    rec = None
     try:
         async with websockets.connect(page['webSocketDebuggerUrl'], max_size=64 * 1024 * 1024) as ws:
             seq = 0
@@ -152,19 +189,25 @@ async def main():
             await send('Page.enable')
             await send('Runtime.enable')
 
-            dialog_js = "!!document.querySelector('[role=dialog]')"
             if not await wait_for(
-                    "%s || (function(){var e=document.querySelectorAll('button,[role=tab],a');"
+                    "(function(){var e=document.querySelectorAll('button,[role=tab],a');"
                     "for(var i=0;i<e.length;i++){if((e[i].innerText||'').trim()===%s)return true;}"
-                    "return false;})()" % (dialog_js, json.dumps(NEXT)), 180):
+                    "return false;})()" % json.dumps(NEXT), 180):
                 raise RuntimeError('app UI never became interactive')
-            await asyncio.sleep(1.5)
+
+            # Everything below must be in frame, so clear any system dialog and
+            # let the first screen paint before the recorder starts.
+            for _ in range(3):
+                if not dismiss_anr():
+                    break
+            await asyncio.sleep(2.5)
+            rec = start_recording()
 
             # 1. Onboarding: walk to the consent page and pause on it.
             await click_text(NEXT)
-            await asyncio.sleep(2.2)
+            await asyncio.sleep(2.4)
             await click_text(NEXT)
-            await asyncio.sleep(2.8)       # "Consent and disclosure" page stays visible
+            await asyncio.sleep(3.2)       # "Consent and disclosure" page stays visible
             await click_text(GOT_IT)
             await asyncio.sleep(1.8)
 
@@ -172,9 +215,11 @@ async def main():
             await click_text(TAB_APPS)
             await asyncio.sleep(2.0)
 
-            # 3. Accessibility: prominent disclosure -> consent -> system toggle.
+            # 3. Accessibility: the card lives in the Gate tab.
+            await click_text(TAB_GATE)
+            await asyncio.sleep(2.2)
             if await click_text(OPEN_A11Y) == 'ok':
-                await asyncio.sleep(3.2)   # in-app prominent disclosure
+                await asyncio.sleep(3.4)   # in-app prominent disclosure
                 await click_text(AGREE)
                 await asyncio.sleep(3.0)   # KidGuard opens Android Accessibility settings
                 adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services',
@@ -182,24 +227,25 @@ async def main():
                 adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1', check=False)
                 await asyncio.sleep(3.5)   # toggle visibly on
                 adb('shell', 'input', 'keyevent', '4', check=False)  # BACK to the app
-                await asyncio.sleep(2.5)
+                await asyncio.sleep(3.0)   # card flips to "service is on"
             else:
                 print('warning: accessibility button not found')
 
             # 4. Web filtering (local VPN): disclosure -> consent -> enabled.
+            dismiss_anr()
             await click_text(TAB_WEB)
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(2.4)
             if await click_aria(WEB_TOGGLE) == 'ok':
-                await asyncio.sleep(3.2)   # in-app prominent disclosure
+                await asyncio.sleep(3.4)   # in-app prominent disclosure
                 await click_text(AGREE)
-                await asyncio.sleep(4.5)   # VPN starts (consent is pre-granted via appops)
+                await asyncio.sleep(5.0)   # VPN starts (consent is pre-granted via appops)
             else:
                 print('warning: web filter toggle not found')
 
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(2.5)
             print('sequence done')
     finally:
-        ok = stop_recording(out)
+        ok = stop_recording(out) if rec else False
         print('video saved:', out, ok, os.path.getsize(out) if os.path.exists(out) else 0)
 
     return 0 if os.path.exists(out) and os.path.getsize(out) > 0 else 1
