@@ -206,6 +206,39 @@ async def main():
                     await asyncio.sleep(interval)
                 return False
 
+            async def block_a_launchable_app():
+                """Block one installed app through the real UI and return its package.
+
+                The row toggle is the only way to change the rule for the native
+                gate, so the demo has to click it rather than write storage. The
+                package name is read back from the row so the driver can launch
+                exactly that app afterwards.
+                """
+                expr = r"""
+(function(){
+  var prefer = ['chrome','youtube','clock','calendar','photo','contacts','calculator','maps'];
+  var lis = document.querySelectorAll('li');
+  var best = null, bestScore = -1;
+  for (var i = 0; i < lis.length; i++) {
+    var li = lis[i];
+    var btn = li.querySelector('button[aria-label]');
+    if (!btn) continue;
+    var pkgEl = li.querySelector('.font-mono');
+    var pkg = pkgEl ? (pkgEl.textContent || '').trim() : '';
+    if (!pkg || pkg.indexOf('.') === -1) continue;
+    var score = 0, low = pkg.toLowerCase();
+    for (var j = 0; j < prefer.length; j++) {
+      if (low.indexOf(prefer[j]) !== -1) { score = 100 - j; break; }
+    }
+    if (score > bestScore) { bestScore = score; best = { btn: btn, pkg: pkg }; }
+  }
+  if (!best) return 'none';
+  best.btn.click();
+  return best.pkg;
+})()
+"""
+                return await evaluate(expr)
+
             await send('Page.enable')
             await send('Runtime.enable')
 
@@ -233,7 +266,7 @@ async def main():
             if not await wait_for("document.body.innerText.indexOf(%s) !== -1" % json.dumps('إفصاح'), 8):
                 await click_text(NEXT)
                 await wait_for("document.body.innerText.indexOf(%s) !== -1" % json.dumps('إفصاح'), 8)
-            await asyncio.sleep(5.0)       # "Consent and disclosure" page stays readable
+            await asyncio.sleep(4.0)       # "Consent and disclosure" page stays readable
             await click_text(GOT_IT)
             await asyncio.sleep(1.8)
 
@@ -271,7 +304,24 @@ async def main():
             else:
                 print('warning: web filter toggle not found')
 
-            await asyncio.sleep(4.5)       # hold on the enabled state + VPN key in status bar
+            await asyncio.sleep(3.5)       # hold on the enabled state + VPN key in status bar
+
+            # 5. A blocked app is opened and the native block screen appears --
+            #    the last item the Accessibility declaration asks for.
+            dismiss_anr()
+            await click_text(TAB_APPS)
+            await asyncio.sleep(2.0)
+            pkg = await block_a_launchable_app()
+            print('blocked package:', pkg)
+            if pkg and pkg != 'none':
+                await asyncio.sleep(2.0)        # rule is written to the native gate
+                adb('shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1',
+                    check=False)
+                await asyncio.sleep(5.5)        # gate overlay appears over the app
+                await asyncio.sleep(4.0)        # hold so the block screen is legible
+            else:
+                print('warning: no launchable app row found to block')
+
             print('sequence done')
     finally:
         ok = stop_recording(out) if rec else False
