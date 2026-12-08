@@ -59,6 +59,49 @@ const CATEGORY_LABELS: Record<Lang, Record<AppCategory, string>> = {
   },
 };
 
+// Prominent disclosure shown *before* the parent consents to the two
+// sensitive capabilities. Google Play requires an in-app, affirmative
+// disclosure for the Accessibility service and for the local VPN; both are
+// the same wording used in the store listing so the two can never drift.
+const PROMINENT: Record<Lang, Record<'vpn' | 'accessibility', { title: string; body: string; bullet: string }>> = {
+  en: {
+    vpn: {
+      title: 'Before you turn on web filtering',
+      body: 'KidGuard creates a VPN connection that stays entirely on this device.',
+      bullet: 'It is used only to filter web domains (adult content, your custom block lists and SafeSearch). No browsing history leaves the device and no remote tunnel is created. You can turn it off at any time.',
+    },
+    accessibility: {
+      title: 'Before you enable app blocking',
+      body: 'KidGuard uses Android’s Accessibility service to detect when a restricted app is opened and to show the block screen according to your rules.',
+      bullet: 'It reads only the name of the foreground app — never screen text, messages or passwords. You can turn it off at any time in Android Settings → Accessibility.',
+    },
+  },
+  ar: {
+    vpn: {
+      title: 'قبل تفعيل فلترة المواقع',
+      body: 'ينشئ KidGuard اتصال VPN يبقى على هذا الجهاز بالكامل.',
+      bullet: 'يُستخدم فقط لفلترة نطاقات المواقع (محتوى للبالغين، قوائم الحجب المخصصة، SafeSearch). لا يغادر سجل التصفّح الجهاز ولا يُنشأ نفق بعيد. يمكنك إيقافه في أي وقت.',
+    },
+    accessibility: {
+      title: 'قبل تفعيل حجب التطبيقات',
+      body: 'يستخدم KidGuard خدمة إمكانية الوصول في أندرويد لاكتشاف فتح تطبيق محجوب وإظهار شاشة الحجب وفق قواعدك.',
+      bullet: 'يقرأ فقط اسم التطبيق في المقدمة — لا نصوص الشاشة ولا الرسائل ولا كلمات المرور. يمكنك إيقافه في أي وقت من إعدادات أندرويد ← إمكانية الوصول.',
+    },
+  },
+  fr: {
+    vpn: {
+      title: 'Avant d’activer le filtrage web',
+      body: 'KidGuard crée une connexion VPN qui reste entièrement sur cet appareil.',
+      bullet: 'Elle sert uniquement à filtrer des domaines (contenu adulte, vos listes de blocage et SafeSearch). Aucun historique ne quitte l’appareil et aucun tunnel distant n’est créé. Vous pouvez la désactiver à tout moment.',
+    },
+    accessibility: {
+      title: 'Avant d’activer le blocage des applications',
+      body: 'KidGuard utilise le service d’accessibilité Android pour détecter l’ouverture d’une application restreinte et afficher l’écran de blocage selon vos règles.',
+      bullet: 'Il lit uniquement le nom de l’application au premier plan — jamais le texte de l’écran, les messages ni les mots de passe. Vous pouvez le désactiver à tout moment dans Paramètres Android → Accessibilité.',
+    },
+  },
+};
+
 const FILTER_LABELS: Record<Lang, Record<FilterCategory, string>> = {
   ar: {
     PORNOGRAPHY: 'إباحية ومحتوى للبالغين', ADS_TRACKING: 'إعلانات وتتبّع',
@@ -345,6 +388,25 @@ export const ProtectionCenter: React.FC<Props> = ({
     Array<{ id: string; packageName: string; label: string; requestedMinutes: number; at: number }>
   >([]);
   const [adminActive, setAdminActive] = useState<boolean | null>(null);
+  const [disclosure, setDisclosure] = useState<'vpn' | 'accessibility' | null>(null);
+  const [consent, setConsent] = useState<{ vpn: boolean; a11y: boolean }>(() => {
+    try {
+      return {
+        vpn: localStorage.getItem('kg.disclosure.vpn') === '1',
+        a11y: localStorage.getItem('kg.disclosure.a11y') === '1',
+      };
+    } catch {
+      return { vpn: false, a11y: false };
+    }
+  });
+  const rememberConsent = (kind: 'vpn' | 'a11y') => {
+    setConsent((c) => ({ ...c, [kind]: true }));
+    try {
+      localStorage.setItem(kind === 'vpn' ? 'kg.disclosure.vpn' : 'kg.disclosure.a11y', '1');
+    } catch {
+      /* storage unavailable — consent only lasts this session */
+    }
+  };
 
   const adminBridge = () => (hasNative('KidGuardAdmin') ? KidGuardAdmin : null);
 
@@ -958,6 +1020,12 @@ export const ProtectionCenter: React.FC<Props> = ({
               <Toggle
                 checked={policy.webFilter.enabled}
                 onChange={(v) => {
+                  if (v && !consent.vpn) {
+                    // Show the required prominent disclosure first; the toggle
+                    // stays off until the parent explicitly agrees.
+                    setDisclosure('vpn');
+                    return;
+                  }
                   const next = { ...policy, webFilter: { ...policy.webFilter, enabled: v } };
                   persist(next);
                   void store.save(next);
@@ -1305,6 +1373,12 @@ export const ProtectionCenter: React.FC<Props> = ({
                     className="mt-3"
                     onClick={() => {
                       if (!hasNative('KidGuardGate')) return;
+                      if (!consent.a11y) {
+                        // Prominent disclosure + explicit consent before opening
+                        // the system Accessibility settings.
+                        setDisclosure('accessibility');
+                        return;
+                      }
                       void KidGuardGate.openSettings().catch(() => undefined);
                     }}
                   >
@@ -1441,6 +1515,51 @@ export const ProtectionCenter: React.FC<Props> = ({
               </div>
             </div>
           </Card>
+        </div>
+      )}
+      {disclosure && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/85 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={PROMINENT[lang][disclosure].title}
+        >
+          <div className={`w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl ${lang === 'ar' ? 'text-right' : 'text-left'}`}>
+            <h2 className="text-lg font-bold text-slate-50">{PROMINENT[lang][disclosure].title}</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-200">{PROMINENT[lang][disclosure].body}</p>
+            <p className="mt-2 text-xs leading-5 text-slate-400">{PROMINENT[lang][disclosure].bullet}</p>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDisclosure(null)}
+                className="min-h-[44px] flex-1 rounded-xl border border-slate-700 px-3 text-sm text-slate-300"
+              >
+                {lang === 'ar' ? 'إلغاء' : lang === 'fr' ? 'Annuler' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (disclosure === 'vpn') {
+                    rememberConsent('vpn');
+                    const cur = policyRef.current;
+                    const next = { ...cur, webFilter: { ...cur.webFilter, enabled: true } };
+                    persist(next);
+                    void store.save(next);
+                    onVpnToggle?.(true);
+                  } else {
+                    rememberConsent('a11y');
+                    if (hasNative('KidGuardGate')) {
+                      void KidGuardGate.openSettings().catch(() => undefined);
+                    }
+                  }
+                  setDisclosure(null);
+                }}
+                className="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white"
+              >
+                {lang === 'ar' ? 'أوافق، تابع' : lang === 'fr' ? 'J’accepte, continuer' : 'I agree, continue'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

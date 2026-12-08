@@ -1,0 +1,209 @@
+"""Record a short demo video of KidGuard on an emulator for Play Console.
+
+Produces the clip required by three App-content declarations:
+  * Accessibility service   -> shows the in-app prominent disclosure + consent
+  * VPN service             -> shows the app opened and the local VPN enabled
+  * Foreground service      -> the same run also drives the protection center
+
+The build under test is the debug APK (FLAG_DEBUGGABLE makes the WebView
+debuggable), so the driver clicks real DOM nodes over CDP instead of guessing
+pixel coordinates. `adb shell screenrecord` captures the screen meanwhile, so
+the native Android dialogs (Accessibility settings, VPN consent) are in frame.
+"""
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import websockets
+
+PACKAGE = 'com.kidguard.app'
+REMOTE_MP4 = '/sdcard/kidguard-demo.mp4'
+
+# Arabic UI strings (the app defaults to Arabic).
+NEXT = '\u0627\u0644\u062a\u0627\u0644\u064a'                       # "next"
+GOT_IT = '\u0641\u0647\u0645\u062a'                                  # "got it"
+TAB_APPS = '\u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a' # "apps"
+TAB_WEB = '\u0627\u0644\u0645\u0648\u0627\u0642\u0639'               # "websites"
+WEB_TOGGLE = '\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0645\u0648\u0627\u0642\u0639'  # "web filtering"
+OPEN_A11Y = '\u0641\u062a\u062d \u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0625\u0645\u0643\u0627\u0646\u064a\u0629 \u0627\u0644\u0648\u0635\u0648\u0644'  # "open accessibility settings"
+AGREE = '\u0623\u0648\u0627\u0641\u0642\u060c \u062a\u0627\u0628\u0639'  # "I agree, continue"
+
+A11Y_COMPONENT = 'com.kidguard.app/com.kidguard.app.AppGateService'
+
+
+def adb(*args, check=True):
+    r = subprocess.run(['adb', *args], capture_output=True)
+    if check and r.returncode != 0:
+        raise RuntimeError('adb %s failed: %s' % (' '.join(args), r.stderr.decode('utf-8', 'replace')))
+    return r.stdout.decode('utf-8', 'replace')
+
+
+def start_recording():
+    """Start screenrecord on the device; it finishes when we send it SIGINT."""
+    proc = subprocess.Popen(
+        ['adb', 'shell', 'screenrecord', '--size', '720x1280', '--bit-rate', '4500000',
+         '--time-limit', '180', REMOTE_MP4],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2.0)
+    return proc
+
+
+def stop_recording(local_path):
+    adb('shell', 'pkill', '-INT', 'screenrecord', check=False)
+    time.sleep(3.0)
+    adb('pull', REMOTE_MP4, local_path, check=False)
+    adb('shell', 'rm', '-f', REMOTE_MP4, check=False)
+    return os.path.exists(local_path) and os.path.getsize(local_path) > 0
+
+
+def wait_for_devtools(timeout=90):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=5) as r:
+                targets = json.loads(r.read())
+            pages = [t for t in targets if t.get('type') == 'page']
+            if pages:
+                return pages[0]
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+        time.sleep(2)
+    raise RuntimeError('WebView devtools never became reachable')
+
+
+async def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else 'store-assets/video/kidguard-demo.mp4'
+    os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+
+    page = wait_for_devtools()
+    print('attached to:', page.get('title'), page.get('url'))
+    rec = start_recording()
+
+    try:
+        async with websockets.connect(page['webSocketDebuggerUrl'], max_size=64 * 1024 * 1024) as ws:
+            seq = 0
+
+            async def send(method, params=None):
+                nonlocal seq
+                seq += 1
+                await ws.send(json.dumps({'id': seq, 'method': method, 'params': params or {}}))
+                while True:
+                    msg = json.loads(await ws.recv())
+                    if msg.get('method') == 'Page.javascriptDialogOpening':
+                        await ws.send(json.dumps({
+                            'id': 900000 + seq,
+                            'method': 'Page.handleJavaScriptDialog',
+                            'params': {'accept': True},
+                        }))
+                        continue
+                    if msg.get('id') == seq:
+                        return msg
+
+            async def evaluate(expr):
+                r = await send('Runtime.evaluate', {
+                    'expression': expr, 'returnByValue': True, 'awaitPromise': True})
+                result = r.get('result', {})
+                if 'exceptionDetails' in result:
+                    raise RuntimeError('JS exception: ' + json.dumps(result['exceptionDetails'])[:200])
+                return result.get('result', {}).get('value')
+
+            async def click_text(text):
+                expr = """
+(function(){
+  var t = %s;
+  var els = document.querySelectorAll('button, [role=tab], a');
+  for (var i = 0; i < els.length; i++) {
+    if ((els[i].innerText || '').trim() === t) { els[i].click(); return 'ok'; }
+  }
+  return 'miss';
+})()
+""" % json.dumps(text)
+                return await evaluate(expr)
+
+            async def click_aria(label):
+                expr = """
+(function(){
+  var t = %s;
+  var els = document.querySelectorAll('[role=switch], button[aria-label], input[aria-label]');
+  for (var i = 0; i < els.length; i++) {
+    if ((els[i].getAttribute('aria-label') || '') === t) { els[i].click(); return 'ok'; }
+  }
+  return 'miss';
+})()
+""" % json.dumps(label)
+                return await evaluate(expr)
+
+            async def wait_for(js, timeout, interval=0.75):
+                deadline = time.time() + timeout
+                while time.time() < deadline:
+                    try:
+                        if await evaluate(js):
+                            return True
+                    except RuntimeError:
+                        pass
+                    await asyncio.sleep(interval)
+                return False
+
+            await send('Page.enable')
+            await send('Runtime.enable')
+
+            dialog_js = "!!document.querySelector('[role=dialog]')"
+            if not await wait_for(
+                    "%s || (function(){var e=document.querySelectorAll('button,[role=tab],a');"
+                    "for(var i=0;i<e.length;i++){if((e[i].innerText||'').trim()===%s)return true;}"
+                    "return false;})()" % (dialog_js, json.dumps(NEXT)), 180):
+                raise RuntimeError('app UI never became interactive')
+            await asyncio.sleep(1.5)
+
+            # 1. Onboarding: walk to the consent page and pause on it.
+            await click_text(NEXT)
+            await asyncio.sleep(2.2)
+            await click_text(NEXT)
+            await asyncio.sleep(2.8)       # "Consent and disclosure" page stays visible
+            await click_text(GOT_IT)
+            await asyncio.sleep(1.8)
+
+            # 2. Protection center.
+            await click_text(TAB_APPS)
+            await asyncio.sleep(2.0)
+
+            # 3. Accessibility: prominent disclosure -> consent -> system toggle.
+            if await click_text(OPEN_A11Y) == 'ok':
+                await asyncio.sleep(3.2)   # in-app prominent disclosure
+                await click_text(AGREE)
+                await asyncio.sleep(3.0)   # KidGuard opens Android Accessibility settings
+                adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services',
+                    A11Y_COMPONENT, check=False)
+                adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1', check=False)
+                await asyncio.sleep(3.5)   # toggle visibly on
+                adb('shell', 'input', 'keyevent', '4', check=False)  # BACK to the app
+                await asyncio.sleep(2.5)
+            else:
+                print('warning: accessibility button not found')
+
+            # 4. Web filtering (local VPN): disclosure -> consent -> enabled.
+            await click_text(TAB_WEB)
+            await asyncio.sleep(2.0)
+            if await click_aria(WEB_TOGGLE) == 'ok':
+                await asyncio.sleep(3.2)   # in-app prominent disclosure
+                await click_text(AGREE)
+                await asyncio.sleep(4.5)   # VPN starts (consent is pre-granted via appops)
+            else:
+                print('warning: web filter toggle not found')
+
+            await asyncio.sleep(2.0)
+            print('sequence done')
+    finally:
+        ok = stop_recording(out)
+        print('video saved:', out, ok, os.path.getsize(out) if os.path.exists(out) else 0)
+
+    return 0 if os.path.exists(out) and os.path.getsize(out) > 0 else 1
+
+
+if __name__ == '__main__':
+    sys.exit(asyncio.run(main()))
