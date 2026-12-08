@@ -80,6 +80,26 @@ def dismiss_anr():
     return True
 
 
+def wait_for_android_text(needle, timeout=30):
+    """Block until the *native* screen shows `needle` (uiautomator dump).
+
+    The CI emulator takes several seconds to paint the Accessibility settings
+    screen; without this wait the recording shows a blank white page instead of
+    the KidGuard toggle that the declaration has to prove.
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            adb('shell', 'uiautomator', 'dump', REMOTE_XML, check=False)
+            xml = adb('shell', 'cat', REMOTE_XML, check=False)
+            if needle in xml:
+                return True
+        except Exception:
+            pass
+        time.sleep(1.2)
+    return False
+
+
 def start_recording():
     """Start screenrecord natively (no --size: scaling squashes the frame)."""
     proc = subprocess.Popen(
@@ -203,29 +223,38 @@ async def main():
             await asyncio.sleep(2.5)
             rec = start_recording()
 
-            # 1. Onboarding: walk to the consent page and pause on it.
+            # 1. Onboarding: walk to the consent page and hold on it. The page
+            #    titles are checked (not just a sleep) because a click can land
+            #    while React is still swapping the page out.
             await click_text(NEXT)
-            await asyncio.sleep(2.4)
+            await wait_for("document.body.innerText.indexOf(%s) !== -1" % json.dumps('ما لا يفعله'), 12)
+            await asyncio.sleep(2.0)
             await click_text(NEXT)
-            await asyncio.sleep(3.2)       # "Consent and disclosure" page stays visible
+            if not await wait_for("document.body.innerText.indexOf(%s) !== -1" % json.dumps('إفصاح'), 8):
+                await click_text(NEXT)
+                await wait_for("document.body.innerText.indexOf(%s) !== -1" % json.dumps('إفصاح'), 8)
+            await asyncio.sleep(5.0)       # "Consent and disclosure" page stays readable
             await click_text(GOT_IT)
             await asyncio.sleep(1.8)
 
             # 2. Protection center.
             await click_text(TAB_APPS)
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(2.2)
 
             # 3. Accessibility: the card lives in the Gate tab.
             await click_text(TAB_GATE)
-            await asyncio.sleep(2.2)
+            await asyncio.sleep(2.4)
             if await click_text(OPEN_A11Y) == 'ok':
-                await asyncio.sleep(3.4)   # in-app prominent disclosure
+                await asyncio.sleep(6.5)   # in-app prominent disclosure, long enough to read
                 await click_text(AGREE)
-                await asyncio.sleep(3.0)   # KidGuard opens Android Accessibility settings
+                # Wait for the real Accessibility list (not a blank frame) before
+                # flipping the service on, so the "KidGuard — On" row is filmed.
+                wait_for_android_text('Accessibility')
+                await asyncio.sleep(2.0)
                 adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services',
                     A11Y_COMPONENT, check=False)
                 adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1', check=False)
-                await asyncio.sleep(3.5)   # toggle visibly on
+                await asyncio.sleep(5.0)   # row flips to "KidGuard  On"
                 adb('shell', 'input', 'keyevent', '4', check=False)  # BACK to the app
                 await asyncio.sleep(3.0)   # card flips to "service is on"
             else:
@@ -236,13 +265,13 @@ async def main():
             await click_text(TAB_WEB)
             await asyncio.sleep(2.4)
             if await click_aria(WEB_TOGGLE) == 'ok':
-                await asyncio.sleep(3.4)   # in-app prominent disclosure
+                await asyncio.sleep(6.5)   # in-app prominent disclosure, long enough to read
                 await click_text(AGREE)
-                await asyncio.sleep(5.0)   # VPN starts (consent is pre-granted via appops)
+                await asyncio.sleep(5.5)   # VPN starts (consent is pre-granted via appops)
             else:
                 print('warning: web filter toggle not found')
 
-            await asyncio.sleep(2.5)
+            await asyncio.sleep(4.5)       # hold on the enabled state + VPN key in status bar
             print('sequence done')
     finally:
         ok = stop_recording(out) if rec else False
