@@ -9,6 +9,7 @@ import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryProductDetailsResult;
 import com.android.billingclient.api.QueryPurchasesParams;
 import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.getcapacitor.JSArray;
@@ -38,6 +39,7 @@ public class KidGuardBillingPlugin extends Plugin {
                     .setListener(listener != null ? listener : (billingResult, purchases) -> { })
                     .enablePendingPurchases(
                             PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+                    .enableAutoServiceReconnection()
                     .build();
         }
         return client;
@@ -120,8 +122,10 @@ public class KidGuardBillingPlugin extends Plugin {
                             .setProductId(LIFETIME).setProductType(BillingClient.ProductType.INAPP).build());
             c.queryProductDetailsAsync(
                     QueryProductDetailsParams.newBuilder().setProductList(products).build(),
-                    (result, detailsList) -> {
+                    (result, queryResult) -> {
                         JSArray arr = new JSArray();
+                        List<ProductDetails> detailsList = queryResult != null
+                                ? queryResult.getProductDetailsList() : null;
                         if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && detailsList != null) {
                             for (ProductDetails d : detailsList) {
                                 JSObject item = new JSObject();
@@ -170,7 +174,9 @@ public class KidGuardBillingPlugin extends Plugin {
                             .setProductId(planId).setProductType(type).build());
             c.queryProductDetailsAsync(
                     QueryProductDetailsParams.newBuilder().setProductList(products).build(),
-                    (result, detailsList) -> {
+                    (result, queryResult) -> {
+                        List<ProductDetails> detailsList = queryResult != null
+                                ? queryResult.getProductDetailsList() : null;
                         if (result.getResponseCode() != BillingClient.BillingResponseCode.OK
                                 || detailsList == null || detailsList.isEmpty()) {
                             call.reject("Product not available: " + planId);
