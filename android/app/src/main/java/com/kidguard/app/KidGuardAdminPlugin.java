@@ -46,7 +46,9 @@ public class KidGuardAdminPlugin extends Plugin {
         intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin());
         intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
                 "يُستخدم فقط لقفل الشاشة عند طلب الوالد. لا يمسح البيانات ولا يغيّر كلمة المرور.");
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // No FLAG_ACTIVITY_NEW_TASK: DeviceAdminAdd refuses/aborts new-task
+        // launches ("Cannot start ADD_DEVICE_ADMIN as a new task" on the
+        // emulator), which silently killed the activation dialog in QA.
         getContext().startActivity(intent);
         call.resolve();
     }

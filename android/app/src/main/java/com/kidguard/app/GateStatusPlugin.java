@@ -1,5 +1,6 @@
 package com.kidguard.app;
 
+import android.content.ComponentName;
 import android.content.Intent;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
@@ -22,8 +23,24 @@ public class GateStatusPlugin extends Plugin {
         } catch (Exception e) {
             enabled = null;
         }
+        // Compare PARSED components, not substrings: the secure setting may
+        // store the fully-qualified class name
+        // ("com.kidguard.app/com.kidguard.app.AppGateService", as written by
+        // adb/settings tooling) instead of the short flattened form, and a
+        // substring check for the short form then reports OFF forever while
+        // the service is actually bound and blocking.
+        boolean on = false;
+        if (enabled != null) {
+            for (String flat : enabled.split(":")) {
+                ComponentName cn = ComponentName.unflattenFromString(flat.trim());
+                if (cn != null && expected.equals(cn.flattenToShortString())) {
+                    on = true;
+                    break;
+                }
+            }
+        }
         JSObject r = new JSObject();
-        r.put("enabled", enabled != null && enabled.contains(expected));
+        r.put("enabled", on);
         call.resolve(r);
     }
 

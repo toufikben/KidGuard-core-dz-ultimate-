@@ -33,6 +33,7 @@ import { hashPin } from '../services/SecurityUtils';
 import { privacyDataService } from '../services/PrivacyDataService';
 import { SmsService } from '../services/SmsService';
 import { EmailService } from '../services/EmailService';
+import { shareText } from '../services/NativeShareService';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -140,11 +141,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleExportData = async () => {
     const payload = JSON.stringify(await privacyDataService.exportData(), null, 2);
+    const filename = `kidguard-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+    if (Capacitor.isNativePlatform()) {
+      // A blob: download inside the Android WebView silently goes nowhere
+      // (no DownloadListener), yet the old code claimed the file was saved.
+      // Use the native share sheet and report honestly from its result.
+      const ok = await shareText('KidGuard', payload, filename);
+      setPrivacyStatus(
+        ok
+          ? lang === 'ar'
+            ? 'تم تجهيز ملف التصدير المنقّح ومشاركته.'
+            : 'The redacted export was prepared and shared.'
+          : lang === 'ar'
+            ? 'تعذّرت مشاركة ملف التصدير — لم يُحفظ شيء.'
+            : 'Could not share the export — nothing was saved.'
+      );
+      return;
+    }
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `kidguard-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.download = filename;
     anchor.click();
     URL.revokeObjectURL(url);
     setPrivacyStatus(lang === 'ar' ? 'تم تجهيز ملف التصدير المنقّح وحفظه على جهازك.' : 'The redacted export was prepared and saved on this device.');

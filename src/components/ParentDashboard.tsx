@@ -239,6 +239,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         activeIncident={activeIncident}
         childName={alertPolicy.childName}
         lang={lang}
+        onStartIncident={onStartIncident}
+        onRequestCheckIn={onRequestCheckIn}
       />
 
       {/* 2. Kid Status Overview Card */}

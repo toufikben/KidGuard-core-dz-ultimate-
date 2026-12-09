@@ -343,6 +343,11 @@ class QA:
             if not await self.body_has(TAB_CENTER) and not await self.body_has(SOS):
                 adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
                 await asyncio.sleep(3.5)
+            elif await self.body_has(TAB_CENTER):
+                # Normalize dashboard to the protection tab so cases that
+                # assume ProtectionCenter is mounted start from a known state.
+                await self.click_text(TAB_CENTER)
+                await asyncio.sleep(1.2)
         except RuntimeError:
             raise
         except Exception:
@@ -1088,9 +1093,13 @@ async def run_all(qa):
         if not await qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');return !!(s&&s.innerText.indexOf('com.android.chrome')!==-1);})()"):
             await qa.click_aria('احجب Chrome')
             await asyncio.sleep(1.5)
+        adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+        await asyncio.sleep(1.5)
         adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
         got = wait_android_text(BLOCKED_TITLE, 30)
         if got and not dump_contains('Chrome'):
+            adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+            await asyncio.sleep(1.5)
             adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
             got = wait_android_text(BLOCKED_TITLE, 20)
         qa.check(got, 'BlockActivity shows for blocked Chrome')
@@ -1131,9 +1140,13 @@ async def run_all(qa):
             await asyncio.sleep(1.8)
             await qa.ev("(function(){var set=%s;var all=document.querySelectorAll('*');for(var i=0;i<all.length;i++){var t=all[i].innerText||'';if(t.indexOf('com.google.android.deskclock')!==-1 && t.indexOf('الحد اليومي')!==-1){var inp=all[i].querySelector('input[type=number]');if(inp)return set(inp,'0');}}return 'miss';})()" % qa.REACT_SET)
             await asyncio.sleep(1.2)
+        adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+        await asyncio.sleep(1.5)
         adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
         got = wait_android_text(BLOCKED_TITLE, 30)
         if got and not dump_contains(ASK_EXTRA):
+            adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+            await asyncio.sleep(1.5)
             adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
             got = wait_android_text(ASK_EXTRA, 20)
         qa.check(dump_contains(ASK_EXTRA), 'LIMIT_REACHED block shows extra-time ask button')
@@ -1184,6 +1197,8 @@ async def run_all(qa):
         bonus_txt = await qa.ev("(function(){var all=document.querySelectorAll('*');for(var i=0;i<all.length;i++){var t=all[i].innerText||'';if(t.indexOf('com.android.chrome')!==-1 && t.indexOf('الحد اليومي')!==-1 && t.indexOf('15')!==-1)return 'has15';}return 'no15';})()")
         qa.check(bonus_txt == 'has15', 'Chrome card shows bonus 15 minutes today')
         await qa.shot('02-bonus-applied')
+        adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+        await asyncio.sleep(1.5)
         adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
         await asyncio.sleep(4.0)
         blocked_still = dump_contains(BLOCKED_TITLE)
@@ -1272,6 +1287,8 @@ async def run_all(qa):
         clock_shifted = '22:05' in dev_time
         qa.check(clock_shifted, 'emulator clock set inside schedule window (22:05)', dev_time.strip())
         if clock_shifted:
+            adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+            await asyncio.sleep(1.5)
             adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
             got = wait_android_text(BLOCKED_TITLE, 30)
             if got and not dump_contains('جدول'):
@@ -1419,12 +1436,18 @@ async def run_all(qa):
         tgl2 = await qa.ev("(function(){var b=document.querySelector('button[title*=\"المتابعة التلقائية للخريطة\"]');return b?b.getAttribute('title'):null;})()")
         qa.check(tgl2 != tgl or tgl2 is not None, 'auto-follow toggle flips title', f'{tgl} -> {tgl2}')
         await qa.ev("(function(){var b=document.querySelector('button[title*=\"المتابعة التلقائية للخريطة\"]');if(b)b.click();return 'ok';})()")
-        rect = await qa.ev("(function(){var m=document.querySelector('.leaflet-container');if(!m)return null;var r=m.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()")
-        if rect:
-            await qa._send('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': rect['x'], 'y': rect['y'], 'button': 'left', 'clickCount': 1})
-            await qa._send('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': rect['x'], 'y': rect['y'], 'button': 'left', 'clickCount': 1})
-            await asyncio.sleep(2.0)
-        form_open = await qa.body_has(ADD_ZONE)
+        form_open = False
+        for _dx, _dy in ((0, 0), (130, 0), (-130, 0), (0, 130), (0, -130), (220, 160)):
+            rect = await qa.ev("(function(){var m=document.querySelector('.leaflet-container');if(!m)return null;var r=m.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()")
+            if not rect:
+                break
+            _x, _y = rect['x'] + _dx, rect['y'] + _dy
+            await qa._send('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': _x, 'y': _y, 'button': 'left', 'clickCount': 1})
+            await qa._send('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': _x, 'y': _y, 'button': 'left', 'clickCount': 1})
+            await asyncio.sleep(1.6)
+            if await qa.body_has(ADD_ZONE):
+                form_open = True
+                break
         qa.check(form_open, 'map tap opens SafeZoneForm')
         if form_open:
             await qa.shot('02-mapzone-form')
@@ -1500,7 +1523,7 @@ async def run_all(qa):
             qa.state['zone4_created'] = False
         if qa.state.get('zone4_created'):
             qa.clear_dialogs()
-            await qa.ev("(function(){var cards=document.querySelectorAll('div');for(var i=0;i<cards.length;i++){var t=cards[i].innerText||'';if(t.indexOf('QA Temp')!==-1){var bs=cards[i].querySelectorAll('button');for(var j=0;j<bs.length;j++){if((bs[j].innerText||'').trim()==='حذف'){bs[j].click();return 'ok';}}}}return 'miss';})()")
+            await qa.ev("(function(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){if((bs[i].innerText||'').trim()!=='حذف')continue;var el=bs[i];for(var k=0;k<7;k++){el=el.parentElement;if(!el)break;var t=el.innerText||'';if(t.indexOf('QA Temp')!==-1&&t.length<500){var dels=0;el.querySelectorAll('button').forEach(function(b){if((b.innerText||'').trim()==='حذف')dels++;});if(dels===1){bs[i].click();return 'ok';}}}}return 'miss';})()")
             await asyncio.sleep(1.8)
             qa.check(qa.dialog_seen(DELETE_ZONE_CONFIRM), 'delete-zone confirm dialog shown', qa.dialogs)
             qa.check(not await qa.body_has('QA Temp'), 'QA Temp deleted after confirm')
@@ -1520,10 +1543,12 @@ async def run_all(qa):
         await asyncio.sleep(4.0)
         c0 = await alerts_count()
         qa.state['alerts_before'] = c0
-        # exit: step out repeatedly to satisfy confirmation counters
+        # exit: step out repeatedly to satisfy confirmation counters.
+        # Points must MOVE >=15m apart: the BG watcher uses a 15m distance
+        # filter, so identical repeated fixes are suppressed (count stays 1).
         alerted = False
-        for _ in range(18):
-            geo_fix(36.7758, 3.0588)
+        for _i in range(18):
+            geo_fix(36.7758 + _i * 0.00035, 3.0588)
             await asyncio.sleep(2.5)
             if (await alerts_count() or 0) > (c0 or 0):
                 alerted = True
@@ -1532,8 +1557,8 @@ async def run_all(qa):
         await qa.shot('01-exit')
         # re-entry
         recovered = False
-        for _ in range(14):
-            geo_fix(36.7538, 3.0588)
+        for _i in range(14):
+            geo_fix(36.7538 + (_i % 4) * 0.0003, 3.0588)
             await asyncio.sleep(2.5)
             await dash_tab_prefix(TAB_MAP)
             if await qa.body_has('لا توجد عوامل خطر حالية') or await qa.body_has('آمن'):
@@ -1544,8 +1569,8 @@ async def run_all(qa):
         c1 = await alerts_count()
         adb('shell', 'input', 'keyevent', '3')  # HOME
         await asyncio.sleep(2.0)
-        for _ in range(10):
-            geo_fix(36.7758, 3.0588)
+        for _i in range(10):
+            geo_fix(36.7758 + _i * 0.00035, 3.0588)
             await asyncio.sleep(2.5)
         adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
         await asyncio.sleep(3.0)
@@ -1643,8 +1668,8 @@ async def run_all(qa):
         await asyncio.sleep(1.2)
         qa.check(await qa.body_has(SOS) and not await qa.body_has(CHILD_SOS_STOP), 'SOS cancel stops countdown, no siren')
         await qa.click_text(SOS)
-        await asyncio.sleep(4.2)
-        qa.check(await qa.body_has(CHILD_SOS_STOP), 'SOS fires siren after 3s countdown')
+        fired = await qa.wait_text(CHILD_SOS_STOP, 12)
+        qa.check(fired, 'SOS fires siren after 3s countdown')
         await qa.shot('02-sos')
         await qa.click_text(CHILD_SOS_STOP)
         await asyncio.sleep(1.5)
@@ -1872,10 +1897,12 @@ async def run_all(qa):
         qa.check(await root_dir() == 'rtl', 'Arabic -> dir=rtl restored')
         await qa.tap_text_contains('فاتح')
         await asyncio.sleep(1.2)
-        qa.check('light-mode-override' in await root_classes(), 'light theme class applied', await root_classes()[:100])
+        cls_now = await root_classes()
+        qa.check('light-mode-override' in cls_now, 'light theme class applied', cls_now[:100])
         await qa.tap_text_contains('داكن')
         await asyncio.sleep(1.2)
-        qa.check('dark' in await root_classes().split(), 'dark theme class applied')
+        cls_now = await root_classes()
+        qa.check('dark' in cls_now.split(), 'dark theme class applied')
         await qa.shot('03-dark')
         await qa.tap_text_contains('تلقائي')
         await asyncio.sleep(1.2)

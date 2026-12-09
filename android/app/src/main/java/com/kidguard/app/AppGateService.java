@@ -1,7 +1,9 @@
 package com.kidguard.app;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.ActivityOptions;
 import android.app.AppOpsManager;
+import android.app.PendingIntent;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
@@ -311,10 +313,23 @@ public class AppGateService extends AccessibilityService {
         intent.putExtra("pkg", pkg);
         intent.putExtra("reason", reason);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startActivity(intent, null);
-        } else {
-            startActivity(intent);
+            // Android 14 BAL: a background service start can be silently
+            // suppressed (observed in emulator QA: BAL_BLOCK, launcher shown
+            // instead of the block screen). Launch through a PendingIntent
+            // with the background-start opt-out so the block screen reliably
+            // appears when a child opens a blocked app.
+            try {
+                ActivityOptions opts = ActivityOptions.makeBasic();
+                opts.setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                PendingIntent pi = PendingIntent.getActivity(this, pkg.hashCode(), intent,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT,
+                        opts.toBundle());
+                pi.send();
+                return;
+            } catch (Throwable ignored) { }
         }
+        startActivity(intent);
     }
 
     @Override

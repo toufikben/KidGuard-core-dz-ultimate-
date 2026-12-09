@@ -18,6 +18,8 @@ interface ResponseCenterProps {
   activeIncident: ProtectionIncident | null;
   childName: string;
   lang: Language;
+  onStartIncident?: () => void;
+  onRequestCheckIn?: () => void;
 }
 
 const COPY = {
@@ -39,6 +41,8 @@ const COPY = {
     openMaps: 'فتح في الخرائط',
     safety: 'تعليمات السلامة',
     exportTimeline: 'تصدير خط الحادثة',
+    startIncident: 'بدء حادثة يدويًا',
+    requestCheckIn: 'طلب تحقق الآن',
     statusIncident: 'حادثة نشطة',
     statusNormal: 'لا حادثة',
     shareNote: 'تنبيه: هذه مشاركة يدوية لآخر موقع محفوظ وليست تتبعًا حيًا.',
@@ -72,6 +76,8 @@ const COPY = {
     openMaps: 'Ouvrir dans la carte',
     safety: 'Consignes de sécurité',
     exportTimeline: 'Exporter la chronologie',
+    startIncident: 'Démarrer un incident manuellement',
+    requestCheckIn: 'Demander une vérification',
     statusIncident: 'Incident suivi',
     statusNormal: 'Suivi normal',
     shareNote: 'Attention : partage manuel d’une position enregistrée, pas un suivi en direct.',
@@ -104,6 +110,8 @@ const COPY = {
     openMaps: 'Open in maps',
     safety: 'Safety guidance',
     exportTimeline: 'Export incident timeline',
+    startIncident: 'Start incident manually',
+    requestCheckIn: 'Request check-in now',
     statusIncident: 'Incident monitoring',
     statusNormal: 'Normal monitoring',
     shareNote: 'Note: this is a manual share of a stored location, not live tracking.',
@@ -125,6 +133,8 @@ export const ResponseCenter: React.FC<ResponseCenterProps> = ({
   activeIncident,
   childName,
   lang,
+  onStartIncident,
+  onRequestCheckIn,
 }) => {
   const c = COPY[lang];
   const [shareStatus, setShareStatus] = useState('');
@@ -213,6 +223,32 @@ export const ResponseCenter: React.FC<ResponseCenterProps> = ({
           </span>
         )}
       </div>
+
+      {/* Manual incident / check-in entry points live here too: the urgent
+          incident panel only renders once an incident exists, so without
+          these the manual-start and check-in buttons were unreachable. */}
+      {!activeIncident && (onStartIncident || onRequestCheckIn) && (
+        <div className="flex flex-wrap gap-2">
+          {onRequestCheckIn && (
+            <button
+              type="button"
+              onClick={onRequestCheckIn}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-red-500/20 border border-red-400/40 text-red-100 text-xs font-bold hover:bg-red-500/30"
+            >
+              {c.requestCheckIn}
+            </button>
+          )}
+          {onStartIncident && (
+            <button
+              type="button"
+              onClick={onStartIncident}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-100 text-xs font-bold hover:bg-amber-500/30"
+            >
+              {c.startIncident}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button

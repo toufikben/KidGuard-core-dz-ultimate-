@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   AlertTriangle,
@@ -54,6 +54,12 @@ export const ChildView: React.FC<ChildViewProps> = ({
 
   const [sosCountdown, setSosCountdown] = useState<number | null>(null);
 
+  // The countdown must not restart on every parent re-render: App passes a
+  // fresh onTriggerSos identity per render (location/health updates), and
+  // depending on it reset the 1s timer forever, stalling SOS indefinitely.
+  const sosTriggerRef = useRef(onTriggerSos);
+  sosTriggerRef.current = onTriggerSos;
+
   useEffect(() => {
     let timer: number | undefined;
     if (sosCountdown !== null && sosCountdown > 0) {
@@ -61,11 +67,11 @@ export const ChildView: React.FC<ChildViewProps> = ({
         setSosCountdown(sosCountdown - 1);
       }, 1000);
     } else if (sosCountdown === 0) {
-      onTriggerSos();
+      sosTriggerRef.current();
       setSosCountdown(null);
     }
     return () => clearTimeout(timer);
-  }, [sosCountdown, onTriggerSos]);
+  }, [sosCountdown]);
 
   const handleStartSosCountdown = () => {
     setSosCountdown(3);
