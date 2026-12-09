@@ -223,32 +223,52 @@ class QA:
 
     # ---- CDP plumbing -------------------------------------------------------
     async def _connect_once(self):
-        deadline = time.time() + 90
-        page = None
-        while time.time() < deadline and page is None:
+        last_err = None
+        for _attempt in range(3):
             try:
-                with urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=5) as r:
-                    targets = json.loads(r.read())
-                pages = [t for t in targets if t.get('type') == 'page']
-                if pages:
-                    page = pages[0]
-            except Exception:
-                pass
-            if page is None:
-                time.sleep(2)
-        if page is None:
-            raise RuntimeError('WebView devtools never became reachable')
-        self.ws = await websockets.connect(page['webSocketDebuggerUrl'], max_size=64 * 1024 * 1024)
-        self.seq = 0
-        await self._send('Page.enable')
-        await self._send('Runtime.enable')
+                deadline = time.time() + 30
+                page = None
+                while time.time() < deadline and page is None:
+                    try:
+                        with urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=5) as r:
+                            targets = json.loads(r.read())
+                        pages = [t for t in targets if t.get('type') == 'page']
+                        if pages:
+                            page = pages[0]
+                    except Exception:
+                        pass
+                    if page is None:
+                        await asyncio.sleep(2)
+                if page is None:
+                    raise RuntimeError('WebView devtools never became reachable')
+                self.ws = await asyncio.wait_for(
+                    websockets.connect(page['webSocketDebuggerUrl'], max_size=64 * 1024 * 1024), timeout=20)
+                self.seq = 0
+                await self._send('Page.enable')
+                await self._send('Runtime.enable')
+                return
+            except Exception as e:
+                last_err = e
+                print('  [cdp] connect attempt failed:', str(e)[:140], flush=True)
+                try:
+                    if self.ws is not None:
+                        await self.ws.close()
+                except Exception:
+                    pass
+                self.ws = None
+                await asyncio.sleep(3)
+        raise RuntimeError(f'CDP connect failed after 3 attempts: {last_err}')
 
     async def _send(self, method, params=None):
         self.seq += 1
         my_id = self.seq
         await self.ws.send(json.dumps({'id': my_id, 'method': method, 'params': params or {}}))
         while True:
-            msg = json.loads(await self.ws.recv())
+            try:
+                raw = await asyncio.wait_for(self.ws.recv(), timeout=30)
+            except asyncio.TimeoutError:
+                raise RuntimeError('cdp-timeout: no CDP message for 30s (method=%s)' % method)
+            msg = json.loads(raw)
             if msg.get('method') == 'Page.javascriptDialogOpening':
                 p = msg.get('params', {})
                 self.dialogs.append({'type': p.get('type', ''), 'message': p.get('message', '')})
@@ -272,7 +292,7 @@ class QA:
         r = await self._send('Page.captureScreenshot', {'format': 'png'})
         return r.get('result', {}).get('data')
 
-    def _run(self, coro):
+    def _run(self, coro, timeout=180):
         # The CDP websocket lives on a dedicated loop thread so long blocking
         # sleeps in the main thread (PIN grace/lockout waits) cannot starve
         # websocket ping/pong and drop the connection mid-drive.
@@ -280,7 +300,7 @@ class QA:
             self.loop = asyncio.new_event_loop()
             t = threading.Thread(target=self._loop_runner, daemon=True)
             t.start()
-        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout=180)
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout=timeout)
 
     def _loop_runner(self):
         asyncio.set_event_loop(self.loop)
@@ -297,14 +317,14 @@ class QA:
             # A wedged CDP socket (concurrency/closed) must not kill the whole
             # drive: reconnect once and retry the same evaluation.
             msg = str(e)
-            if 'oncurren' in msg or 'losed' in msg or 'Connection' in msg:
+            if 'oncurren' in msg or 'losed' in msg or 'Connection' in msg or 'cdp-timeout' in msg:
                 print('  [cdp] reconnect after:', msg[:120], flush=True)
                 self.reconnect()
                 return self._run(self._eval(expr))
             raise
 
     def connect(self):
-        self._run(self._connect_once())
+        self._run(self._connect_once(), timeout=600)
 
     def reconnect(self):
         try:
