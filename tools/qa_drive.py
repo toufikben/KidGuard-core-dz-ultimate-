@@ -136,7 +136,7 @@ def wait_android_text(needle, timeout=25):
 
 def top_activity():
     out = adb('shell', 'dumpsys', 'activity', 'activities')
-    m = re.search(r'topResumedActivity=ActivityRecord\{[^}]*\s(\S+?)\}', out)
+    m = re.search(r'topResumedActivity=ActivityRecord\{[^}]*? ([\w.$]+/[\w.$]+)', out)
     return m.group(1) if m else ''
 
 
@@ -373,22 +373,40 @@ class QA:
             self.ws = None
 
     def reforward(self):
-        # Wait for the NEW process's devtools socket to exist, drop any stale
-        # port-9222 forward (adb forward silently keeps the old binding on
-        # some builds), then bind to the live socket.
-        deadline = time.time() + 90
+        # Wait for the NEW process's devtools socket, then bind 9222 and
+        # VERIFY by actually fetching /json. A failed bind (stale listener
+        # after --remove) is silent in adb output, so verify-and-retry here:
+        # rebind up to 6 times before giving up.
+        deadline = time.time() + 60
         while time.time() < deadline:
             pid = adb('shell', 'pidof', PKG).strip().split()
             if pid:
                 p = pid[0]
                 unix = adb('shell', 'cat', '/proc/net/unix')
                 if f'webview_devtools_remote_{p}' in unix:
-                    adb('forward', '--remove', 'tcp:9222')
-                    time.sleep(0.5)
-                    adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{p}')
-                    time.sleep(1.0)
-                    return True
-            time.sleep(2.0)
+                    for _try in range(6):
+                        adb('forward', '--remove', 'tcp:9222')
+                        time.sleep(0.4)
+                        adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{p}')
+                        time.sleep(0.7)
+                        try:
+                            with urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=3) as r:
+                                json.loads(r.read())
+                            return True
+                        except Exception:
+                            continue
+                    print('  [reforward] socket exists for pid %s but /json never answered; '
+                          'forwards=%s' % (p, adb('forward', '--list').replace('\n', ' | ')[:200]), flush=True)
+                    return False
+            time.sleep(1.5)
+        # Diagnostics: is the app even alive, and what does logcat say?
+        print('  [reforward] TIMEOUT pidof=%r activity=%s' % (
+            adb('shell', 'pidof', PKG).strip(), top_activity()), flush=True)
+        tail = adb('logcat', '-d', '-t', '150')
+        interesting = [l for l in tail.splitlines()
+                       if 'kidguard' in l.lower() or 'FATAL' in l or 'AndroidRuntime' in l]
+        for l in interesting[-25:]:
+            print('  [logcat]', l[:220], flush=True)
         return False
 
     def relaunch(self, wait_s=3.0):
