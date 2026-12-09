@@ -428,7 +428,11 @@ public class AppGateService extends AccessibilityService {
         // BadTokenException in emulator QA (3 of 4 attempts). API 30+ offers
         // createWindowContext for exactly this; below that, activity only.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
-        Context winCtx = createWindowContext(
+        android.hardware.display.DisplayManager dm =
+                (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+        android.view.Display disp = dm != null ? dm.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
+        if (disp == null) return false;
+        Context winCtx = createWindowContext(disp,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
         int reasonIdx = reasonIndex(reason);
         int dp = (int) getResources().getDisplayMetrics().density;

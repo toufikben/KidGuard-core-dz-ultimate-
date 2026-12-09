@@ -60,11 +60,32 @@ jobs:
           script: >-
             bash tools/promo_run.sh android/app/build/outputs/apk/debug/app-debug.apk promo-videos
 
+      - name: Record story videos on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none -memory 3072 -cores 4
+          script: >-
+            bash tools/story_run.sh android/app/build/outputs/apk/debug/app-debug.apk story-videos
+
       - name: Upload promo clips
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: promo-videos
           path: promo-videos/
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Upload story clips
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: story-videos
+          path: story-videos/
           retention-days: 30
           if-no-files-found: warn

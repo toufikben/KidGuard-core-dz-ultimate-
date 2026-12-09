@@ -51,15 +51,20 @@ python3 tools/promo_drive.py "$OUT"
 RC=$?
 
 # Cloud transcode: 9:16 pillarboxed 720x1280, H.264 CRF 28, faststart.
+command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
 transcode() {
-  local src="$1" dst="$2"
-  ffmpeg -y -v error -i "$src" -vf "scale=590:1280:force_original_aspect_ratio=increase,crop=590:1280,pad=720:1280:(ow-iw)/2:0:black,setsar=1" -c:v libx264 -preset veryfast -crf 28 -pix_fmt yuv420p -movflags +faststart -an "$dst"
+  ffmpeg -y -v error -i "$1" -vf "scale=590:1280:force_original_aspect_ratio=increase,crop=590:1280,pad=720:1280:(ow-iw)/2:0:black,setsar=1" -c:v libx264 -preset veryfast -crf 28 -pix_fmt yuv420p -movflags +faststart -an "$2"
 }
-transcode "$OUT/raw-a.mp4" "$OUT/promo-a-apps-blocking.mp4" || true
-transcode "$OUT/raw-b.mp4" "$OUT/promo-b-web-filtering.mp4" || true
-transcode "$OUT/raw-c.mp4" "$OUT/promo-c-safe-zones.mp4" || true
-transcode "$OUT/raw-d.mp4" "$OUT/promo-d-schedules-limits.mp4" || true
-rm -f "$OUT"/raw-*.mp4
+for pair in "raw-a.mp4 promo-a-apps-blocking.mp4" "raw-b.mp4 promo-b-web-filtering.mp4" "raw-c.mp4 promo-c-safe-zones.mp4" "raw-d.mp4 promo-d-schedules-limits.mp4"; do
+  set -- $pair
+  if transcode "$OUT/$1" "$OUT/$2"; then
+    rm -f "$OUT/$1"
+  else
+    echo "WARN transcode failed for $1 - keeping raw recording as $2"
+    cp "$OUT/$1" "$OUT/$2" 2>/dev/null || true
+    rm -f "$OUT/$1"
+  fi
+done
 
 for f in "$OUT"/*.mp4; do
   echo "--- $f"
