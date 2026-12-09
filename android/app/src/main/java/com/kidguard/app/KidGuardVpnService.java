@@ -199,6 +199,7 @@ public class KidGuardVpnService extends VpnService {
         final Object outLock = new Object();
         ByteBuffer packet = ByteBuffer.allocate(32767);
         Set<String> blocked = loadBlockedDomains();
+        long blockedLoadedAt = System.currentTimeMillis();
         boolean safeSearchEnabled = false;
         String safeSearchMode = "OFF";
         JSONObject policyForSafe = readPolicy();
@@ -239,6 +240,24 @@ public class KidGuardVpnService extends VpnService {
                     if (dstPort == 53 && upstream != null) {
                         byte[] payload = Arrays.copyOfRange(raw, udp + 8, raw.length);
                         String name = extractDnsName(payload);
+                        // Refresh the cached policy periodically: domains added
+                        // in the dashboard while the tunnel is up must start
+                        // being sinkholed without a tunnel restart (QA-verified
+                        // stale-cache bug). Encrypted-prefs reads are not free,
+                        // hence the 2s throttle instead of per-packet loads.
+                        long nowMs = System.currentTimeMillis();
+                        if (nowMs - blockedLoadedAt > 2000) {
+                            blocked = loadBlockedDomains();
+                            blockedLoadedAt = nowMs;
+                            JSONObject pol = readPolicy();
+                            if (pol != null) {
+                                JSONObject wf = pol.optJSONObject("webFilter");
+                                if (wf != null) {
+                                    safeSearchEnabled = wf.optBoolean("safeSearch", false);
+                                    safeSearchMode = wf.optString("mode", "OFF");
+                                }
+                            }
+                        }
                         if (name != null && isBlocked(name, blocked)) {
                             byte[] response = nxdomain(payload);
                             if (response != null) {

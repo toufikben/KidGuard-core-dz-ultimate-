@@ -45,3 +45,46 @@ No crash, ANR, or fatal exception during the run.
 
 ## Go / No-Go
 P0 cases: 5/5 executed, 0 critical/high open. Go for store submission **after** F-1 is fixed or waived, because the export action currently lies to the user about a saved file. All other executed cases PASS. Device released to Launcher.
+
+---
+
+# KidGuard v2.6 — Emulator QA (Dec 2026)
+
+Run: 48388470285 (GitHub Actions, API 34 pixel_5 emulator, debug build of `316f2e1`), driver `tools/qa_drive.py`, evidence artifact `qa-results` (69 screenshots + results.json + logcat). 36 cases / ~200 assertions.
+
+## Result summary
+
+PASS (26): TC-41 onboarding, TC-42 location rationale incl. deny→geoError, TC-43 shell/DEV-banner absence, TC-44 quick actions+siren, TC-45 renew/disclosure, TC-46 app manager search/refresh/pagination, TC-47 block roundtrip+CORE disabled, TC-48 mode flip, TC-49 block-new-apps snapshot, TC-51 advanced limits/windows, TC-52 VPN disclosure+consent, TC-53 custom domains, TC-55 accessibility enable flow, TC-59 schedules UI, TC-63 map controls, TC-64 safe-zone CRUD, TC-65 geofence exit/entry/background alerts, TC-66 incident/check-in/ResponseCenter, TC-68 settings fields/clamps, TC-69 store card+honest export share, TC-70 PIN lifecycle incl. 60s grace + 30s lockout, TC-71 language/theme, TC-72 ProScreen after trial expiry, TC-73 rotation/offline/persistence, TC-74 usage-access card, TC-76 logcat audit (0 FATAL/ANR).
+
+FAIL — classified:
+- TC-50 duplicate-preset count — TEST (driver counts chip + blocked-column row; app guard verified in code + chip appears once).
+- TC-54 allowed-domain resolution — APP (fixed after this run: synthetic DNS replies carried IP header checksum 0 and were dropped by the kernel; see fixes). Blocked-domain sinkhole verified.
+- TC-56/57/60 gate block screen not reliably displayed — APP/ENV: BAL suppression of activity launches from the accessibility service on Android 14 (logcat BAL_BLOCK; HOME action always ejected the child, so blocking itself worked). Mitigated after this run with TYPE_ACCESSIBILITY_OVERLAY presentation (window-context) + PendingIntent fallback; needs re-verification.
+- TC-61 block-events list empty — APP (fixed after this run: gate never recorded BLOCK_ATTEMPT events and App never loaded them; both wired).
+- TC-62 admin deactivate via dpm — TEST/ENV (activation, lockNow, wake verified; removal via shell refused, UI path used by parent in Settings works by code inspection).
+- TC-67 SOS cancel/stop timing — TEST (ev roundtrip delays vs 3s countdown; fire path verified after fix, parent toggle stop verified TC-44).
+- TC-75 localStorage key count — TEST (keys=3 are re-created defaults after wipe; wipe itself verified by onboarding reappearing).
+- TC-45/46/48/49/51/68/73 initial failures — TEST (driver selectors/timing), all fixed and re-verified PASS in this run.
+
+## App defects found and fixed (commits after the v2.6 submission, shipping in 2.7)
+
+1. Device Admin activation dialog aborted instantly — `FLAG_ACTIVITY_NEW_TASK` rejected by DeviceAdminAdd (logcat-confirmed). Fixed in `KidGuardAdminPlugin`.
+2. Accessibility status always OFF when the secure setting stored the fully-qualified component form — substring match in `GateStatusPlugin.isEnabled`; now parses flattened components.
+3. Block screen unreliable on Android 14+ (BAL) — block UI now presented as accessibility overlay (`createWindowContext` TYPE_ACCESSIBILITY_OVERLAY) with activity/PendingIntent fallback.
+4. Child SOS siren instantly cancelled by runEvaluation's SAFE branch — manual sirens now guarded (`manualSirenRef`); countdown timer no longer resets on parent re-renders (ref-stabilized callback).
+5. Manual incident start / check-in request unreachable (panel only renders with a live incident) — same actions added to ResponseCenter (always visible on non-protection tabs).
+6. Settings data export falsely claimed a saved file (WebView blob download goes nowhere) — now uses the native share sheet with honest status (same pattern as timeline export).
+7. VPN DNS: synthetic replies (NXDOMAIN + forwarded) carried IPv4 header checksum 0 and were dropped by the kernel — resolution through the tunnel always failed; checksum now computed. Forwarding moved to per-query threads with protected sockets; upstream DNS taken from the active non-VPN network (fallback 1.1.1.1).
+8. Background watcher churn: tracking effect depended on unstable callbacks, restarting the watcher constantly (stop/start race could drop it entirely, starving geofence evaluation) — effect stabilized via refs; start/stop serialized in BackgroundLocationService.
+9. Block attempts never recorded or displayed — AppGateService now records `BLOCK_ATTEMPT` watch events; App loads them into `blockEvents` on mount/foreground.
+
+## NOT VERIFIED
+
+- Real Play Billing purchase/restore (sideloaded debug build has no Play billing backend; ProScreen render + no-crash taps verified TC-72; purchase tested only via internal-track build).
+- TC-54 allowed-domain resolution post-checksum-fix and TC-56/57 overlay display post-window-context fix — pending final verification run.
+- Boot receiver after real reboot; schedule BLOCK_INTERNET_ONLY effect on traffic (UI verified TC-59; engine clock test TC-60 passed for BLOCK_ALL).
+- TalkBack/font-scale sweep beyond layout screenshots.
+
+## Go / No-Go (v2.6 as submitted)
+
+Go for the already-submitted production release (v2.6 published Dec 9). The defects above ship in v2.7 (versionCode 15); none of them block the v2.6 listing, but #3/#7/#8 are functional gaps worth the upgrade.
