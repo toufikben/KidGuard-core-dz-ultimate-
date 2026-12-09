@@ -59,7 +59,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none -memory 3072 -cores 4
           script: >-
             bash tools/store_video.sh android/app/build/outputs/apk/debug/app-debug.apk store-assets/video/kidguard-demo.mp4
 

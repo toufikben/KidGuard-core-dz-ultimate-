@@ -23,6 +23,10 @@ adb shell settings put global animator_duration_scale 0
 adb shell settings put system window_animation_scale 0
 adb shell settings put system transition_animation_scale 0
 adb shell settings put system animator_duration_scale 0
+# On a shared runner the emulator's launcher can miss a frame budget and throw
+# its "isn't responding" dialog *above* the app, hiding the very disclosure
+# screens the clip exists to show. This suppresses those system dialogs.
+adb shell settings put global hide_error_dialogs 1
 
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true

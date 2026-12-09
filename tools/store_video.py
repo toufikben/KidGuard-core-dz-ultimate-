@@ -310,9 +310,9 @@ async def main():
             # long-running service is user-visible: pull down the shade and let
             # the permanent notification be read.
             adb('shell', 'cmd', 'statusbar', 'expand-notifications', check=False)
-            await asyncio.sleep(3.5)
+            await asyncio.sleep(3.0)
             adb('shell', 'cmd', 'statusbar', 'collapse', check=False)
-            await asyncio.sleep(1.2)
+            await asyncio.sleep(1.0)
 
             # 5. A blocked app is opened and the native block screen appears --
             #    the last item the Accessibility declaration asks for.
@@ -332,7 +332,7 @@ async def main():
                 await asyncio.sleep(3.0)
                 adb(*launch, check=False)
                 await asyncio.sleep(4.5)        # gate overlay appears over the app
-                await asyncio.sleep(3.5)        # hold so the block screen is legible
+                await asyncio.sleep(3.0)        # hold so the block screen is legible
             else:
                 print('warning: no launchable app row found to block')
 
