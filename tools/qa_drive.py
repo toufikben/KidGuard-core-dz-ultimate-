@@ -311,13 +311,15 @@ class QA:
 
     # sync wrappers (single-threaded driver; each call spins the loop briefly)
     def ev(self, expr):
+        if self.ws is None:
+            self.reconnect()
         try:
             return self._run(self._eval(expr))
         except Exception as e:
             # A wedged CDP socket (concurrency/closed) must not kill the whole
             # drive: reconnect once and retry the same evaluation.
             msg = str(e)
-            if 'oncurren' in msg or 'losed' in msg or 'Connection' in msg or 'cdp-timeout' in msg:
+            if 'oncurren' in msg or 'losed' in msg or 'Connection' in msg or 'cdp-timeout' in msg or 'NoneType' in msg:
                 print('  [cdp] reconnect after:', msg[:120], flush=True)
                 self.reconnect()
                 return self._run(self._eval(expr))
@@ -336,10 +338,23 @@ class QA:
         self.connect()
 
     def reforward(self):
-        pid = adb('shell', 'pidof', PKG).strip().split()
-        if pid:
-            adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{pid[0]}')
-            time.sleep(1.5)
+        # Wait for the NEW process's devtools socket to exist, drop any stale
+        # port-9222 forward (adb forward silently keeps the old binding on
+        # some builds), then bind to the live socket.
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            pid = adb('shell', 'pidof', PKG).strip().split()
+            if pid:
+                p = pid[0]
+                unix = adb('shell', 'cat', '/proc/net/unix')
+                if f'webview_devtools_remote_{p}' in unix:
+                    adb('forward', '--remove', 'tcp:9222')
+                    time.sleep(0.5)
+                    adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{p}')
+                    time.sleep(1.0)
+                    return True
+            time.sleep(2.0)
+        return False
 
     def relaunch(self, wait_s=3.0):
         adb('shell', 'am', 'force-stop', PKG)
