@@ -160,10 +160,12 @@ class QA:
         self.state = {}
         self.loop = None
         self._dead = False
+        self._healed_in_case = False
 
     # ---- case bookkeeping -------------------------------------------------
     def begin(self, cid, title, prio='P1'):
         self.finish_case()
+        self._healed_in_case = False
         self.case = {'id': cid, 'title': title, 'priority': prio, 'status': 'PASS',
                      'asserts': [], 'evidence': [], 'error': None}
         self.case_dir = os.path.join(self.out, cid)
@@ -225,9 +227,12 @@ class QA:
     # ---- CDP plumbing -------------------------------------------------------
     async def _connect_once(self):
         last_err = None
-        for _attempt in range(3):
+        for _attempt in range(2):
             try:
-                deadline = time.time() + 30
+                # Re-bind the forward on EVERY attempt: a stale/dead binding
+                # on 9222 makes /json unreachable no matter how long we poll.
+                self.reforward()
+                deadline = time.time() + 25
                 page = None
                 while time.time() < deadline and page is None:
                     try:
@@ -317,20 +322,36 @@ class QA:
 
     # sync wrappers (single-threaded driver; each call spins the loop briefly)
     def ev(self, expr):
-        if self.ws is None or self._dead:
+        if (self.ws is None or self._dead) and not self._healed_in_case:
+            self._healed_in_case = True
             self.reconnect()
+        if self.ws is None or self._dead:
+            raise RuntimeError('cdp-dead: socket dead and heal already spent in this case')
         try:
             return self._run(self._eval(expr))
         except Exception as e:
             # A wedged CDP socket must not kill the whole drive: reconnect
-            # once and retry the same evaluation.
+            # once (per case) and retry the same evaluation.
             errtxt = type(e).__name__ + ' ' + str(e)
-            if any(t in errtxt for t in ('oncurren', 'losed', 'Connection', 'cdp-timeout', 'NoneType', 'TimeoutError')):
+            if not self._healed_in_case and any(t in errtxt for t in ('oncurren', 'losed', 'Connection', 'cdp-timeout', 'NoneType', 'TimeoutError')):
                 print('  [cdp] reconnect after:', errtxt[:120], flush=True)
+                self._healed_in_case = True
                 self._dead = True
                 self.reconnect()
+                if self.ws is None or self._dead:
+                    raise RuntimeError('cdp-dead: reconnect after error failed')
                 return self._run(self._eval(expr))
             raise
+
+    def require_alive(self):
+        """Fail the case loudly when CDP is dead instead of letting
+        body_has() return False forever and vacuously PASS absence checks."""
+        if self.ws is None or self._dead:
+            if not self._healed_in_case:
+                self._healed_in_case = True
+                self.reconnect()
+        if self.ws is None or self._dead:
+            raise RuntimeError('cdp-dead: reconnect failed at case start')
 
     def connect(self):
         self._run(self._connect_once(), timeout=600)
@@ -375,7 +396,10 @@ class QA:
         time.sleep(1.0)
         adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
         time.sleep(wait_s)
+        pid_now = adb('shell', 'pidof', PKG).strip()
+        print('  [relaunch] pid=%r activity=%s' % (pid_now, top_activity()), flush=True)
         self.reconnect()
+        print('  [relaunch] ws=%s dead=%s' % ('up' if self.ws else 'NONE', self._dead), flush=True)
 
     def reload(self, wait_s=2.5):
         self._run(self._send('Page.reload'))
@@ -385,6 +409,10 @@ class QA:
     def body_has(self, text):
         try:
             return bool(self.ev("document.body && document.body.innerText.indexOf(%s) !== -1" % json.dumps(text)))
+        except RuntimeError as e:
+            if 'cdp-dead' in str(e):
+                raise
+            return False
         except Exception:
             return False
 
@@ -567,6 +595,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-41
     qa.begin('TC-41', 'Fresh install: onboarding 3 pages + back/next/gotIt + persistence', 'P0')
     try:
+        qa.require_alive()
         qa.wait_text('ما يفعله التطبيق', 30)
         qa.check(qa.body_has('ما يفعله التطبيق'), 'page1 title visible')
         qa.shot('01-p1')
@@ -597,6 +626,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-42
     qa.begin('TC-42', 'Location rationale modal: later / deny -> geoError / allow', 'P0')
     try:
+        qa.require_alive()
         adb('shell', 'pm', 'revoke', PKG, 'android.permission.ACCESS_FINE_LOCATION')
         adb('shell', 'pm', 'revoke', PKG, 'android.permission.ACCESS_COARSE_LOCATION')
         qa.relaunch(3.0)
@@ -638,6 +668,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-43
     qa.begin('TC-43', 'Shell: banners, dev-only sim banner absent, role roundtrip pre-PIN', 'P0')
     try:
+        qa.require_alive()
         qa.check(qa.body_has('خدمة الموقع المحلية'), 'native bg-tracking status line present')
         qa.check(not qa.body_has('اختبار ومحاكاة الخروج من المنطقة الآمنة'), 'DEV simulation banner absent in production build')
         qa.check(not qa.body_has('محاكاة: الطفل داخل المنطقة الآمنة'), 'sim toggle absent in production build')
@@ -657,6 +688,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-44
     qa.begin('TC-44', 'Dashboard quick actions on map tab: siren toggle, ping, call link', 'P1')
     try:
+        qa.require_alive()
         dash_tab_prefix(TAB_MAP)
         qa.wait_text('تفعيل صفارة الطوارئ', 15)
         qa.check(qa.body_has('تفعيل صفارة الطوارئ'), 'quick actions visible on map tab')
@@ -692,6 +724,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-45
     qa.begin('TC-45', 'Protection header: renew 30d, disclosure details expand', 'P1')
     try:
+        qa.require_alive()
         qa.click_text(TAB_CENTER)
         time.sleep(2.0)
         qa.wait_text('مركز الحماية', 15)
@@ -715,6 +748,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-46
     qa.begin('TC-46', 'AppBlockManager core: list/search/refresh/pagination', 'P0')
     try:
+        qa.require_alive()
         pc_tab(PC_APPS)
         qa.wait_text('التطبيقات المسموحة والمحجوبة', 25)
         def row_count():
@@ -750,6 +784,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-47
     qa.begin('TC-47', 'Block/unblock Chrome roundtrip + core row disabled + persistence', 'P0')
     try:
+        qa.require_alive()
         def in_blocked(pkg):
             return bool(qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');return s && s.innerText.indexOf(%s)!==-1;})()" % json.dumps(pkg)))
         def core_disabled(pkg):
@@ -772,6 +807,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-48
     qa.begin('TC-48', 'Mode flip BLOCKLIST<->ALLOWLIST changes columns per engine', 'P1')
     try:
+        qa.require_alive()
         def blocked_count():
             return qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');if(!s)return -1;var h=s.querySelector('header span');return h?parseInt(h.innerText,10):-1;})()")
         b0 = blocked_count()
@@ -791,6 +827,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-49
     qa.begin('TC-49', 'Block-new-apps snapshot: existing apps stay allowed', 'P0')
     try:
+        qa.require_alive()
         checked0 = qa.ev("(function(){var i=document.querySelector('input[type=checkbox]');return i?i.checked:null;})()")
         if checked0:
             qa.click_text_prefix('احجب كل تطبيق يُثبَّت لاحقاً')
@@ -814,6 +851,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-50
     qa.begin('TC-50', 'Presets: add package, duplicate guard, remove', 'P1')
     try:
+        qa.require_alive()
         qa.click_text_prefix('محظورة قبل التثبيت')
         time.sleep(1.2)
         r = qa.set_by_placeholder('com.example.app', 'com.example.fakeapp')
@@ -838,6 +876,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-51
     qa.begin('TC-51', 'Advanced per-app limits: add/limit/category/window/remove', 'P1')
     try:
+        qa.require_alive()
         qa.click_text_prefix('حدود الوقت لكل تطبيق')
         time.sleep(1.5)
         qa.check(qa.body_has('لا توجد حدود زمنية بعد'), 'empty limits state')
@@ -873,6 +912,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-52
     qa.begin('TC-52', 'Web tab: VPN disclosure cancel/agree, VPN actually starts, toggles persist', 'P0')
     try:
+        qa.require_alive()
         pc_tab(PC_WEB)
         time.sleep(1.5)
         qa.set_switch(WEB_TITLE, False)
@@ -913,6 +953,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-53
     qa.begin('TC-53', 'Custom blocked domains: add/invalid/duplicate/delete', 'P1')
     try:
+        qa.require_alive()
         pc_tab(PC_WEB)
         qa.set_by_aria('نطاق', 'example.org')
         qa.ev("(function(){var i=document.querySelector('input[aria-label=\"نطاق\"]');if(i&&i.parentElement){var b=i.parentElement.querySelector('button');if(b)b.click();return 'ok';}return 'miss';})()")
@@ -939,6 +980,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-54
     qa.begin('TC-54', 'VPN DNS effect: blocked domain NXDOMAIN, allowed resolves, off restores', 'P0')
     try:
+        qa.require_alive()
         pc_tab(PC_WEB)
         if qa.switch_state(WEB_TITLE) is not True:
             qa.click_aria(WEB_TITLE)
@@ -970,6 +1012,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-55
     qa.begin('TC-55', 'Accessibility: disclosure cancel/agree -> system settings -> enable -> card flips', 'P0')
     try:
+        qa.require_alive()
         pc_tab(PC_GATE)
         time.sleep(1.5)
         was_off = qa.body_has(DISABLED_SVC) or qa.body_has(OPEN_A11Y)
@@ -1012,6 +1055,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-56
     qa.begin('TC-56', 'Native block screen for blocked Chrome + home button', 'P0')
     try:
+        qa.require_alive()
         pc_tab(PC_APPS)
         if not qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');return !!(s&&s.innerText.indexOf('com.android.chrome')!==-1);})()"):
             qa.click_aria('احجب Chrome')
@@ -1041,6 +1085,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-57
     qa.begin('TC-57', 'Daily-limit block (limit=0) + extra-time request from BlockActivity', 'P0')
     try:
+        qa.require_alive()
         pc_tab(PC_APPS)
         qa.click_text_prefix('حدود الوقت لكل تطبيق')
         time.sleep(1.5)
@@ -1088,6 +1133,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-58
     qa.begin('TC-58', 'Bonus requests: approve Chrome / deny Clock, bonus applies, cleanup', 'P0')
     try:
+        qa.require_alive()
         qa.wait_ui(25)
         qa.click_text(TAB_CENTER)
         time.sleep(2.0)
@@ -1137,6 +1183,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-59
     qa.begin('TC-59', 'Schedules UI: add(confirm)/rename/behavior/toggle/delete', 'P1')
     try:
+        qa.require_alive()
         pc_tab(PC_SCHEDULES)
         time.sleep(1.5)
         qa.check(qa.body_has('لا توجد جداول بعد'), 'empty schedules state')
@@ -1175,6 +1222,7 @@ def run_all(qa):
     qa.begin('TC-60', 'Schedule engine: clock inside BLOCK_ALL window blocks Chrome', 'P0')
     clock_shifted = False
     try:
+        qa.require_alive()
         pc_tab(PC_SCHEDULES)
         qa.click_text('جدول جديد')
         time.sleep(1.8)
@@ -1228,6 +1276,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-61
     qa.begin('TC-61', 'Gate tab: health chips, block events, watch clear, PIN verify (no hash)', 'P1')
     try:
+        qa.require_alive()
         pc_tab(PC_GATE)
         time.sleep(2.0)
         qa.shot('01-gate')
@@ -1259,6 +1308,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-62
     qa.begin('TC-62', 'Device Admin: activate -> lockNow -> wake -> deactivate', 'P1')
     try:
+        qa.require_alive()
         pc_tab(PC_GATE)
         time.sleep(1.5)
         qa.click_text('تفعيل')
@@ -1311,6 +1361,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-63
     qa.begin('TC-63', 'Map tab: tiles, zoom, recenter, fit-all, legend, autofollow, tap->form', 'P1')
     try:
+        qa.require_alive()
         dash_tab_prefix(TAB_MAP)
         time.sleep(3.0)
         has_map = qa.ev("!!document.querySelector('.leaflet-container')")
@@ -1353,6 +1404,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-64
     qa.begin('TC-64', 'Safe zones CRUD: add x3 (presets/direct/use-current), persist, delete, pro gate branch', 'P0')
     try:
+        qa.require_alive()
         dash_tab_prefix(TAB_ZONES)
         time.sleep(1.5)
         def form_inputs():
@@ -1426,6 +1478,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-65
     qa.begin('TC-65', 'Geofence: exit alert (fg+bg), re-entry recovery', 'P0')
     try:
+        qa.require_alive()
         def alerts_count():
             v = qa.ev("(function(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){var t=(bs[i].innerText||'');if(t.indexOf('سجل التنبيهات')===0){var m=t.match(/\\((\\d+)\\)/);return m?parseInt(m[1],10):0;}}return -1;})()")
             return v
@@ -1477,6 +1530,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-66
     qa.begin('TC-66', 'Alerts tab + incident/check-in + ResponseCenter (share/maps/safety/export)', 'P1')
     try:
+        qa.require_alive()
         dash_tab_prefix(TAB_ALERTS)
         time.sleep(2.0)
         qa.shot('01-alerts')
@@ -1535,6 +1589,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-67
     qa.begin('TC-67', 'Child view: check-in confirm, SOS countdown+cancel+fire, manual SMS guard', 'P0')
     try:
+        qa.require_alive()
         qa.click_text(ROLE_CHILD)
         time.sleep(2.0)
         qa.shot('01-child')
@@ -1580,6 +1635,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-68
     qa.begin('TC-68', 'Settings: fields persist, clamps, conditional sections, save banner; email test guard', 'P0')
     try:
+        qa.require_alive()
         open_settings()
         time.sleep(1.5)
         qa.check(qa.body_has('اسم الطفل'), 'settings modal opened (no PIN set yet)')
@@ -1634,6 +1690,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-69
     qa.begin('TC-69', 'Settings store/privacy: copy link, QR, store link, replay onboarding, export file honesty', 'P1')
     try:
+        qa.require_alive()
         # settings already open from TC-68
         qa.click_text(COPY_LINK)
         time.sleep(1.5)
@@ -1673,6 +1730,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-70
     qa.begin('TC-70', 'PIN lifecycle: set/mismatch, grace 60s, lockout 30s, role-switch gate, gate-tab verify', 'P0')
     try:
+        qa.require_alive()
         open_settings()
         time.sleep(1.2)
         qa.set_by_label('PIN الوالد الجديد', '2468')
@@ -1758,6 +1816,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-71
     qa.begin('TC-71', 'Language ar/en/fr + theme sweep and persistence', 'P1')
     try:
+        qa.require_alive()
         open_settings(pin='2468')
         time.sleep(1.2)
         def root_dir():
@@ -1800,6 +1859,7 @@ def run_all(qa):
     qa.begin('TC-72', 'ProScreen after trial expiry (clock +22d): plans/restore/back, clock integrity', 'P1')
     clock_shifted = False
     try:
+        qa.require_alive()
         root_out = adb('root')
         time.sleep(2.0)
         qa.reforward()
@@ -1862,6 +1922,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-73
     qa.begin('TC-73', 'Rotation, offline edits, force-stop persistence', 'P1')
     try:
+        qa.require_alive()
         qa.click_text(TAB_CENTER)
         time.sleep(1.8)
         adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
@@ -1909,6 +1970,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-74
     qa.begin('TC-74', 'Usage access card: shown when denied, opens settings, hides when granted', 'P1')
     try:
+        qa.require_alive()
         adb('shell', 'appops', 'set', PKG, 'GET_USAGE_STATS', 'ignore')
         qa.relaunch(3.5)
         qa.wait_ui(25)
@@ -1944,6 +2006,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-76
     qa.begin('TC-76', 'Logcat audit: zero FATAL/ANR for com.kidguard.app', 'P0')
     try:
+        qa.require_alive()
         raw = adb('logcat', '-d', timeout=120)
         lines = raw.splitlines()
         fatals = [l for l in lines if 'FATAL EXCEPTION' in l]
@@ -1967,6 +2030,7 @@ def run_all(qa):
     # ---------------------------------------------------------------- TC-75
     qa.begin('TC-75', 'Delete all local data: confirm -> wipe -> fresh onboarding', 'P0')
     try:
+        qa.require_alive()
         open_settings(pin='2468')
         time.sleep(1.5)
         qa.clear_dialogs()
