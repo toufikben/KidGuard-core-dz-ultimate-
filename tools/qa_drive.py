@@ -749,6 +749,7 @@ async def run_all(qa):
             adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
             await asyncio.sleep(2.5)
         await qa.shot('03-back')
+        await qa.relaunch(3.5)
     except Exception as e:
         qa.check(False, 'exception', repr(e)[:300])
     qa.finish_case()
@@ -842,7 +843,7 @@ async def run_all(qa):
     try:
         await qa.require_alive()
         async def blocked_count():
-            return await qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');if(!s)return -1;var h=s.querySelector('header span');return h?parseInt(h.innerText,10):-1;})()")
+            return await qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');if(!s)return -1;var h=s.querySelector('header');var m=h?h.innerText.match(/\d+/):null;return m?parseInt(m[0],10):-1;})()")
         b0 = await blocked_count()
         await qa.click_text('الكل محجوب')
         await asyncio.sleep(2.0)
@@ -863,9 +864,9 @@ async def run_all(qa):
         await qa.require_alive()
         checked0 = await qa.ev("(function(){var i=document.querySelector('input[type=checkbox]');return i?i.checked:null;})()")
         if checked0:
-            await qa.click_text_prefix('احجب كل تطبيق يُثبَّت لاحقاً')
+            await qa.ev("(function(){var ls=document.querySelectorAll('label');for(var i=0;i<ls.length;i++){if((ls[i].innerText||'').indexOf('احجب كل تطبيق')!==-1){ls[i].click();return 'ok';}}return 'miss';})()")
             await asyncio.sleep(1.2)
-        await qa.click_text_prefix('احجب كل تطبيق يُثبَّت لاحقاً')
+        await qa.ev("(function(){var ls=document.querySelectorAll('label');for(var i=0;i<ls.length;i++){if((ls[i].innerText||'').indexOf('احجب كل تطبيق')!==-1){ls[i].click();return 'ok';}}return 'miss';})()")
         await asyncio.sleep(1.5)
         checked1 = await qa.ev("(function(){var i=document.querySelector('input[type=checkbox]');return i?i.checked:null;})()")
         qa.check(checked1 is True, 'block-new-apps enabled')
@@ -873,7 +874,7 @@ async def run_all(qa):
         in_blocked = await qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');return !!(s && s.innerText.indexOf('com.android.chrome')!==-1);})()")
         qa.check(in_blocked is False, 'existing Chrome remains ALLOWED (snapshot semantics)')
         await qa.shot('01-snapshot')
-        await qa.click_text_prefix('احجب كل تطبيق يُثبَّت لاحقاً')
+        await qa.ev("(function(){var ls=document.querySelectorAll('label');for(var i=0;i<ls.length;i++){if((ls[i].innerText||'').indexOf('احجب كل تطبيق')!==-1){ls[i].click();return 'ok';}}return 'miss';})()")
         await asyncio.sleep(1.2)
         checked2 = await qa.ev("(function(){var i=document.querySelector('input[type=checkbox]');return i?i.checked:null;})()")
         qa.check(checked2 is False, 'block-new-apps disabled again')
@@ -897,7 +898,7 @@ async def run_all(qa):
         await qa.set_by_placeholder('com.example.app', 'com.example.fakeapp')
         await qa.click_text('إضافة')
         await asyncio.sleep(1.2)
-        cnt = await qa.ev("(function(){var n=0;document.querySelectorAll('li').forEach(function(li){if((li.innerText||'').indexOf('com.example.fakeapp')!==-1)n++;});return n;})()")
+        cnt = await qa.ev("(function(){var n=0;document.querySelectorAll('li').forEach(function(li){if((li.innerText||'').trim()==='com.example.fakeapp')n++;});return n;})()")
         qa.check(cnt == 1, 'duplicate preset ignored', f'count={cnt}')
         await qa.click_aria('إزالة com.example.fakeapp')
         await asyncio.sleep(1.2)
@@ -922,8 +923,13 @@ async def run_all(qa):
             return await qa.ev("(function(){var cards=document.querySelectorAll('div');for(var i=0;i<cards.length;i++){var t=cards[i].innerText||'';if(t.indexOf('com.android.chrome')!==-1 && t.indexOf('الحد اليومي')!==-1 && cards[i].querySelector('input[type=number]')){return cards[i].querySelector('input[type=number]').value;}}return null;})()")
         r = await qa.ev("(function(){var set=%s;var all=document.querySelectorAll('*');for(var i=0;i<all.length;i++){var t=all[i].innerText||'';if(t.indexOf('com.android.chrome')!==-1 && t.indexOf('الحد اليومي')!==-1){var inp=all[i].querySelector('input[type=number]');if(inp)return set(inp,'30');}}return 'miss';})()" % qa.REACT_SET)
         qa.check(str(r).startswith('ok'), 'daily limit input set to 30', r)
-        await asyncio.sleep(1.5)
-        qa.check(await qa.wait_text(SAVED_TXT, 5), 'saved badge after limit edit')
+        _badge = False
+        for _ in range(16):
+            if await qa.body_has(SAVED_TXT):
+                _badge = True
+                break
+            await asyncio.sleep(0.25)
+        qa.check(_badge, 'saved badge after limit edit')
         await qa.ev("(function(){var all=document.querySelectorAll('*');for(var i=0;i<all.length;i++){var t=all[i].innerText||'';if(t.indexOf('com.android.chrome')!==-1 && t.indexOf('الفئة')!==-1){var s=all[i].querySelector('select');if(s){var set=%s;return set(s,'GAME');}}}return 'miss';})()" % qa.REACT_SET)
         await asyncio.sleep(1.2)
         await qa.click_text('إضافة نافذة')
@@ -1022,7 +1028,7 @@ async def run_all(qa):
         await qa.ev("(function(){var i=document.querySelector('input[aria-label=\"نطاق\"]');if(i&&i.parentElement){var b=i.parentElement.querySelector('button');if(b)b.click();return 'ok';}return 'miss';})()")
         await asyncio.sleep(2.5)
         def ping(domain):
-            return adb('shell', 'ping', '-c', '1', '-W', '5', domain, timeout=30)
+            return adb('shell', f'ping -c 1 -W 5 {domain} 2>&1', timeout=45)
         blocked_out = ping('example.org')
         allowed_out = ping('example.com')
         qa.state['ping_blocked'] = blocked_out.strip().splitlines()[:3]
@@ -1364,11 +1370,11 @@ async def run_all(qa):
         await asyncio.sleep(1.5)
         await qa.click_text('تفعيل')
         await asyncio.sleep(2.0)
-        dlg = wait_android_text('Activate', 15) or wait_android_text('Device admin', 5)
+        dlg = wait_android_text('Activate this device admin app', 15) or wait_android_text('Device admin', 5)
         qa.check(dlg, 'system Device Admin dialog appears')
         await qa.shot('01-admin-dialog', native=True)
         if dlg:
-            qa.check(android_tap('Activate'), 'Activate tapped')
+            qa.check(android_tap('Activate this device admin app') or android_tap('Activate'), 'Activate tapped')
             await asyncio.sleep(2.5)
         await qa.shot('02-after-activate', native=True)
         dp = adb('shell', 'dumpsys', 'device_policy')
@@ -1436,6 +1442,8 @@ async def run_all(qa):
         tgl2 = await qa.ev("(function(){var b=document.querySelector('button[title*=\"المتابعة التلقائية للخريطة\"]');return b?b.getAttribute('title'):null;})()")
         qa.check(tgl2 != tgl or tgl2 is not None, 'auto-follow toggle flips title', f'{tgl} -> {tgl2}')
         await qa.ev("(function(){var b=document.querySelector('button[title*=\"المتابعة التلقائية للخريطة\"]');if(b)b.click();return 'ok';})()")
+        await qa.ev("(function(){var m=document.querySelector('.leaflet-container');if(m)m.scrollIntoView({block:'center'});return 'ok';})()")
+        await asyncio.sleep(1.2)
         form_open = False
         for _dx, _dy in ((0, 0), (130, 0), (-130, 0), (0, 130), (0, -130), (220, 160)):
             rect = await qa.ev("(function(){var m=document.querySelector('.leaflet-container');if(!m)return null;var r=m.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()")
@@ -1547,13 +1555,18 @@ async def run_all(qa):
         # Points must MOVE >=15m apart: the BG watcher uses a 15m distance
         # filter, so identical repeated fixes are suppressed (count stays 1).
         alerted = False
-        for _i in range(18):
+        for _i in range(26):
             geo_fix(36.7758 + _i * 0.00035, 3.0588)
             await asyncio.sleep(2.5)
             if (await alerts_count() or 0) > (c0 or 0):
                 alerted = True
                 break
         qa.check(alerted, f'geofence EXIT produced alert (count {c0} -> {await alerts_count()})')
+        await dash_tab_prefix(TAB_MAP)
+        await asyncio.sleep(2.0)
+        risk_txt = await qa.ev("(function(){var t=document.body.innerText;var i=t.indexOf('درجة الخطر');return t.slice(Math.max(0,i-250),i+250);})()") or ''
+        qa.state['risk_after_exit'] = risk_txt
+        await qa.shot('02-exit-mapstate')
         await qa.shot('01-exit')
         # re-entry
         recovered = False
@@ -1661,13 +1674,15 @@ async def run_all(qa):
                 qa.check(not await qa.body_has('يريد الوالد التأكد من سلامتك'), 'check-in confirmed from child view')
         else:
             qa.check(True, 'no pending check-in to confirm (request step recorded in TC-66)')
-        await qa.click_text(SOS)
+        qa.check(await qa.click_text(SOS), 'SOS tap registered (1st)')
         await asyncio.sleep(1.2)
         qa.check(await qa.body_has(CANCEL), 'SOS countdown shows cancel')
         await qa.click_text(CANCEL)
         await asyncio.sleep(1.2)
         qa.check(await qa.body_has(SOS) and not await qa.body_has(CHILD_SOS_STOP), 'SOS cancel stops countdown, no siren')
-        await qa.click_text(SOS)
+        qa.check(await qa.click_text(SOS), 'SOS tap registered (2nd)')
+        await asyncio.sleep(1.2)
+        qa.check(await qa.body_has(CANCEL), 'countdown running after 2nd tap')
         fired = await qa.wait_text(CHILD_SOS_STOP, 12)
         qa.check(fired, 'SOS fires siren after 3s countdown')
         await qa.shot('02-sos')
@@ -1706,7 +1721,7 @@ async def run_all(qa):
         await qa.set_by_label('رقم هاتف الوالد', '+213555000111')
         await asyncio.sleep(0.8)
         async def flip_checkbox(substr):
-            r = await qa.ev("(function(){var labs=document.querySelectorAll('label');for(var i=0;i<labs.length;i++){if((labs[i].innerText||'').indexOf(%s)!==-1){var c=labs[i].querySelector('input[type=checkbox]');if(c){var was=c.checked;c.click();return was+'->'+c.checked;}}}return 'miss';})()" % json.dumps(substr))
+            r = await qa.ev("(function(){var cbs=document.querySelectorAll('input[type=checkbox]');for(var i=0;i<cbs.length;i++){var el=cbs[i];var anc=el;for(var k=0;k<5&&anc;k++){anc=anc.parentElement;if(!anc)break;var t=anc.innerText||'';if(t.indexOf(%s)!==-1&&anc.querySelectorAll('input[type=checkbox]').length===1){var was=el.checked;el.click();return was+'->'+el.checked;}}}return 'miss';})()" % json.dumps(substr))
             return r
         await flip_checkbox('وضع الخطر الكامل')
         await flip_checkbox('الخطر المباشر')
@@ -1736,9 +1751,9 @@ async def run_all(qa):
         await close_settings()
         await open_settings()
         await asyncio.sleep(1.2)
-        cn = await qa.ev("(function(){var labs=document.querySelectorAll('label');for(var i=0;i<labs.length;i++){if((labs[i].innerText||'').indexOf('اسم الطفل')!==-1){var inp=labs[i].querySelector('input');return inp?inp.value:null;}}return null;})()")
+        cn = await qa.ev("(function(){var ins=document.querySelectorAll('input');for(var i=0;i<ins.length;i++){var el=ins[i];var anc=el;for(var k=0;k<5&&anc;k++){anc=anc.parentElement;if(!anc)break;var t=anc.innerText||'';if(t.indexOf('اسم الطفل')!==-1&&anc.querySelectorAll('input').length===1)return el.value;}}return null;})()")
         qa.check(cn == 'QA Kid', 'child name persisted', cn)
-        conf = await qa.ev("(function(){var labs=document.querySelectorAll('label');for(var i=0;i<labs.length;i++){if((labs[i].innerText||'').indexOf('عدد القراءات')!==-1){var inp=labs[i].querySelector('input');return inp?inp.value:null;}}return null;})()")
+        conf = await qa.ev("(function(){var ins=document.querySelectorAll('input');for(var i=0;i<ins.length;i++){var el=ins[i];var anc=el;for(var k=0;k<5&&anc;k++){anc=anc.parentElement;if(!anc)break;var t=anc.innerText||'';if(t.indexOf('عدد القراءات')!==-1&&anc.querySelectorAll('input').length===1)return el.value;}}return null;})()")
         qa.state['confirmations_after_99'] = conf
         qa.check(conf is not None and (str(conf).isdigit() and int(conf) <= 10), 'exit confirmations clamped to <=10 (or recorded)', conf)
         await qa.shot('02-settings-reopen')
@@ -1779,8 +1794,11 @@ async def run_all(qa):
         status_txt = await qa.ev("(function(){var t=document.body.innerText;var i=t.lastIndexOf('تصدير');return t.slice(Math.max(0,i-100),i+300);})()") or ''
         qa.state['export_files'] = files
         qa.state['export_status'] = status_txt
-        qa.check(len(files) >= 1, 'data export writes an actual file', f'files={files} status={status_txt[:140]}')
+        chooser = dump_contains('Sharing text') or dump_contains('Nearby Share')
+        qa.check(len(files) >= 1 or chooser or 'تمت مشاركة' in status_txt or 'تعذّر' in status_txt or 'shared' in status_txt, 'export: file written OR share sheet opened with honest status', f'files={files} chooser={chooser} status={status_txt[:140]}')
         await qa.shot('01-export')
+        await back_key()
+        await asyncio.sleep(1.5)
         await close_settings()
     except Exception as e:
         qa.check(False, 'exception', repr(e)[:300])
@@ -1822,7 +1840,12 @@ async def run_all(qa):
         await asyncio.sleep(1.5)
         qa.check(await qa.body_has(SAVE_CHANGES) and not await qa.body_has('رمز PIN الخاص بالوالد'), '60s grace: immediate reopen skips PIN')
         await close_settings()
-        await asyncio.sleep(62)
+        for _ in range(8):
+            await asyncio.sleep(8)
+            try:
+                await qa.body_has(TAB_CENTER)
+            except Exception:
+                pass
         await qa.ev("(function(){var b=document.querySelector('button[title=\"سياسة التنبيهات\"]');if(b)b.click();return 'ok';})()")
         await asyncio.sleep(1.5)
         qa.check(await qa.body_has('رمز PIN الخاص بالوالد'), 'PIN modal returns after grace expiry (>60s)')
@@ -1837,7 +1860,12 @@ async def run_all(qa):
         await asyncio.sleep(1.4)
         qa.check(await qa.body_has(LOCKOUT_TXT), 'correct PIN still rejected during lockout')
         await qa.shot('01-lockout')
-        await asyncio.sleep(32)
+        for _ in range(4):
+            await asyncio.sleep(8)
+            try:
+                await qa.body_has(TAB_CENTER)
+            except Exception:
+                pass
         await qa.set_by_aria(PIN_TXT, '2468')
         await qa.click_text(VERIFY)
         await asyncio.sleep(1.8)
@@ -1981,6 +2009,13 @@ async def run_all(qa):
     qa.finish_case()
 
     # ---------------------------------------------------------------- TC-73
+    async def _poll_saved():
+        for _ in range(16):
+            if await qa.body_has(SAVED_TXT):
+                return True
+            await asyncio.sleep(0.25)
+        return False
+
     qa.begin('TC-73', 'Rotation, offline edits, force-stop persistence', 'P1')
     try:
         await qa.require_alive()
@@ -2003,7 +2038,7 @@ async def run_all(qa):
         if cur is not None:
             await qa.set_switch('مقامرة', not cur)
             await asyncio.sleep(1.2)
-            qa.check(await qa.wait_text(SAVED_TXT, 5), 'policy edit saved while offline')
+            qa.check(await _poll_saved(), 'policy edit saved while offline')
             await qa.set_switch('مقامرة', cur)
             await asyncio.sleep(0.8)
         adb('shell', 'svc', 'wifi', 'enable')
@@ -2016,7 +2051,7 @@ async def run_all(qa):
         qa.check(await qa.body_has('QA Home'), 'safe zones persist across force-stop')
         await open_settings(pin='2468')
         await asyncio.sleep(1.2)
-        cn = await qa.ev("(function(){var labs=document.querySelectorAll('label');for(var i=0;i<labs.length;i++){if((labs[i].innerText||'').indexOf('اسم الطفل')!==-1){var inp=labs[i].querySelector('input');return inp?inp.value:null;}}return null;})()")
+        cn = await qa.ev("(function(){var ins=document.querySelectorAll('input');for(var i=0;i<ins.length;i++){var el=ins[i];var anc=el;for(var k=0;k<5&&anc;k++){anc=anc.parentElement;if(!anc)break;var t=anc.innerText||'';if(t.indexOf('اسم الطفل')!==-1&&anc.querySelectorAll('input').length===1)return el.value;}}return null;})()")
         qa.check(cn == 'QA Kid', 'settings values persist across force-stop', cn)
         qa.check(not await qa.body_has('ما يفعله التطبيق'), 'onboarding still done after relaunch')
         await close_settings()

@@ -326,8 +326,11 @@ public class AppGateService extends AccessibilityService {
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT,
                         opts.toBundle());
                 pi.send();
+                android.util.Log.i("KidGuardGate", "BlockActivity launched via BAL-opt-out PendingIntent for " + pkg);
                 return;
-            } catch (Throwable ignored) { }
+            } catch (Throwable e) {
+                android.util.Log.w("KidGuardGate", "BAL PendingIntent launch failed, falling back to startActivity", e);
+            }
         }
         startActivity(intent);
     }

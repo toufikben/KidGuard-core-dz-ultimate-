@@ -168,6 +168,31 @@ public class KidGuardVpnService extends VpnService {
         super.onRevoke();
     }
 
+    /**
+     * Upstream resolver for allowed domains: prefer the DNS servers of a
+     * non-VPN network (school/carrier DNS often blocks external resolvers);
+     * fall back to 1.1.1.1 when none is reported.
+     */
+    private InetAddress resolveUpstreamDns() {
+        try {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            if (cm != null) {
+                for (android.net.Network n : cm.getAllNetworks()) {
+                    android.net.NetworkCapabilities cap = cm.getNetworkCapabilities(n);
+                    if (cap == null || cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) continue;
+                    android.net.LinkProperties lp = cm.getLinkProperties(n);
+                    if (lp != null) {
+                        for (InetAddress a : lp.getDnsServers()) {
+                            if (a != null) return a;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        try { return InetAddress.getByName("1.1.1.1"); } catch (Exception ignored) { }
+        return null;
+    }
+
     private void runLoop() {
         FileInputStream in = new FileInputStream(tun.getFileDescriptor());
         FileOutputStream out = new FileOutputStream(tun.getFileDescriptor());
@@ -183,10 +208,14 @@ public class KidGuardVpnService extends VpnService {
                 safeSearchMode = wf.optString("mode", "OFF");
             }
         }
-        InetAddress upstream = null;
-        try { upstream = InetAddress.getByName("1.1.1.1"); } catch (Exception ignored) { }
+        InetAddress upstream = resolveUpstreamDns();
 
         try (DatagramSocket dns = new DatagramSocket(0)) {
+            // The upstream socket must bypass our own tunnel or its queries
+            // loop back into runLoop and allowed domains never resolve.
+            // (Reaching this in practice also relies on com.kidguard.app
+            // being in the disallowed-apps list; protect() is belt+braces.)
+            try { protect(dns); } catch (Exception ignored) { }
             dns.setSoTimeout(400);
             while (running) {
                 packet.clear();
