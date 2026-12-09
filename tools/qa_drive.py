@@ -199,8 +199,12 @@ class QA:
     async def shot(self, name, native=False):
         path = os.path.join(self.case_dir, name + '.png')
         ok = False
-        if not native:
-            ok = await self._cdp_shot(path)
+        if not native and (self.ws is not None and not self._dead):
+            # CDP captureScreenshot hangs (30s timeout -> poisoned socket)
+            # when the WebView is backgrounded (dialer/share sheet). Only
+            # attempt it while our activity is actually in front.
+            if 'MainActivity' in top_activity():
+                ok = await self._cdp_shot(path)
         if not ok:
             data = adb_bytes('exec-out', 'screencap', '-p')
             if data[:4] == b'\x89PNG':
@@ -327,13 +331,22 @@ class QA:
 
     async def require_alive(self):
         """Fail the case loudly when CDP is dead instead of letting
-        body_has() return False forever and vacuously PASS absence checks."""
+        body_has() return False forever and vacuously PASS absence checks.
+        Also foregrounds the app if a previous case left it backgrounded."""
         if self.ws is None or self._dead:
             if not self._healed_in_case:
                 self._healed_in_case = True
                 await self.reconnect()
         if self.ws is None or self._dead:
             raise RuntimeError('cdp-dead: reconnect failed at case start')
+        try:
+            if not await self.body_has(TAB_CENTER) and not await self.body_has(SOS):
+                adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+                await asyncio.sleep(3.5)
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
 
     async def connect(self):
         await self._connect_once()
@@ -349,10 +362,18 @@ class QA:
         try:
             self.reforward()
             await self.connect()
+            return
         except Exception as e:
-            # Leave ws=None: ev()/require_alive will retry reconnect (bounded
-            # to once per case by _healed_in_case).
-            print('  [cdp] reconnect failed (will retry on next ev):', str(e)[:140], flush=True)
+            print('  [cdp] reconnect failed, trying app relaunch:', str(e)[:120], flush=True)
+        # The app process itself may be dead (dialer intent exit, reinstall
+        # in TC-61, crash). CDP reconnect alone can never revive it: relaunch.
+        try:
+            adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+            await asyncio.sleep(4)
+            self.reforward()
+            await self.connect()
+        except Exception as e:
+            print('  [cdp] reconnect after relaunch failed:', str(e)[:140], flush=True)
             self.ws = None
             self._dead = True
 
@@ -361,7 +382,7 @@ class QA:
         # VERIFY by actually fetching /json. A failed bind (stale listener
         # after --remove) is silent in adb output, so verify-and-retry here:
         # rebind up to 6 times before giving up.
-        deadline = time.time() + 60
+        deadline = time.time() + 35
         while time.time() < deadline:
             pid = adb('shell', 'pidof', PKG).strip().split()
             if pid:
@@ -796,7 +817,7 @@ async def run_all(qa):
         async def core_disabled(pkg):
             return await qa.ev("(function(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){if((bs[i].innerText||'').indexOf(%s)!==-1)return bs[i].disabled;}return null;})()" % json.dumps(pkg))
         core_res = await qa.ev("(function(){var core=['com.kidguard.app','com.android.dialer','com.google.android.dialer','com.android.settings','com.android.systemui','com.google.android.apps.messaging'];var bs=document.querySelectorAll('button');for(var c=0;c<core.length;c++){for(var i=0;i<bs.length;i++){if((bs[i].innerText||'').indexOf(core[c])!==-1)return core[c]+':'+bs[i].disabled;}}return 'none-present';})()")
-        qa.check(str(core_res).endswith(':True'), 'a CORE_ALWAYS_ALLOWED row present is disabled', core_res)
+        qa.check(str(core_res).endswith(':true'), 'a CORE_ALWAYS_ALLOWED row present is disabled', core_res)
         clicked = await qa.click_aria('احجب Chrome')
         await asyncio.sleep(1.8)
         qa.check(clicked and await in_blocked('com.android.chrome'), 'Chrome moves to blocked column')
@@ -1295,8 +1316,12 @@ async def run_all(qa):
         qa.check('com.android.chrome' in ev_txt or 'Chrome' in ev_txt, 'block events list recorded Chrome blocks', ev_txt[:160])
         if qa.apk:
             adb('install', '-r', qa.apk)
-            await asyncio.sleep(8.0)
-            await qa.reload(3.0)
+            await asyncio.sleep(3.0)
+            # Reinstall kills the process: relaunch (full restart+reconnect),
+            # a Page.reload on the dead socket only throws.
+            await qa.relaunch(3.5)
+            await qa.click_text(TAB_CENTER)
+            await asyncio.sleep(1.8)
             await pc_tab(PC_GATE)
             await asyncio.sleep(2.0)
         watch_txt = await qa.ev("(document.body.innerText||'').slice(0,6000)") or ''
