@@ -159,6 +159,7 @@ class QA:
         self.seq = 0
         self.state = {}
         self.loop = None
+        self._dead = False
 
     # ---- case bookkeeping -------------------------------------------------
     def begin(self, cid, title, prio='P1'):
@@ -246,6 +247,7 @@ class QA:
                 self.seq = 0
                 await self._send('Page.enable')
                 await self._send('Runtime.enable')
+                self._dead = False
                 return
             except Exception as e:
                 last_err = e
@@ -267,6 +269,10 @@ class QA:
             try:
                 raw = await asyncio.wait_for(self.ws.recv(), timeout=30)
             except asyncio.TimeoutError:
+                # Cancelling a pending recv poisons this websocket forever
+                # (later recv() raises ConcurrencyError). Flag it dead so the
+                # next ev() reconnects on a fresh socket instead of touching it.
+                self._dead = True
                 raise RuntimeError('cdp-timeout: no CDP message for 30s (method=%s)' % method)
             msg = json.loads(raw)
             if msg.get('method') == 'Page.javascriptDialogOpening':
@@ -311,16 +317,17 @@ class QA:
 
     # sync wrappers (single-threaded driver; each call spins the loop briefly)
     def ev(self, expr):
-        if self.ws is None:
+        if self.ws is None or self._dead:
             self.reconnect()
         try:
             return self._run(self._eval(expr))
         except Exception as e:
-            # A wedged CDP socket (concurrency/closed) must not kill the whole
-            # drive: reconnect once and retry the same evaluation.
-            msg = str(e)
-            if 'oncurren' in msg or 'losed' in msg or 'Connection' in msg or 'cdp-timeout' in msg or 'NoneType' in msg:
-                print('  [cdp] reconnect after:', msg[:120], flush=True)
+            # A wedged CDP socket must not kill the whole drive: reconnect
+            # once and retry the same evaluation.
+            errtxt = type(e).__name__ + ' ' + str(e)
+            if any(t in errtxt for t in ('oncurren', 'losed', 'Connection', 'cdp-timeout', 'NoneType', 'TimeoutError')):
+                print('  [cdp] reconnect after:', errtxt[:120], flush=True)
+                self._dead = True
                 self.reconnect()
                 return self._run(self._eval(expr))
             raise
@@ -330,12 +337,19 @@ class QA:
 
     def reconnect(self):
         try:
-            self._run(self.ws.close())
+            if self.ws is not None:
+                self._run(self.ws.close(), timeout=15)
         except Exception:
             pass
         self.ws = None
-        self.reforward()
-        self.connect()
+        self._dead = False
+        try:
+            self.reforward()
+            self.connect()
+        except Exception as e:
+            # Leave ws=None/_dead=False: ev() will retry reconnect on entry.
+            print('  [cdp] reconnect failed (will retry on next ev):', str(e)[:140], flush=True)
+            self.ws = None
 
     def reforward(self):
         # Wait for the NEW process's devtools socket to exist, drop any stale
