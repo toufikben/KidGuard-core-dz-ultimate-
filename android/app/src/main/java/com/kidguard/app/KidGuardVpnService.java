@@ -359,7 +359,21 @@ public class KidGuardVpnService extends VpnService {
             out.putShort((short)sport); out.putShort((short)srcPort);
             out.putShort((short)udpLen); out.putShort((short)0);
             out.put(payload);
-            return out.array();
+            // The IPv4 header checksum MUST be valid or the kernel drops the
+            // packet on TUN delivery — with a zero checksum every synthetic
+            // reply (NXDOMAIN and forwarded answers alike) was discarded and
+            // all resolution through the tunnel failed. UDP checksum 0 is
+            // legal for IPv4 and is left as-is.
+            byte[] pkt = out.array();
+            int sum = 0;
+            for (int i = 0; i < ihl; i += 2) {
+                sum += ((pkt[i] & 0xff) << 8) | (pkt[i + 1] & 0xff);
+            }
+            while ((sum >> 16) != 0) sum = (sum & 0xffff) + (sum >> 16);
+            int csum = (~sum) & 0xffff;
+            pkt[10] = (byte) (csum >> 8);
+            pkt[11] = (byte) csum;
+            return pkt;
         } catch (Exception e) {
             return null;
         }

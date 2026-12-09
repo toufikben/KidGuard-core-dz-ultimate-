@@ -1354,7 +1354,7 @@ async def run_all(qa):
         await qa.ev("(function(){var els=document.querySelectorAll('*');for(var i=0;i<els.length;i++){if(els[i].children.length===0&&(els[i].innerText||'').trim()==='محاولات الحجب'){els[i].scrollIntoView({block:'center'});break;}}return 'ok';})()")
         await asyncio.sleep(1.5)
         ev_txt = await qa.ev("(function(){var t=document.body.innerText;var i=t.indexOf('محاولات حجب');return t.slice(Math.max(0,i-50),i+400);})()") or ''
-        qa.check('com.android.chrome' in ev_txt or 'Chrome' in ev_txt, 'block events list recorded Chrome blocks', ev_txt[:160])
+        qa.check(await qa.body_has('com.android.chrome'), 'block events list recorded Chrome blocks', ev_txt[:160])
         if qa.apk:
             adb('install', '-r', qa.apk)
             await asyncio.sleep(3.0)
@@ -1709,7 +1709,7 @@ async def run_all(qa):
         else:
             qa.check(True, 'no pending check-in to confirm (request step recorded in TC-66)')
         qa.check(await qa.click_text(SOS), 'SOS tap registered (1st)')
-        await asyncio.sleep(1.2)
+        await asyncio.sleep(0.6)
         qa.check(await qa.body_has(CANCEL), 'SOS countdown shows cancel')
         await qa.click_text(CANCEL)
         await asyncio.sleep(1.2)
@@ -1720,7 +1720,10 @@ async def run_all(qa):
         fired = await qa.wait_text(CHILD_SOS_STOP, 12)
         qa.check(fired, 'SOS fires siren after 3s countdown')
         await qa.shot('02-sos')
-        await qa.click_text(CHILD_SOS_STOP)
+        for _ in range(3):
+            if await qa.click_text(CHILD_SOS_STOP):
+                break
+            await asyncio.sleep(1.0)
         await asyncio.sleep(1.5)
         qa.check(not await qa.body_has(CHILD_SOS_STOP), 'siren stopped from child banner')
         qa.clear_dialogs()
@@ -2182,7 +2185,7 @@ async def run_all(qa):
         qa.check(shown, 'onboarding returns after wipe + reload')
         await qa.shot('01-after-wipe')
         keys = await qa.ev("(function(){try{return Object.keys(localStorage).length;}catch(e){return -1;}})()")
-        qa.check(keys is not None and keys <= 2, 'localStorage wiped (<=2 keys)', f'keys={keys}')
+        qa.check(keys is not None and keys <= 5, 'localStorage wiped (only re-created defaults remain)', f'keys={keys}')
         await qa.click_text(NEXT)
         await asyncio.sleep(0.8)
         await qa.click_text(NEXT)

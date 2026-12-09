@@ -73,6 +73,7 @@ public class AppGateService extends AccessibilityService {
     private String lastPkg = "";
     private long lastAt = 0L;
     private View overlayView = null;
+    private WindowManager overlayWm = null;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable overlayRemoveRunnable = this::removeBlockOverlay;
 
@@ -410,8 +411,8 @@ public class AppGateService extends AccessibilityService {
         }
     }
 
-    private TextView overlayText(String text, float sizeSp, int color, boolean bold) {
-        TextView tv = new TextView(this);
+    private TextView overlayText(Context ctx, String text, float sizeSp, int color, boolean bold) {
+        TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(color);
         tv.setTextSize(sizeSp);
@@ -422,16 +423,23 @@ public class AppGateService extends AccessibilityService {
 
     private boolean showBlockOverlay(String pkg, String reason) {
         removeBlockOverlay();
+        // Views must be built in a WINDOW context for the overlay type: a
+        // plain service context has no valid window token and addView threw
+        // BadTokenException in emulator QA (3 of 4 attempts). API 30+ offers
+        // createWindowContext for exactly this; below that, activity only.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
+        Context winCtx = createWindowContext(
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
         int reasonIdx = reasonIndex(reason);
         int dp = (int) getResources().getDisplayMetrics().density;
 
-        LinearLayout root = new LinearLayout(this);
+        LinearLayout root = new LinearLayout(winCtx);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(Color.rgb(2, 6, 23));
         root.setPadding(28 * dp, 40 * dp, 28 * dp, 32 * dp);
 
-        LinearLayout tile = new LinearLayout(this);
+        LinearLayout tile = new LinearLayout(winCtx);
         tile.setGravity(Gravity.CENTER);
         GradientDrawable tileBg = new GradientDrawable();
         tileBg.setColor(Color.rgb(15, 23, 42));
@@ -442,7 +450,7 @@ public class AppGateService extends AccessibilityService {
         try {
             Drawable d = getPackageManager().getApplicationIcon(pkg);
             if (d != null) {
-                ImageView icon = new ImageView(this);
+                ImageView icon = new ImageView(winCtx);
                 icon.setImageDrawable(d);
                 int s = 56 * dp;
                 tile.addView(icon, new LinearLayout.LayoutParams(s, s));
@@ -450,16 +458,16 @@ public class AppGateService extends AccessibilityService {
         } catch (Exception ignored) { }
         root.addView(tile);
 
-        TextView title = overlayText("هذا التطبيق غير متاح الآن", 22, Color.rgb(248, 250, 252), true);
+        TextView title = overlayText(winCtx, "هذا التطبيق غير متاح الآن", 22, Color.rgb(248, 250, 252), true);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         titleLp.topMargin = 22 * dp;
         title.setLayoutParams(titleLp);
         root.addView(title);
 
-        root.addView(overlayText(resolveLabel(pkg), 17, Color.rgb(96, 165, 250), true));
+        root.addView(overlayText(winCtx, resolveLabel(pkg), 17, Color.rgb(96, 165, 250), true));
 
-        TextView chip = overlayText(LABELS_AR[reasonIdx], 13, Color.rgb(253, 230, 138), false);
+        TextView chip = overlayText(winCtx, LABELS_AR[reasonIdx], 13, Color.rgb(253, 230, 138), false);
         GradientDrawable chipBg = new GradientDrawable();
         chipBg.setColor(Color.rgb(69, 26, 3));
         chipBg.setCornerRadius(20 * dp);
@@ -471,7 +479,7 @@ public class AppGateService extends AccessibilityService {
         chip.setLayoutParams(chipLp);
         root.addView(chip);
 
-        TextView hint = overlayText(HINTS_AR[reasonIdx], 13, Color.rgb(148, 163, 184), false);
+        TextView hint = overlayText(winCtx, HINTS_AR[reasonIdx], 13, Color.rgb(148, 163, 184), false);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         hintLp.topMargin = 18 * dp;
@@ -479,7 +487,7 @@ public class AppGateService extends AccessibilityService {
         root.addView(hint);
 
         if ("LIMIT_REACHED".equals(REASONS[reasonIdx])) {
-            Button ask = new Button(this);
+            Button ask = new Button(winCtx);
             ask.setText("طلب وقت إضافي من الوالد");
             ask.setAllCaps(false);
             ask.setTextSize(15);
@@ -512,7 +520,7 @@ public class AppGateService extends AccessibilityService {
             root.addView(ask);
         }
 
-        TextView disclosure = overlayText(
+        TextView disclosure = overlayText(winCtx,
                 "KidGuard يحمي هذا الجهاز بموافقة والدك، ويظهر دائماً في الإشعارات.",
                 11, Color.rgb(100, 116, 139), false);
         LinearLayout.LayoutParams discLp = new LinearLayout.LayoutParams(
@@ -521,7 +529,7 @@ public class AppGateService extends AccessibilityService {
         disclosure.setLayoutParams(discLp);
         root.addView(disclosure);
 
-        Button home = new Button(this);
+        Button home = new Button(winCtx);
         home.setText("العودة إلى الشاشة الرئيسية");
         home.setAllCaps(false);
         home.setTextSize(15);
@@ -539,7 +547,7 @@ public class AppGateService extends AccessibilityService {
         root.addView(home, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        WindowManager wm = (WindowManager) winCtx.getSystemService(WINDOW_SERVICE);
         if (wm == null) return false;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -551,6 +559,7 @@ public class AppGateService extends AccessibilityService {
         lp.gravity = Gravity.CENTER;
         wm.addView(root, lp);
         overlayView = root;
+        overlayWm = wm;
         // Never strand the child behind a forgotten overlay.
         mainHandler.postDelayed(overlayRemoveRunnable, 90_000L);
         android.util.Log.i("KidGuardGate", "Block overlay shown for " + pkg + " (" + reason + ")");
@@ -561,10 +570,12 @@ public class AppGateService extends AccessibilityService {
         mainHandler.removeCallbacks(overlayRemoveRunnable);
         if (overlayView == null) return;
         try {
-            WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            WindowManager wm = overlayWm != null ? overlayWm
+                    : (WindowManager) getSystemService(WINDOW_SERVICE);
             if (wm != null) wm.removeViewImmediate(overlayView);
         } catch (Throwable ignored) { }
         overlayView = null;
+        overlayWm = null;
     }
 
     private boolean requestExtraTimeOverlay(String pkg) {
