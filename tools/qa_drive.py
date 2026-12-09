@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -157,6 +158,7 @@ class QA:
         self.ws = None
         self.seq = 0
         self.state = {}
+        self.loop = None
 
     # ---- case bookkeeping -------------------------------------------------
     def begin(self, cid, title, prio='P1'):
@@ -246,7 +248,7 @@ class QA:
         my_id = self.seq
         await self.ws.send(json.dumps({'id': my_id, 'method': method, 'params': params or {}}))
         while True:
-            msg = json.loads(await self.ws.recv())
+            msg = json.loads(await asyncio.wait_for(self.ws.recv(), timeout=120))
             if msg.get('method') == 'Page.javascriptDialogOpening':
                 p = msg.get('params', {})
                 self.dialogs.append({'type': p.get('type', ''), 'message': p.get('message', '')})
@@ -271,7 +273,18 @@ class QA:
         return r.get('result', {}).get('data')
 
     def _run(self, coro):
-        return asyncio.get_event_loop().run_until_complete(coro)
+        # The CDP websocket lives on a dedicated loop thread so long blocking
+        # sleeps in the main thread (PIN grace/lockout waits) cannot starve
+        # websocket ping/pong and drop the connection mid-drive.
+        if self.loop is None:
+            self.loop = asyncio.new_event_loop()
+            t = threading.Thread(target=self._loop_runner, daemon=True)
+            t.start()
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout=180)
+
+    def _loop_runner(self):
+        asyncio.set_event_loop(self.loop)
+        self.loop.run_forever()
 
     def _run_coro_shot(self):
         return self._run(self._shot_async())
