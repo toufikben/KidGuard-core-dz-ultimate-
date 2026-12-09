@@ -182,3 +182,32 @@ Device: RMX3910 (realme, serial IR7X5DJ7KZGEHMS8), Android — see `adb shell ge
 Device was released to launcher at user request before completing pass; full sweep resumes when device is available again.
 
 Status legend: NOT RUN / PASS(path) / FAIL(path) / BLOCKED(reason).
+
+## v2.6 emulator run (Dec 2026) — TC-41..TC-76
+
+Environment: GitHub Actions emulator (API 34, pixel_5, google_apis x86_64), debug build from `main` (FLAG_DEBUGGABLE -> CDP drive). Driver: `tools/qa_drive.py`. Evidence: artifact `qa-results` (per-case PNGs + `results.json` + full `logcat.txt`).
+
+New/changed coverage vs v1.6 ledger:
+- Onboarding C-65 extended: back button, persistence (TC-41); location rationale modal flow incl. deny->geoError (TC-42; new control row from App.tsx rationale).
+- DEV simulation banner must be ABSENT in production build (TC-43 regression guard).
+- AppBlockManager as primary UI (S-25): search/refresh/pagination (TC-46), mode columns (TC-48), blockNewApps snapshot semantics (TC-49), presets (TC-50), advanced limits incl. windows/day-chips/category (TC-51).
+- VPN prominent-disclosure cancel/agree + native tunnel evidence + DNS sinkhole effect (TC-52..TC-54; R-03 extended).
+- Accessibility disclosure cancel/agree + card flip after enable (TC-55; SC-07).
+- Native BlockActivity + LIMIT_REACHED extra-time request button (only for limit blocks) (TC-56, TC-57); bonus approve/deny + bonusMinutesToday (TC-58; R-12).
+- Schedule engine with device clock inside BLOCK_ALL window (TC-60; R-09 note: BLOCK_INTERNET_ONLY wiring retested only at UI level in TC-59).
+- Device Admin activate/lockNow/wake/deactivate lifecycle (TC-62).
+- MapView controls: zoom/recenter/fit-all/legend/auto-follow/tap->form (TC-63).
+- Safe zones: form presets/slider/use-current/direct radius, QR/copy/store links in Settings (TC-64, TC-69).
+- Geofence exit/entry alerts foreground + backgrounded (TC-65; closes Nov NOT-VERIFIED gap).
+- Incident/check-in lifecycle + ResponseCenter share fallback/export via native share chooser (TC-66, TC-67; F-1 retest: Settings export file existence in TC-69).
+- ChildView SOS countdown cancel/fire + manual-SMS no-phone guard (TC-67).
+- Settings clamps (confirmations/delay/battery), conditional email/battery sections (TC-68).
+- PIN lifecycle: set/mismatch alert, 60s grace, 5-fail 30s lockout persisted, scope separation settings vs role-switch, gate-tab verify (TC-70; F-08, R-05, R-10).
+- Language/theme only via Settings (Navbar props dead — verified absence), dir flip + persistence (TC-71).
+- ProScreen reached via trial expiry (clock +22d): plans/restore/back, anti-rollback clock behavior recorded (TC-72; SC-16/17 partial — real purchase NOT VERIFIED on sideload).
+- Rotation, offline edits, force-stop persistence (TC-73; SC-03/04/10/12).
+- UsageStats card flow: denied -> settings deep-link -> granted hides card (TC-74).
+- Delete-all-data wipe -> fresh onboarding (TC-75).
+- Logcat audit zero FATAL/ANR (TC-76; SC-14). Run BEFORE delete-all (TC-75) so the wipe reload does not mask session errors.
+
+Status per case: see `results.json` in the run artifact; summary in `qa/05-qa-report.md` (v2.6 section).

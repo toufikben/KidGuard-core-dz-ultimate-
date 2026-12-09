@@ -65,3 +65,11 @@ Device QA is paused until the phone is explicitly declared free; do not start wh
 - No Play Console access in this run: store declaration upload remains NOT VERIFIED (privacy policy needs a public HTTPS URL).
 - AccessibilityService must be enabled manually in system settings (Android restriction, not an app bug).
 - Microphone recording removed: no `RECORD_AUDIO` in manifest and no UI affordance. Do not reintroduce — prohibited feature.
+
+## v2.6 emulator run (Dec 2026) — additions
+
+Entry criteria: clean API 34 emulator, debug APK from Actions (CDP-driveable), `tools/qa_drive.py` executes TC-41..TC-76 sequentially in one session; per-case screenshots (CDP + native screencap for system screens) and `results.json` uploaded as artifact `qa-results` even on failure (`if: always()`).
+
+Case groups (see ledger TC-41..TC-76 for the full list): onboarding+rationale (P0), shell/role (P0), dashboard quick actions (P1), protection header (P1), app manager core/block/mode/snapshot/presets/limits (P0/P1), web/VPN disclosure + DNS effect (P0), accessibility gate + block screen + limit/bonus lifecycle (P0), schedules UI + clock-driven engine (P0/P1), gate/health/watch + device admin (P1), map/zones/geofence (P0/P1), alerts/incident/ResponseCenter (P1), child view (P0), settings fields/store/privacy/export honesty (P0/P1), PIN lifecycle incl. lockout timing (P0), language/theme (P1), ProScreen via clock-shifted trial expiry (P1; real purchase BLOCKED on sideload — needs internal-track build), rotation/offline/persistence (P1), usage-access card (P1), delete-all-data (P0), logcat audit (P0).
+
+Exit criteria unchanged: all P0 executed; 0 critical/high open; every executed case has artifact paths in `results.json`.
