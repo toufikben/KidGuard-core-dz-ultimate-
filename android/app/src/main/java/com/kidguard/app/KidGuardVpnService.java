@@ -282,7 +282,8 @@ public class KidGuardVpnService extends VpnService {
                                 if (reply != null) {
                                     synchronized (outLock) { out.write(reply); }
                                 }
-                            } catch (Exception ignored) {
+                            } catch (Exception e) {
+                                android.util.Log.w("KidGuardVpn", "dns forward failed: " + e.getClass().getSimpleName());
                             } finally {
                                 if (q != null) q.close();
                             }

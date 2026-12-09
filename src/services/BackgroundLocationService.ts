@@ -82,7 +82,21 @@ export class BackgroundLocationService {
    * Start continuous background tracking.
    * On Android a persistent notification is required by the OS.
    */
+  private lifecycle: Promise<unknown> = Promise.resolve();
+
   public async start(): Promise<boolean> {
+    const run = this.lifecycle.then(
+      () => this.startInternal(),
+      () => this.startInternal()
+    );
+    this.lifecycle = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  private async startInternal(): Promise<boolean> {
     if (this.isRunning) return true;
 
     // Web fallback: caller should keep using navigator.geolocation
@@ -154,6 +168,18 @@ export class BackgroundLocationService {
   }
 
   public async stop(): Promise<void> {
+    const run = this.lifecycle.then(
+      () => this.stopInternal(),
+      () => this.stopInternal()
+    );
+    this.lifecycle = run.then(
+      () => undefined,
+      () => undefined
+    );
+    await run;
+  }
+
+  private async stopInternal(): Promise<void> {
     if (!this.isRunning || !this.watcherId) return;
 
     try {

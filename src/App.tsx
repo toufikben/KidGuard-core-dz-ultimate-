@@ -373,6 +373,9 @@ export default function App() {
     ]
   );
 
+  const runEvaluationRef = useRef(runEvaluation);
+  runEvaluationRef.current = runEvaluation;
+
   const [riskAssessment, setRiskAssessment] = useState(() =>
     RiskEngine.getInstance().assessRisk(
       location,
@@ -440,7 +443,7 @@ export default function App() {
         setLastKnownLocation(protectionState.getLastKnownLocation());
         setLocation(realLoc);
         setLocationHistory((hist) => [...hist.slice(-30), realLoc]);
-        runEvaluation(realLoc, safeZones);
+        runEvaluationRef.current(realLoc, safeZonesRef.current);
       }
     };
 
@@ -542,7 +545,7 @@ export default function App() {
       }
       appStateHandle?.remove();
     };
-  }, [isSimulatingOutside, safeZones, runEvaluation, lang, locationPermissionReady]);
+  }, [isSimulatingOutside, lang, locationPermissionReady]);
 
   // R6: a BLOCK_INTERNET_ONLY schedule drives the local VPN. The VPN is still
   // started only with the parent's explicit Android consent — this effect just
