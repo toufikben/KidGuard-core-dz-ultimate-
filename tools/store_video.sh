@@ -33,6 +33,9 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant "$PKG" android.permission.ACCESS_FINE_LOCATION || true
 adb shell pm grant "$PKG" android.permission.ACCESS_COARSE_LOCATION || true
 adb shell pm grant "$PKG" android.permission.ACCESS_BACKGROUND_LOCATION || true
+# Give the emulator an actual GPS fix so the map scene shows a real child
+# position instead of "waiting for location" (lng first, then lat).
+adb emu geo fix 3.0588 36.7538 || true
 adb shell appops set "$PKG" GET_USAGE_STATS allow || true
 # Pre-grant VPN consent so the system dialog never wedges the recording.
 adb shell appops set "$PKG" ACTIVATE_VPN allow || true

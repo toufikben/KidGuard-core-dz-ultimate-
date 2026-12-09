@@ -41,6 +41,11 @@ GOT_IT = '\u0641\u0647\u0645\u062a'                                  # "got it"
 TAB_APPS = '\u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a' # "apps"
 TAB_WEB = '\u0627\u0644\u0645\u0648\u0627\u0642\u0639'               # "websites"
 TAB_GATE = '\u0627\u0644\u0628\u0648\u0627\u0628\u0629'              # "gate"
+TAB_CENTER = '\u0645\u0631\u0643\u0632 \u0627\u0644\u062d\u0645\u0627\u064a\u0629'  # "protection center"
+TAB_MAP = '\u0627\u0644\u062e\u0631\u064a\u0637\u0629 \u0648\u0627\u0644\u0645\u0648\u0642\u0639'  # "map & location"
+TAB_ZONES = '\u0627\u0644\u0645\u0646\u0627\u0637\u0642 \u0627\u0644\u0622\u0645\u0646\u0629'  # "safe zones" (label carries a count)
+ADD_ZONE = '\u0625\u0636\u0627\u0641\u0629 \u0645\u0646\u0637\u0642\u0629 \u0622\u0645\u0646\u0629 \u062c\u062f\u064a\u062f\u0629'  # "add a new safe zone"
+SAVE_ZONE = '\u062d\u0641\u0638 \u0627\u0644\u0645\u0646\u0637\u0642\u0629'  # "save zone"
 WEB_TOGGLE = '\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0645\u0648\u0627\u0642\u0639'  # "web filtering"
 OPEN_A11Y = '\u0641\u062a\u062d \u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0625\u0645\u0643\u0627\u0646\u064a\u0629 \u0627\u0644\u0648\u0635\u0648\u0644'  # "open accessibility settings"
 AGREE = '\u0623\u0648\u0627\u0641\u0642\u060c \u062a\u0627\u0628\u0639'  # "I agree, continue"
@@ -195,6 +200,25 @@ async def main():
 """ % json.dumps(label)
                 return await evaluate(expr)
 
+            async def click_text_prefix(prefix):
+                """Click the first button whose label starts with `prefix`.
+
+                Some tab labels are followed by a live counter ("safe zones (2)"),
+                so an exact match would miss them.
+                """
+                expr = """
+(function(){
+  var p = %s;
+  var els = document.querySelectorAll('button, [role=tab], a');
+  for (var i = 0; i < els.length; i++) {
+    var t = (els[i].innerText || '').trim();
+    if (t.indexOf(p) === 0) { els[i].click(); return 'ok'; }
+  }
+  return 'miss';
+})()
+""" % json.dumps(prefix)
+                return await evaluate(expr)
+
             async def wait_for(js, timeout, interval=0.75):
                 deadline = time.time() + timeout
                 while time.time() < deadline:
@@ -314,7 +338,23 @@ async def main():
             adb('shell', 'cmd', 'statusbar', 'collapse', check=False)
             await asyncio.sleep(1.0)
 
-            # 5. A blocked app is opened and the native block screen appears --
+            # 5. Geofencing: the location foreground service exists for the safe
+            #    zones, so the map (child position) is filmed, then a zone is
+            #    actually created through the real form and lands in the list.
+            await click_text(TAB_MAP)
+            await asyncio.sleep(4.0)       # map + child marker + zone circles
+            await click_text_prefix(TAB_ZONES)
+            await asyncio.sleep(1.8)
+            if await click_text(ADD_ZONE) == 'ok':
+                await asyncio.sleep(2.0)   # form: name, coordinates, radius
+                await click_text(SAVE_ZONE)
+                await asyncio.sleep(2.6)   # zone card with radius + active state
+            else:
+                print('warning: add-safe-zone button not found')
+            await click_text(TAB_CENTER)
+            await asyncio.sleep(1.8)
+
+            # 6. A blocked app is opened and the native block screen appears --
             #    the last item the Accessibility declaration asks for.
             dismiss_anr()
             await click_text(TAB_APPS)
