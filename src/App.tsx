@@ -42,6 +42,7 @@ import {
   KidGuardBilling,
   KidGuardGate,
   KidGuardVpn,
+  KidGuardWatch,
 } from './services/nativeBridge';
 import { Button, inputClass } from './components/ui/primitives';
 import { EntitlementService, EntitlementState, BillingSnapshot } from './services/EntitlementService';
@@ -142,11 +143,47 @@ export default function App() {
     AlertPolicyManager.getInstance().getAlertHistory()
   );
   const [isSirenActive, setIsSirenActive] = useState(false);
+  // Manually triggered sirens (parent toggle / child SOS) must survive the
+  // SAFE branch of runEvaluation, which auto-stops sirens on return-to-zone.
+  const manualSirenRef = useRef(false);
   const [isSimulatingOutside, setIsSimulatingOutside] = useState(false);
   const [parentActiveTab, setParentActiveTab] = useState<
     'map' | 'zones' | 'alerts' | 'health' | 'settings' | 'protection'
   >('protection');
   const [blockEvents, setBlockEvents] = useState<BlockEvent[]>([]);
+
+  // Gate block attempts are recorded natively as BLOCK_ATTEMPT watch events;
+  // surface them in the dashboard. Loaded on mount and on app foreground,
+  // since blocks happen while the parent UI is away. (Previously nothing
+  // ever populated this state, so the gate-events card was always empty.)
+  useEffect(() => {
+    const loadBlockEvents = async () => {
+      if (!Capacitor.isNativePlatform() || !hasNative('KidGuardWatch')) return;
+      try {
+        const res = await KidGuardWatch.events();
+        const raw = Array.isArray(res?.events) ? res.events : [];
+        const mapped = raw
+          .filter((e) => String(e.type ?? '') === 'BLOCK_ATTEMPT')
+          .map((e) => ({
+            id: String(e.id ?? ''),
+            packageName: String(e.packageName ?? ''),
+            reason: String(e.detail ?? '') as BlockEvent['reason'],
+            at: Number(e.at ?? 0),
+            synced: false,
+          }))
+          .filter((e) => e.packageName)
+          .slice(0, 50) as BlockEvent[];
+        if (mapped.length > 0) setBlockEvents(mapped);
+      } catch { /* keep the last known list */ }
+    };
+    void loadBlockEvents();
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => void } | null = null;
+    CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) void loadBlockEvents();
+    }).then((h) => { handle = h; });
+    return () => { handle?.remove(); };
+  }, []);
   const entitlementRef = useRef(EntitlementService.getInstance());
   const [proState, setProState] = useState<EntitlementState | null>(null);
   const [showPro, setShowPro] = useState(false);
@@ -297,10 +334,15 @@ export default function App() {
       } else if (assessment.state === 'SAFE' || assessment.state === 'RETURNED_TO_SAFE_ZONE') {
         protectionState.resolveIncident();
         setActiveIncident(protectionState.getIncident());
-        if (AudioService.getInstance().isSirenRunning()) {
-          AudioService.getInstance().stopEmergencySiren();
+        // Only auto-stop sirens the geofence itself started. A manual siren
+        // (parent toggle or child SOS) stays until someone stops it via its
+        // banner/toggle — otherwise SOS fired-and-vanished within a tick.
+        if (!manualSirenRef.current) {
+          if (AudioService.getInstance().isSirenRunning()) {
+            AudioService.getInstance().stopEmergencySiren();
+          }
+          setIsSirenActive(false);
         }
-        setIsSirenActive(false);
       }
 
       if (
@@ -612,9 +654,11 @@ export default function App() {
   const handleToggleSiren = () => {
     const audioService = AudioService.getInstance();
     if (isSirenActive) {
+      manualSirenRef.current = false;
       audioService.stopEmergencySiren();
       setIsSirenActive(false);
     } else {
+      manualSirenRef.current = true;
       audioService.startEmergencySiren();
       setIsSirenActive(true);
     }
@@ -654,6 +698,7 @@ export default function App() {
   };
 
   const handleTriggerSos = () => {
+    manualSirenRef.current = true;
     AudioService.getInstance().startEmergencySiren();
     setIsSirenActive(true);
     const sosLoc: LocationPoint = { ...location, timestamp: Date.now() };

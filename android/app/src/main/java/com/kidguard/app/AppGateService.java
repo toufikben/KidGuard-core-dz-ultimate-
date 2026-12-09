@@ -66,6 +66,10 @@ public class AppGateService extends AccessibilityService {
 
         String decision = evaluate(pkg, System.currentTimeMillis());
         if (decision != null) {
+            // Record the attempt so the parent dashboard can show it. The
+            // gate previously blocked without leaving any trace (the JS
+            // blockEvents list was wired to a state nothing ever populated).
+            KidGuardWatchPlugin.recordEvent(this, "BLOCK_ATTEMPT", pkg, pkg, decision, false);
             // Leave the blocked app first, then present the explanation on top.
             // Reversed order would push the block screen straight to the back.
             // The HOME transition is asynchronous, so the explanation is posted

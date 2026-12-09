@@ -196,6 +196,7 @@ public class KidGuardVpnService extends VpnService {
     private void runLoop() {
         FileInputStream in = new FileInputStream(tun.getFileDescriptor());
         FileOutputStream out = new FileOutputStream(tun.getFileDescriptor());
+        final Object outLock = new Object();
         ByteBuffer packet = ByteBuffer.allocate(32767);
         Set<String> blocked = loadBlockedDomains();
         boolean safeSearchEnabled = false;
@@ -242,7 +243,7 @@ public class KidGuardVpnService extends VpnService {
                             byte[] response = nxdomain(payload);
                             if (response != null) {
                                 byte[] reply = buildUdpReply(raw, response);
-                                if (reply != null) out.write(reply);
+                                if (reply != null) { synchronized (outLock) { out.write(reply); } }
                                 continue;
                             }
                         }
@@ -252,27 +253,47 @@ public class KidGuardVpnService extends VpnService {
                                 byte[] answer = safeCnameResponse(payload, target);
                                 if (answer != null) {
                                     byte[] reply = buildUdpReply(raw, answer);
-                                    if (reply != null) out.write(reply);
+                                    if (reply != null) { synchronized (outLock) { out.write(reply); } }
                                     continue;
                                 }
                             }
                         }
-                        try {
-                            dns.send(new DatagramPacket(payload, payload.length, upstream, 53));
-                            byte[] buf = new byte[4096];
-                            DatagramPacket resp = new DatagramPacket(buf, buf.length);
-                            dns.receive(resp);
-                            byte[] answer = Arrays.copyOf(resp.getData(), resp.getLength());
-                            byte[] reply = buildUdpReply(raw, answer);
-                            if (reply != null) out.write(reply);
-                        } catch (Exception ignored) { }
+                        // Forward on a per-query thread with its OWN protected
+                        // socket: the shared loop thread used to block up to
+                        // the socket timeout per query (allowed domains timed
+                        // out under load), and a shared socket cannot pair
+                        // concurrent responses anyway.
+                        final byte[] queryPayload = payload;
+                        final byte[] rawCopy = raw;
+                        final InetAddress upstreamFinal = upstream;
+                        new Thread(() -> {
+                            DatagramSocket q = null;
+                            try {
+                                q = new DatagramSocket(0);
+                                try { protect(q); } catch (Exception ignored) { }
+                                q.setSoTimeout(3000);
+                                q.connect(upstreamFinal, 53);
+                                q.send(new DatagramPacket(queryPayload, queryPayload.length));
+                                byte[] buf = new byte[4096];
+                                DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                                q.receive(resp);
+                                byte[] answer = Arrays.copyOf(resp.getData(), resp.getLength());
+                                byte[] reply = buildUdpReply(rawCopy, answer);
+                                if (reply != null) {
+                                    synchronized (outLock) { out.write(reply); }
+                                }
+                            } catch (Exception ignored) {
+                            } finally {
+                                if (q != null) q.close();
+                            }
+                        }, "kidguard-dns").start();
                         continue;
                     }
                     // Block DNS-over-TLS (853) and QUIC (UDP/443) explicitly.
                     if (dstPort == 853 || (srcPort == 443 || dstPort == 443)) continue;
                 }
                 // All other packets: pass through untouched (no interception, no logging).
-                out.write(raw);
+                synchronized (outLock) { out.write(raw); }
             }
         } catch (Exception e) {
             // tunnel closed
