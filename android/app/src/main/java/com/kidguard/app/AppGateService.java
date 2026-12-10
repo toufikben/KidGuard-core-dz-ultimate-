@@ -74,6 +74,8 @@ public class AppGateService extends AccessibilityService {
     private long lastAt = 0L;
     private View overlayView = null;
     private WindowManager overlayWm = null;
+    /** Live MainActivity context (window token donor for the block overlay). */
+    static volatile java.lang.ref.WeakReference<Context> activityContextRef;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable overlayRemoveRunnable = this::removeBlockOverlay;
 
@@ -427,13 +429,21 @@ public class AppGateService extends AccessibilityService {
         // plain service context has no valid window token and addView threw
         // BadTokenException in emulator QA (3 of 4 attempts). API 30+ offers
         // createWindowContext for exactly this; below that, activity only.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
-        android.hardware.display.DisplayManager dm =
-                (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
-        android.view.Display disp = dm != null ? dm.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
-        if (disp == null) return false;
-        Context winCtx = createWindowContext(disp,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
+        // Token strategy: a live activity context carries a valid window
+        // token (service contexts have none on API 34 - BadTokenException in
+        // emulator QA). Fall back to a display window context (30+), then to
+        // the activity launch path in showBlockScreen.
+        Context winCtx = activityContextRef != null ? activityContextRef.get() : null;
+        if (winCtx == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+            android.view.Display disp = dm != null ? dm.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
+            if (disp != null) {
+                winCtx = createWindowContext(disp,
+                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
+            }
+        }
+        if (winCtx == null) return false;
         int reasonIdx = reasonIndex(reason);
         int dp = (int) getResources().getDisplayMetrics().density;
 

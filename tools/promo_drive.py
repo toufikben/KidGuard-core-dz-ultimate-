@@ -57,7 +57,11 @@ def dump_contains(s):
 def wait_android_text(needle, timeout=30):
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if dump_contains(needle):
+        xml = ui_dump()
+        if 'responding' in xml:
+            dismiss_anr()
+            xml = ui_dump()
+        if needle in xml:
             return True
         time.sleep(1.2)
     return False
@@ -94,6 +98,25 @@ def stop_recording(remote, local):
     adb('shell', 'rm', '-f', remote)
     return os.path.exists(local) and os.path.getsize(local) > 0
 
+
+def dismiss_anr():
+    """Tap 'Wait' on a system "isn't responding" dialog if one is showing."""
+    try:
+        xml = ui_dump()
+    except Exception:
+        return False
+    if 'responding' not in xml:
+        return False
+    m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if not m:
+        m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*text="Wait"', xml)
+    if not m:
+        return False
+    x1, y1, x2, y2 = (int(v) for v in m.groups())
+    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(1.5)
+    print('dismissed system ANR dialog', flush=True)
+    return True
 
 def wait_for_devtools(timeout=90):
     deadline = time.time() + timeout
@@ -199,99 +222,131 @@ async def main():
         clips = []
 
         # ---- Clip A: app blocking -------------------------------------------
-        remote = '/sdcard/promo-a.mp4'
-        start_recording(remote)
-        await click_text(NEXT)
-        await wait_text('ما لا يفعله التطبيق', 12)
-        await asyncio.sleep(2.2)
-        await click_text(NEXT)
-        await wait_text('موافقة وإفصاح واضح', 12)
-        await asyncio.sleep(2.2)
-        await click_text(GOT_IT)
-        await asyncio.sleep(2.0)
-        await click_text('البوابة')
-        await asyncio.sleep(2.2)
-        await click_text(OPEN_A11Y)
-        await asyncio.sleep(3.5)  # disclosure readable
-        await click_text(AGREE)
-        wait_android_text('Accessibility', 30)
-        await asyncio.sleep(2.5)  # system settings row visible
-        adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', A11Y_COMPONENT)
-        adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1')
-        await asyncio.sleep(2.0)
-        adb('shell', 'input', 'keyevent', '4')
-        await asyncio.sleep(2.5)
-        await click_text('التطبيقات')
-        await asyncio.sleep(2.0)
-        await click_aria('احجب Chrome')
-        await asyncio.sleep(2.5)
-        adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
-        if not wait_android_text(BLOCKED_TITLE, 25):
+        try:
+            remote = '/sdcard/promo-a.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text(NEXT)
+            await wait_text('ما لا يفعله التطبيق', 12)
+            await asyncio.sleep(2.2)
+            await click_text(NEXT)
+            await wait_text('موافقة وإفصاح واضح', 12)
+            await asyncio.sleep(2.2)
+            await click_text(GOT_IT)
+            await asyncio.sleep(2.0)
+            await click_text('البوابة')
+            await asyncio.sleep(2.2)
+            await click_text(OPEN_A11Y)
+            await asyncio.sleep(3.5)  # disclosure readable
+            await click_text(AGREE)
+            wait_android_text('Accessibility', 30)
+            await asyncio.sleep(2.5)  # system settings row visible
+            adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', A11Y_COMPONENT)
+            adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1')
+            await asyncio.sleep(2.0)
+            adb('shell', 'input', 'keyevent', '4')
+            await asyncio.sleep(2.5)
+            await click_text('التطبيقات')
+            await asyncio.sleep(2.0)
+            await click_aria('احجب Chrome')
+            await asyncio.sleep(2.5)
             adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
-            wait_android_text(BLOCKED_TITLE, 20)
-        await asyncio.sleep(4.0)  # block screen readable
-        android_tap(BLOCK_HOME)
-        await asyncio.sleep(2.0)
-        clips.append(('promo-a-apps-blocking.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-a.mp4'))))
+            if not wait_android_text(BLOCKED_TITLE, 25):
+                adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
+                wait_android_text(BLOCKED_TITLE, 20)
+            await asyncio.sleep(4.0)  # block screen readable
+            android_tap(BLOCK_HOME)
+            await asyncio.sleep(2.0)
+            clips.append(('promo-a-apps-blocking.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-a.mp4'))))
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-a.mp4'))
+            except Exception:
+                pass
 
         # ---- Clip B: web filtering ------------------------------------------
-        remote = '/sdcard/promo-b.mp4'
-        start_recording(remote)
-        await click_text('المواقع')
-        await asyncio.sleep(2.2)
-        await click_aria('فلترة المواقع')
-        await asyncio.sleep(2.0)
-        await wait_text('قبل تفعيل فلترة المواقع', 15)
-        await asyncio.sleep(3.0)  # disclosure readable
-        await click_text(AGREE)
-        await asyncio.sleep(4.5)  # VPN tunnel starts, key icon appears
-        adb('shell', 'cmd', 'statusbar', 'expand-notifications')
-        await asyncio.sleep(3.5)  # permanent notification readable
-        adb('shell', 'cmd', 'statusbar', 'collapse')
-        await asyncio.sleep(1.5)
-        await click_aria('مقامرة')
-        await asyncio.sleep(2.0)
-        clips.append(('promo-b-web-filtering.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-b.mp4'))))
+        try:
+            remote = '/sdcard/promo-b.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text('المواقع')
+            await asyncio.sleep(2.2)
+            await click_aria('فلترة المواقع')
+            await asyncio.sleep(2.0)
+            await wait_text('قبل تفعيل فلترة المواقع', 15)
+            await asyncio.sleep(3.0)  # disclosure readable
+            await click_text(AGREE)
+            await asyncio.sleep(4.5)  # VPN tunnel starts, key icon appears
+            adb('shell', 'cmd', 'statusbar', 'expand-notifications')
+            await asyncio.sleep(3.5)  # permanent notification readable
+            adb('shell', 'cmd', 'statusbar', 'collapse')
+            await asyncio.sleep(1.5)
+            await click_aria('مقامرة')
+            await asyncio.sleep(2.0)
+            clips.append(('promo-b-web-filtering.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-b.mp4'))))
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-b.mp4'))
+            except Exception:
+                pass
 
         # ---- Clip C: safe zones ---------------------------------------------
-        remote = '/sdcard/promo-c.mp4'
-        start_recording(remote)
-        await click_prefix('الخريطة والموقع')
-        await asyncio.sleep(3.5)  # tiles + child marker
-        await click_prefix('المناطق الآمنة')
-        await asyncio.sleep(2.0)
-        await click_prefix('إضافة منطقة آمنة جديدة')
-        await asyncio.sleep(2.0)
-        await ev("(function(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){if((bs[i].innerText||'').trim()==='500م'){bs[i].click();return 'ok';}}return 'miss';})()")
-        await asyncio.sleep(1.2)
-        await click_text('حفظ المنطقة')
-        await asyncio.sleep(2.5)  # zone card
-        for i in range(7):
-            geo_fix(BASE[0] + 0.0004 * (i + 1), BASE[1])
+        try:
+            remote = '/sdcard/promo-c.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_prefix('الخريطة والموقع')
+            await asyncio.sleep(3.5)  # tiles + child marker
+            await click_prefix('المناطق الآمنة')
             await asyncio.sleep(2.0)
-        await click_prefix('سجل التنبيهات')
-        await asyncio.sleep(3.5)  # exit alert row
-        clips.append(('promo-c-safe-zones.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-c.mp4'))))
+            await click_prefix('إضافة منطقة آمنة جديدة')
+            await asyncio.sleep(2.0)
+            await ev("(function(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){if((bs[i].innerText||'').trim()==='500م'){bs[i].click();return 'ok';}}return 'miss';})()")
+            await asyncio.sleep(1.2)
+            await click_text('حفظ المنطقة')
+            await asyncio.sleep(2.5)  # zone card
+            for i in range(7):
+                geo_fix(BASE[0] + 0.0004 * (i + 1), BASE[1])
+                await asyncio.sleep(2.0)
+            await click_prefix('سجل التنبيهات')
+            await asyncio.sleep(3.5)  # exit alert row
+            clips.append(('promo-c-safe-zones.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-c.mp4'))))
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-c.mp4'))
+            except Exception:
+                pass
         geo_fix(BASE[0], BASE[1])
 
         # ---- Clip D: schedules + daily limit --------------------------------
-        remote = '/sdcard/promo-d.mp4'
-        start_recording(remote)
-        await click_text('مركز الحماية')
-        await asyncio.sleep(1.8)
-        await click_text('الجداول')
-        await asyncio.sleep(2.0)
-        await click_text('جدول جديد')  # confirm auto-accepted
-        await asyncio.sleep(3.0)  # bedtime schedule card
-        await click_text('التطبيقات')
-        await asyncio.sleep(1.8)
-        await click_prefix('حدود الوقت لكل تطبيق')
-        await asyncio.sleep(1.8)
-        await ev("(function(){var ds=document.querySelectorAll('details');for(var i=0;i<ds.length;i++){if((ds[i].innerText||'').indexOf('حدود الوقت')!==-1){var s=ds[i].querySelector('select');if(s){var set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,'com.android.chrome');s.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}}}return 'miss';})()")
-        await asyncio.sleep(2.5)
-        await ev("(function(){var all=document.querySelectorAll('*');for(var i=0;i<all.length;i++){var t=all[i].innerText||'';if(t.indexOf('com.android.chrome')!==-1&&t.indexOf('الحد اليومي')!==-1){var inp=all[i].querySelector('input[type=number]');if(inp){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(inp,'30');inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}}}return 'miss';})()")
-        await asyncio.sleep(3.0)  # limit card + saved badge
-        clips.append(('promo-d-schedules-limits.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-d.mp4'))))
+        try:
+            remote = '/sdcard/promo-d.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text('مركز الحماية')
+            await asyncio.sleep(1.8)
+            await click_text('الجداول')
+            await asyncio.sleep(2.0)
+            await click_text('جدول جديد')  # confirm auto-accepted
+            await asyncio.sleep(3.0)  # bedtime schedule card
+            await click_text('التطبيقات')
+            await asyncio.sleep(1.8)
+            await click_prefix('حدود الوقت لكل تطبيق')
+            await asyncio.sleep(1.8)
+            await ev("(function(){var ds=document.querySelectorAll('details');for(var i=0;i<ds.length;i++){if((ds[i].innerText||'').indexOf('حدود الوقت')!==-1){var s=ds[i].querySelector('select');if(s){var set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,'com.android.chrome');s.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}}}return 'miss';})()")
+            await asyncio.sleep(2.5)
+            await ev("(function(){var all=document.querySelectorAll('*');for(var i=0;i<all.length;i++){var t=all[i].innerText||'';if(t.indexOf('com.android.chrome')!==-1&&t.indexOf('الحد اليومي')!==-1){var inp=all[i].querySelector('input[type=number]');if(inp){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(inp,'30');inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}}}return 'miss';})()")
+            await asyncio.sleep(3.0)  # limit card + saved badge
+            clips.append(('promo-d-schedules-limits.mp4', stop_recording(remote, os.path.join(out_dir, 'raw-d.mp4'))))
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-d.mp4'))
+            except Exception:
+                pass
 
         for name, ok in clips:
             print(name, 'recorded:', ok)

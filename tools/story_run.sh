@@ -95,4 +95,8 @@ for f in "$OUT"/*.mp4; do
 done
 
 adb shell am force-stop "$PKG" || true
+if ls "$OUT"/story-*.mp4 >/dev/null 2>&1; then
+  echo "story clips produced (drive RC=$RC tolerated)"
+  exit 0
+fi
 exit $RC

@@ -58,7 +58,11 @@ def dump_contains(s):
 def wait_android_text(needle, timeout=30):
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if dump_contains(needle):
+        xml = ui_dump()
+        if 'responding' in xml:
+            dismiss_anr()
+            xml = ui_dump()
+        if needle in xml:
             return True
         time.sleep(1.2)
     return False
@@ -95,6 +99,25 @@ def stop_recording(remote, local):
     adb('shell', 'rm', '-f', remote)
     return os.path.exists(local) and os.path.getsize(local) > 0
 
+
+def dismiss_anr():
+    """Tap 'Wait' on a system "isn't responding" dialog if one is showing."""
+    try:
+        xml = ui_dump()
+    except Exception:
+        return False
+    if 'responding' not in xml:
+        return False
+    m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if not m:
+        m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*text="Wait"', xml)
+    if not m:
+        return False
+    x1, y1, x2, y2 = (int(v) for v in m.groups())
+    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(1.5)
+    print('dismissed system ANR dialog', flush=True)
+    return True
 
 def wait_for_devtools(timeout=90):
     deadline = time.time() + timeout
@@ -227,176 +250,237 @@ async def main():
             results.append((key, ok))
 
         # ---- S1: first phone -------------------------------------------------
-        remote = '/sdcard/story-s1.mp4'
-        start_recording(remote)
-        await click_text(NEXT)
-        await wait_text('ما لا يفعله التطبيق', 12)
-        await asyncio.sleep(2.4)
-        await click_text(NEXT)
-        await wait_text('موافقة وإفصاح واضح', 12)
-        await asyncio.sleep(2.4)
-        await click_text(GOT_IT)
-        await asyncio.sleep(2.0)
-        await click_text('البوابة')
-        await asyncio.sleep(2.0)
-        await click_text(OPEN_A11Y)
-        await asyncio.sleep(3.2)
-        await click_text(AGREE)
-        wait_android_text('Accessibility', 30)
-        await asyncio.sleep(2.0)
-        adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', A11Y_COMPONENT)
-        adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1')
-        await asyncio.sleep(2.0)
-        adb('shell', 'input', 'keyevent', '4')
-        await asyncio.sleep(2.2)
-        await click_text('التطبيقات')
-        await asyncio.sleep(1.8)
-        await click_aria('احجب Chrome')
-        await asyncio.sleep(2.2)
-        adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
-        if not wait_android_text(BLOCKED_TITLE, 25):
+        try:
+            remote = '/sdcard/story-s1.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text(NEXT)
+            await wait_text('ما لا يفعله التطبيق', 12)
+            await asyncio.sleep(2.4)
+            await click_text(NEXT)
+            await wait_text('موافقة وإفصاح واضح', 12)
+            await asyncio.sleep(2.4)
+            await click_text(GOT_IT)
+            await asyncio.sleep(2.0)
+            await click_text('البوابة')
+            await asyncio.sleep(2.0)
+            await click_text(OPEN_A11Y)
+            await asyncio.sleep(3.2)
+            await click_text(AGREE)
+            wait_android_text('Accessibility', 30)
+            await asyncio.sleep(2.0)
+            adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', A11Y_COMPONENT)
+            adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1')
+            await asyncio.sleep(2.0)
+            adb('shell', 'input', 'keyevent', '4')
+            await asyncio.sleep(2.2)
+            await click_text('التطبيقات')
+            await asyncio.sleep(1.8)
+            await click_aria('احجب Chrome')
+            await asyncio.sleep(2.2)
             adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
-            wait_android_text(BLOCKED_TITLE, 20)
-        await asyncio.sleep(3.5)
-        android_tap(BLOCK_HOME)
-        await asyncio.sleep(1.8)
-        finish('s1-first-phone', remote)
+            if not wait_android_text(BLOCKED_TITLE, 25):
+                adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
+                wait_android_text(BLOCKED_TITLE, 20)
+            await asyncio.sleep(3.5)
+            android_tap(BLOCK_HOME)
+            await asyncio.sleep(1.8)
+            finish('s1-first-phone', remote)
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-s1-first-phone.mp4'))
+            except Exception:
+                pass
         adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
         await asyncio.sleep(3.0)
 
         # ---- S2: bedtime schedule -------------------------------------------
-        remote = '/sdcard/story-s2.mp4'
-        start_recording(remote)
-        await click_text('مركز الحماية')
-        await asyncio.sleep(1.6)
-        await click_text('الجداول')
-        await asyncio.sleep(2.0)
-        await click_text('جدول جديد')
-        await asyncio.sleep(3.0)  # schedule card (confirm auto-accepted)
-        # move the emulator clock into the window (21:30-06:30)
-        adb('root')
-        await asyncio.sleep(2.0)
-        now = time.localtime()
-        fmt = time.strftime('%m%d%H%M%Y.00', now)
-        adb('shell', 'settings', 'put', 'global', 'auto_time', '0')
-        adb('shell', 'date', fmt[:4] + '2205' + fmt[8:])
-        await asyncio.sleep(1.5)
-        adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
-        await asyncio.sleep(1.5)
-        adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
-        wait_android_text(BLOCKED_TITLE, 25)
-        await asyncio.sleep(3.5)
-        android_tap(BLOCK_HOME)
-        await asyncio.sleep(1.5)
-        now = time.localtime()
-        adb('shell', 'date', time.strftime('%m%d%H%M%Y.%S', now))
-        adb('shell', 'settings', 'put', 'global', 'auto_time', '1')
-        finish('s2-bedtime', remote)
+        try:
+            remote = '/sdcard/story-s2.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text('مركز الحماية')
+            await asyncio.sleep(1.6)
+            await click_text('الجداول')
+            await asyncio.sleep(2.0)
+            await click_text('جدول جديد')
+            await asyncio.sleep(3.0)  # schedule card (confirm auto-accepted)
+            # move the emulator clock into the window (21:30-06:30)
+            adb('root')
+            await asyncio.sleep(2.0)
+            adb('wait-for-device')
+            _pid = adb('shell', 'pidof', PACKAGE).strip().split()
+            if _pid:
+                adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{_pid[0]}')
+            try:
+                await ws.close()
+            except Exception:
+                pass
+            _page = wait_for_devtools(30)
+            ws = await websockets.connect(_page['webSocketDebuggerUrl'], max_size=64 * 1024 * 1024)
+            await send('Page.enable')
+            await send('Runtime.enable')
+            await asyncio.sleep(2.0)
+            now = time.localtime()
+            fmt = time.strftime('%m%d%H%M%Y.00', now)
+            adb('shell', 'settings', 'put', 'global', 'auto_time', '0')
+            adb('shell', 'date', fmt[:4] + '2205' + fmt[8:])
+            await asyncio.sleep(1.5)
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(1.5)
+            adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
+            wait_android_text(BLOCKED_TITLE, 25)
+            await asyncio.sleep(3.5)
+            android_tap(BLOCK_HOME)
+            await asyncio.sleep(1.5)
+            now = time.localtime()
+            adb('shell', 'date', time.strftime('%m%d%H%M%Y.%S', now))
+            adb('shell', 'settings', 'put', 'global', 'auto_time', '1')
+            finish('s2-bedtime', remote)
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-s2-bedtime.mp4'))
+            except Exception:
+                pass
         adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
         await asyncio.sleep(3.0)
 
         # ---- S3: extra-time request ------------------------------------------
-        remote = '/sdcard/story-s3.mp4'
-        start_recording(remote)
-        await click_text('مركز الحماية')
-        await asyncio.sleep(1.6)
-        await click_text('التطبيقات')
-        await asyncio.sleep(1.8)
-        await click_prefix('حدود الوقت لكل تطبيق')
-        await asyncio.sleep(1.5)
-        await set_limit_zero('com.android.chrome')
-        await asyncio.sleep(1.5)
-        adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
-        await asyncio.sleep(1.5)
-        adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
-        for _ in range(14):
-            if dump_contains(ASK_EXTRA):
-                break
+        try:
+            remote = '/sdcard/story-s3.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text('مركز الحماية')
+            await asyncio.sleep(1.6)
+            await click_text('التطبيقات')
+            await asyncio.sleep(1.8)
+            await click_prefix('حدود الوقت لكل تطبيق')
             await asyncio.sleep(1.5)
-        await asyncio.sleep(2.0)  # ask button readable
-        android_tap(ASK_EXTRA)
-        await asyncio.sleep(2.0)  # sent state
-        android_tap(BLOCK_HOME)
-        await asyncio.sleep(1.5)
-        adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
-        await asyncio.sleep(3.0)
-        await click_text('مركز الحماية')
-        await asyncio.sleep(1.8)
-        await click_text('التطبيقات')
-        await asyncio.sleep(2.5)  # bonus request card
-        await ev("(function(){var lis=document.querySelectorAll('li');for(var i=0;i<lis.length;i++){if((lis[i].innerText||'').indexOf('com.android.chrome')!==-1){var bs=lis[i].querySelectorAll('button');for(var j=0;j<bs.length;j++){if((bs[j].innerText||'').trim()==='موافقة'){bs[j].click();return 'ok';}}}}return 'miss';})()")
-        await asyncio.sleep(2.5)
-        adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
-        await asyncio.sleep(3.5)  # Chrome opens within bonus now
-        finish('s3-extra-time', remote)
+            await set_limit_zero('com.android.chrome')
+            await asyncio.sleep(1.5)
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(1.5)
+            adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
+            for _ in range(14):
+                if dump_contains(ASK_EXTRA):
+                    break
+                await asyncio.sleep(1.5)
+            await asyncio.sleep(2.0)  # ask button readable
+            android_tap(ASK_EXTRA)
+            await asyncio.sleep(2.0)  # sent state
+            android_tap(BLOCK_HOME)
+            await asyncio.sleep(1.5)
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(3.0)
+            await click_text('مركز الحماية')
+            await asyncio.sleep(1.8)
+            await click_text('التطبيقات')
+            await asyncio.sleep(2.5)  # bonus request card
+            await ev("(function(){var lis=document.querySelectorAll('li');for(var i=0;i<lis.length;i++){if((lis[i].innerText||'').indexOf('com.android.chrome')!==-1){var bs=lis[i].querySelectorAll('button');for(var j=0;j<bs.length;j++){if((bs[j].innerText||'').trim()==='موافقة'){bs[j].click();return 'ok';}}}}return 'miss';})()")
+            await asyncio.sleep(2.5)
+            adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
+            await asyncio.sleep(3.5)  # Chrome opens within bonus now
+            finish('s3-extra-time', remote)
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-s3-extra-time.mp4'))
+            except Exception:
+                pass
         adb('shell', 'input', 'keyevent', '3')
         await asyncio.sleep(1.0)
         adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
         await asyncio.sleep(3.0)
 
         # ---- S4: safe-zone alert ---------------------------------------------
-        remote = '/sdcard/story-s4.mp4'
-        start_recording(remote)
-        await click_prefix('الخريطة والموقع')
-        await asyncio.sleep(3.5)
-        await click_prefix('المناطق الآمنة')
-        await asyncio.sleep(2.0)
-        await click_prefix('إضافة منطقة آمنة جديدة')
-        await asyncio.sleep(2.0)
-        await ev("(function(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){if((bs[i].innerText||'').trim()==='500م'){bs[i].click();return 'ok';}}return 'miss';})()")
-        await asyncio.sleep(1.2)
-        await click_text('حفظ المنطقة')
-        await asyncio.sleep(2.5)
-        for i in range(7):
-            geo_fix(BASE[0] + 0.0004 * (i + 1), BASE[1])
+        try:
+            remote = '/sdcard/story-s4.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_prefix('الخريطة والموقع')
+            await asyncio.sleep(3.5)
+            await click_prefix('المناطق الآمنة')
             await asyncio.sleep(2.0)
-        await click_prefix('سجل التنبيهات')
-        await asyncio.sleep(3.5)  # exit alert row
-        geo_fix(BASE[0], BASE[1])
-        await asyncio.sleep(3.0)  # back inside
-        finish('s4-safe-zone', remote)
+            await click_prefix('إضافة منطقة آمنة جديدة')
+            await asyncio.sleep(2.0)
+            await ev("(function(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){if((bs[i].innerText||'').trim()==='500م'){bs[i].click();return 'ok';}}return 'miss';})()")
+            await asyncio.sleep(1.2)
+            await click_text('حفظ المنطقة')
+            await asyncio.sleep(2.5)
+            for i in range(7):
+                geo_fix(BASE[0] + 0.0004 * (i + 1), BASE[1])
+                await asyncio.sleep(2.0)
+            await click_prefix('سجل التنبيهات')
+            await asyncio.sleep(3.5)  # exit alert row
+            geo_fix(BASE[0], BASE[1])
+            await asyncio.sleep(3.0)  # back inside
+            finish('s4-safe-zone', remote)
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-s4-safe-zone.mp4'))
+            except Exception:
+                pass
 
         # ---- S5: safe browsing ------------------------------------------------
-        remote = '/sdcard/story-s5.mp4'
-        start_recording(remote)
-        await click_text('مركز الحماية')
-        await asyncio.sleep(1.6)
-        await click_text('المواقع')
-        await asyncio.sleep(2.0)
-        await click_aria('فلترة المواقع')
-        await asyncio.sleep(1.5)
-        await wait_text('قبل تفعيل فلترة المواقع', 15)
-        await asyncio.sleep(2.8)
-        await click_text(AGREE)
-        await asyncio.sleep(4.0)
-        await click_aria('مقامرة')
-        await asyncio.sleep(1.5)
-        adb('shell', 'cmd', 'statusbar', 'expand-notifications')
-        await asyncio.sleep(3.5)
-        adb('shell', 'cmd', 'statusbar', 'collapse')
-        await asyncio.sleep(1.5)
-        finish('s5-safe-browsing', remote)
+        try:
+            remote = '/sdcard/story-s5.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text('مركز الحماية')
+            await asyncio.sleep(1.6)
+            await click_text('المواقع')
+            await asyncio.sleep(2.0)
+            await click_aria('فلترة المواقع')
+            await asyncio.sleep(1.5)
+            await wait_text('قبل تفعيل فلترة المواقع', 15)
+            await asyncio.sleep(2.8)
+            await click_text(AGREE)
+            await asyncio.sleep(4.0)
+            await click_aria('مقامرة')
+            await asyncio.sleep(1.5)
+            adb('shell', 'cmd', 'statusbar', 'expand-notifications')
+            await asyncio.sleep(3.5)
+            adb('shell', 'cmd', 'statusbar', 'collapse')
+            await asyncio.sleep(1.5)
+            finish('s5-safe-browsing', remote)
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-s5-safe-browsing.mp4'))
+            except Exception:
+                pass
 
         # ---- S6: parent tour ---------------------------------------------------
-        remote = '/sdcard/story-s6.mp4'
-        start_recording(remote)
-        await click_text('مركز الحماية')
-        await asyncio.sleep(2.0)
-        await scroll_down(700)
-        await asyncio.sleep(2.0)
-        await click_text('البوابة')
-        await asyncio.sleep(2.5)
-        await scroll_down(700)
-        await asyncio.sleep(2.0)
-        await click_prefix('الخريطة والموقع')
-        await asyncio.sleep(3.5)
-        await click_prefix('المناطق الآمنة')
-        await asyncio.sleep(2.5)
-        await click_prefix('سجل التنبيهات')
-        await asyncio.sleep(2.5)
-        await click_prefix('مراقب صحة النظام')
-        await asyncio.sleep(2.5)
-        finish('s6-parent-tour', remote)
+        try:
+            remote = '/sdcard/story-s6.mp4'
+            dismiss_anr()
+            start_recording(remote)
+            await click_text('مركز الحماية')
+            await asyncio.sleep(2.0)
+            await scroll_down(700)
+            await asyncio.sleep(2.0)
+            await click_text('البوابة')
+            await asyncio.sleep(2.5)
+            await scroll_down(700)
+            await asyncio.sleep(2.0)
+            await click_prefix('الخريطة والموقع')
+            await asyncio.sleep(3.5)
+            await click_prefix('المناطق الآمنة')
+            await asyncio.sleep(2.5)
+            await click_prefix('سجل التنبيهات')
+            await asyncio.sleep(2.5)
+            await click_prefix('مراقب صحة النظام')
+            await asyncio.sleep(2.5)
+            finish('s6-parent-tour', remote)
+        except Exception as e:
+            print('CLIP FAILED', repr(e)[:220], flush=True)
+            try:
+                stop_recording(remote, os.path.join(out_dir, 'raw-s6-parent-tour.mp4'))
+            except Exception:
+                pass
 
         for key, ok in results:
             print(key, ok)

@@ -32,6 +32,15 @@ public class MainActivity extends BridgeActivity {
         maybeStartForegroundService();
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Let the accessibility gate borrow this activity's window token for
+        // its block overlay (service contexts have no valid token on API 34).
+        AppGateService.activityContextRef =
+                new java.lang.ref.WeakReference<>(this);
+    }
+
     private void configureSystemBars() {
         // Keep the WebView below the system bars on Android devices that enforce
         // edge-to-edge, preventing the header and bottom navigation from being
