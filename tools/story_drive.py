@@ -240,6 +240,7 @@ async def main():
         await send('Page.enable')
         await send('Runtime.enable')
         await wait_text(NEXT, 120)
+        await ev("window.confirm = () => true; window.alert = () => {};")  # recordings must never stall on a native dialog
         await asyncio.sleep(2.5)
         results = []
 

@@ -37,7 +37,10 @@ def font(size):
 
 
 def ar(text):
-    return get_display(arabic_reshaper.reshape(text))
+    # Reshape only (presentation forms, visual order). Applying bidi on top
+    # reverses the string a second time (verified mirrored on cards).
+    # PIL's default (BASIC) layout renders presentation forms left-to-right.
+    return arabic_reshaper.reshape(text)
 
 
 def gradient():
