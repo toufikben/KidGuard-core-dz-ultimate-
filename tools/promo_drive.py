@@ -224,6 +224,8 @@ async def main():
         # ---- Clip A: app blocking -------------------------------------------
         try:
             remote = '/sdcard/promo-a.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_text(NEXT)
@@ -268,6 +270,8 @@ async def main():
         # ---- Clip B: web filtering ------------------------------------------
         try:
             remote = '/sdcard/promo-b.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_text('المواقع')
@@ -295,6 +299,8 @@ async def main():
         # ---- Clip C: safe zones ---------------------------------------------
         try:
             remote = '/sdcard/promo-c.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_prefix('الخريطة والموقع')
@@ -324,6 +330,8 @@ async def main():
         # ---- Clip D: schedules + daily limit --------------------------------
         try:
             remote = '/sdcard/promo-d.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_text('مركز الحماية')

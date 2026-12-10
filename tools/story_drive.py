@@ -252,6 +252,8 @@ async def main():
         # ---- S1: first phone -------------------------------------------------
         try:
             remote = '/sdcard/story-s1.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_text(NEXT)
@@ -299,13 +301,6 @@ async def main():
         try:
             remote = '/sdcard/story-s2.mp4'
             dismiss_anr()
-            start_recording(remote)
-            await click_text('مركز الحماية')
-            await asyncio.sleep(1.6)
-            await click_text('الجداول')
-            await asyncio.sleep(2.0)
-            await click_text('جدول جديد')
-            await asyncio.sleep(3.0)  # schedule card (confirm auto-accepted)
             # move the emulator clock into the window (21:30-06:30)
             adb('root')
             await asyncio.sleep(2.0)
@@ -327,6 +322,13 @@ async def main():
             adb('shell', 'settings', 'put', 'global', 'auto_time', '0')
             adb('shell', 'date', fmt[:4] + '2205' + fmt[8:])
             await asyncio.sleep(1.5)
+            start_recording(remote)
+            await click_text('مركز الحماية')
+            await asyncio.sleep(1.6)
+            await click_text('الجداول')
+            await asyncio.sleep(2.0)
+            await click_text('جدول جديد')
+            await asyncio.sleep(3.0)  # schedule card (confirm auto-accepted)
             adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
             await asyncio.sleep(1.5)
             adb('shell', 'monkey', '-p', 'com.android.chrome', '-c', 'android.intent.category.LAUNCHER', '1')
@@ -334,10 +336,10 @@ async def main():
             await asyncio.sleep(3.5)
             android_tap(BLOCK_HOME)
             await asyncio.sleep(1.5)
+            finish('s2-bedtime', remote)
             now = time.localtime()
             adb('shell', 'date', time.strftime('%m%d%H%M%Y.%S', now))
             adb('shell', 'settings', 'put', 'global', 'auto_time', '1')
-            finish('s2-bedtime', remote)
         except Exception as e:
             print('CLIP FAILED', repr(e)[:220], flush=True)
             try:
@@ -350,6 +352,8 @@ async def main():
         # ---- S3: extra-time request ------------------------------------------
         try:
             remote = '/sdcard/story-s3.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_text('مركز الحماية')
@@ -397,6 +401,8 @@ async def main():
         # ---- S4: safe-zone alert ---------------------------------------------
         try:
             remote = '/sdcard/story-s4.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_prefix('الخريطة والموقع')
@@ -427,6 +433,8 @@ async def main():
         # ---- S5: safe browsing ------------------------------------------------
         try:
             remote = '/sdcard/story-s5.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_text('مركز الحماية')
@@ -456,6 +464,8 @@ async def main():
         # ---- S6: parent tour ---------------------------------------------------
         try:
             remote = '/sdcard/story-s6.mp4'
+            adb('shell', 'am', 'start', '-n', f'{PACKAGE}/.MainActivity')
+            await asyncio.sleep(2.5)
             dismiss_anr()
             start_recording(remote)
             await click_text('مركز الحماية')
