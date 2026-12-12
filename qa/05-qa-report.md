@@ -88,3 +88,13 @@ FAIL — classified:
 ## Go / No-Go (v2.6 as submitted)
 
 Go for the already-submitted production release (v2.6 published Dec 9). The defects above ship in v2.7 (versionCode 15); none of them block the v2.6 listing, but #3/#7/#8 are functional gaps worth the upgrade.
+
+## Real-device round (RMX3910, Dec 12) — v2.8 fixes
+
+Device-only findings (emulator QA could not surface these):
+
+1. Health chips reported app blocking OFF while the service was enabled: `KidGuardWatchPlugin.accessibilityEnabled` used a substring check for the short component form, but ColorOS writes the setting in FQCN form (`com.kidguard.app/com.kidguard.app.AppGateService`). Fixed with parsed-component comparison plus an `AccessibilityManager` fallback (same treatment applied to `GateStatusPlugin.isEnabled`).
+2. Gate card read the a11y state once at mount and could stay stale: `ProtectionCenter` now re-checks on the 15s interval and on visibility change.
+3. Force-stopping the app (the QA handoff did this) silently strips its entry from `enabled_accessibility_services` — QA handoffs now background the app instead. Not an app bug; recorded so future device rounds don't chase it.
+
+Verified on device with 2.8 (CI build 48914442272, installed over 2.7): gate card shows enabled, "حجب التطبيقات: يعمل" chip, accessibility service enabled through Settings UI end-to-end (consent dialog → Downloaded apps → toggle → Allow), and the block screen (`هذا التطبيق غير متاح الآن`) over a blocked app. Temporary `KGDIAG` logcat diagnostics remain in 2.8 (gate status + secure-store open + policy presence); remove after the follow-up device pass if desired.
