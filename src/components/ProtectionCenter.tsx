@@ -479,9 +479,12 @@ export const ProtectionCenter: React.FC<Props> = ({
   useEffect(() => {
     store.load().then(setPolicy).catch(() => undefined);
     let alive = true;
-    Promise.resolve(onAccessibilityCheck?.())
-      .then((v) => { if (alive) setNativeGate(v ?? null); })
-      .catch(() => { if (alive) setNativeGate(null); });
+    const checkGate = () => {
+      Promise.resolve(onAccessibilityCheck?.())
+        .then((v) => { if (alive) setNativeGate(v ?? null); })
+        .catch(() => { if (alive) setNativeGate(null); });
+    };
+    checkGate();
     refreshUsage();
     refreshWatch();
     refreshAdmin();
@@ -489,7 +492,10 @@ export const ProtectionCenter: React.FC<Props> = ({
     // Pick up newly installed apps when the parent returns to the app or while
     // the panel stays open. Local bridge only — no network call.
     const onVisible = () => {
-      if (alive && document.visibilityState === 'visible') void refreshInstalled();
+      if (alive && document.visibilityState === 'visible') {
+        void refreshInstalled();
+        checkGate();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     const timer = window.setInterval(() => {
@@ -497,6 +503,7 @@ export const ProtectionCenter: React.FC<Props> = ({
       refreshWatch();
       refreshAdmin();
       void refreshInstalled();
+      checkGate();
     }, 15_000);
     return () => {
       alive = false;

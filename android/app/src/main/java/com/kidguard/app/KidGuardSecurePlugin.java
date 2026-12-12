@@ -21,13 +21,19 @@ public class KidGuardSecurePlugin extends Plugin {
             MasterKey key = new MasterKey.Builder(ctx)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                     .build();
-            prefs = EncryptedSharedPreferences.create(
-                    ctx,
-                    "kidguard_secure",
-                    key,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            );
+            try {
+                prefs = EncryptedSharedPreferences.create(
+                        ctx,
+                        "kidguard_secure",
+                        key,
+                        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                );
+                android.util.Log.d("KGDIAG", "secure prefs opened");
+            } catch (Exception e) {
+                android.util.Log.w("KGDIAG", "secure prefs FAILED", e);
+                throw e;
+            }
         }
         return prefs;
     }

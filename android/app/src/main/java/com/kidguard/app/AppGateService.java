@@ -90,6 +90,16 @@ public class AppGateService extends AccessibilityService {
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
         } catch (Exception e) {
             prefs = null;
+            android.util.Log.w("KGDIAG", "gate prefs init failed (fail-open)", e);
+        }
+        if (prefs != null) {
+            try {
+                String raw = prefs.getString(POLICY_KEY, null);
+                android.util.Log.d("KGDIAG", "gate connected, policy "
+                        + (raw == null ? "MISSING (fail-open)" : "len=" + raw.length()));
+            } catch (Exception e) {
+                android.util.Log.w("KGDIAG", "gate policy read failed", e);
+            }
         }
     }
 

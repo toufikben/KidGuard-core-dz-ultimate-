@@ -1,12 +1,15 @@
 package com.kidguard.app;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.AppOpsManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Process;
 import android.provider.Settings;
+import android.view.accessibility.AccessibilityManager;
 
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
@@ -198,14 +201,44 @@ public class KidGuardWatchPlugin extends Plugin {
     }
 
     static boolean accessibilityEnabled(Context ctx) {
-        String expected = ctx.getPackageName() + "/.AppGateService";
+        String pkg = ctx.getPackageName();
+        String fqcn = pkg + ".AppGateService";
+        // The secure setting may store the FQCN form
+        // ("com.kidguard.app/com.kidguard.app.AppGateService", as ColorOS does)
+        // instead of the short form — a substring check for the short form then
+        // reports OFF forever. Compare parsed components instead.
         try {
             String enabled = Settings.Secure.getString(
                     ctx.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            return enabled != null && enabled.contains(expected);
-        } catch (Exception e) {
-            return false;
+            if (enabled != null) {
+                for (String flat : enabled.split(":")) {
+                    ComponentName cn = ComponentName.unflattenFromString(flat.trim());
+                    if (cn != null && pkg.equals(cn.getPackageName())
+                            && cn.getClassName() != null
+                            && cn.getClassName().endsWith(".AppGateService")) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // fall through to the manager list below
         }
+        try {
+            AccessibilityManager am = (AccessibilityManager)
+                    ctx.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am != null) {
+                for (AccessibilityServiceInfo info : am.getEnabledAccessibilityServiceList(
+                        AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+                    if (info.getResolveInfo() != null
+                            && pkg.equals(info.getResolveInfo().serviceInfo.packageName)
+                            && fqcn.equals(info.getResolveInfo().serviceInfo.name)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     static boolean usageAccess(Context ctx) {
