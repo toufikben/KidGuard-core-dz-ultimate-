@@ -341,6 +341,12 @@ public class AppGateService extends AccessibilityService {
             "com.android.settings",
             "com.android.systemui",
             "com.google.android.apps.messaging",
+            // Permission/installer surfaces must stay reachable or first-run
+            // grants and updates deadlock behind our own block screen.
+            "com.google.android.permissioncontroller",
+            "com.android.packageinstaller",
+            "com.coloros.securitypermission",
+            "com.oplus.securitypermission",
             // Common home launchers: blocking the launcher itself locks the
             // whole device (parent included) behind the block screen.
             "com.android.launcher",
