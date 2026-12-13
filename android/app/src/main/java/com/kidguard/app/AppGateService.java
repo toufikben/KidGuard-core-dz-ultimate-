@@ -150,11 +150,18 @@ public class AppGateService extends AccessibilityService {
             pendingBlock = () -> showBlockScreen(blockedPkg, blockedReason);
             mainHandler.postDelayed(pendingBlock, 400L);
         } else {
-            if (pendingBlock != null) {
-                mainHandler.removeCallbacks(pendingBlock);
-                pendingBlock = null;
+            // A launcher event right after our own HOME action must not cancel
+            // the pending block screen (posted 400ms later): the launcher is
+            // always allowed, so its event would otherwise erase the block
+            // explanation before it appears. Only a genuine move to another
+            // allowed app cancels it.
+            if (!isHomeLauncher(pkg)) {
+                if (pendingBlock != null) {
+                    mainHandler.removeCallbacks(pendingBlock);
+                    pendingBlock = null;
+                }
+                removeBlockOverlay();
             }
-            removeBlockOverlay();
         }
     }
 
