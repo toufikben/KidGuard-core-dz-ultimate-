@@ -197,12 +197,6 @@ public class AppGateService extends AccessibilityService {
         super.onDestroy();
     }
 
-    @Override
-    public boolean onUnbind(android.content.Intent intent) {
-        removeBlockOverlay();
-        return super.onUnbind(intent);
-    }
-
     /** Returns a BlockReason string, or null when the app may be opened. */
     private String evaluate(String pkg, long nowMs) {
         JSONObject p = loadPolicy();
@@ -719,6 +713,8 @@ public class AppGateService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(Intent intent) {
+        removeBlockOverlay();
+        mainHandler.removeCallbacksAndMessages(null);
         // Accessibility was switched off by the parent or the system. Record it
         // so the dashboard shows the gate is no longer protecting.
         KidGuardWatchPlugin.recordEvent(this, "GATE_DISABLED", getPackageName(),

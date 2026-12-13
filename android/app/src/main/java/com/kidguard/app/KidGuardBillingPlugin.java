@@ -13,7 +13,6 @@ import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryProductDetailsResult;
 import com.android.billingclient.api.QueryPurchasesParams;
-import com.android.billingclient.api.QueryPurchasesResult;
 import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -141,10 +140,9 @@ public class KidGuardBillingPlugin extends Plugin {
             for (String type : Arrays.asList(BillingClient.ProductType.SUBS, BillingClient.ProductType.INAPP)) {
                 QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
                         .setProductType(type).build();
-                c.queryPurchasesAsync(params, (QueryPurchasesResult result) -> {
-                    if (result.getBillingResult().getResponseCode() == BillingClient.BillingResponseCode.OK
-                            && result.getPurchasesList() != null) {
-                        synchronized (all) { all.addAll(result.getPurchasesList()); }
+                c.queryPurchasesAsync(params, (billingResult, list) -> {
+                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && list != null) {
+                        synchronized (all) { all.addAll(list); }
                     }
                     if (remaining.decrementAndGet() <= 0) {
                         timeout.removeCallbacks(finish);
