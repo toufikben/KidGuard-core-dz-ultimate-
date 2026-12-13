@@ -70,6 +70,10 @@ public class AppGateService extends AccessibilityService {
     };
 
     private SharedPreferences prefs;
+    private Runnable pendingBlock;
+    private volatile String lastGoodRaw;
+    private volatile JSONObject lastGoodPolicy;
+    private long lastPolicyFailLogAt = 0;
     private String lastPkg = "";
     private long lastAt = 0L;
     private View overlayView = null;
@@ -92,6 +96,7 @@ public class AppGateService extends AccessibilityService {
             prefs = null;
             android.util.Log.w("KGDIAG", "gate prefs init failed (fail-open)", e);
         }
+        if (prefs == null) onPolicyUnavailable("store init failed");
         if (prefs != null) {
             try {
                 String raw = prefs.getString(POLICY_KEY, null);
@@ -131,25 +136,78 @@ public class AppGateService extends AccessibilityService {
             performGlobalAction(GLOBAL_ACTION_HOME);
             final String blockedPkg = pkg;
             final String blockedReason = decision;
-            new Handler(Looper.getMainLooper()).postDelayed(
-                    () -> showBlockScreen(blockedPkg, blockedReason), 400L);
+            if (pendingBlock != null) mainHandler.removeCallbacks(pendingBlock);
+            pendingBlock = () -> showBlockScreen(blockedPkg, blockedReason);
+            mainHandler.postDelayed(pendingBlock, 400L);
         } else {
+            if (pendingBlock != null) {
+                mainHandler.removeCallbacks(pendingBlock);
+                pendingBlock = null;
+            }
             removeBlockOverlay();
         }
     }
 
-    /** Returns a BlockReason string, or null when the app may be opened. */
-    private String evaluate(String pkg, long nowMs) {
-        if (prefs == null) return null; // fail open: never lock the child out
+    private void onPolicyUnavailable(String why) {
+        long now = System.currentTimeMillis();
+        if (now - lastPolicyFailLogAt < 60_000) return;
+        lastPolicyFailLogAt = now;
+        android.util.Log.w("KGDIAG", "gate policy unavailable: " + why);
+        try {
+            KidGuardWatchPlugin.recordEvent(this, "GATE_POLICY_UNAVAILABLE",
+                    getPackageName(), "KidGuard", why, true);
+        } catch (Exception ignored) { }
+    }
+
+    /** Parsed policy with a last-good cache: a transient decrypt/parse failure
+     *  reuses the last good policy instead of silently opening every app, and
+     *  surfaces a parent-visible event either way. */
+    private JSONObject loadPolicy() {
+        if (prefs == null) {
+            onPolicyUnavailable("store unavailable");
+            return lastGoodPolicy;
+        }
         String raw;
         try {
             raw = prefs.getString(POLICY_KEY, null);
         } catch (Exception e) {
-            return null;
+            onPolicyUnavailable("store read failed");
+            return lastGoodPolicy;
         }
-        if (raw == null) return null;
+        if (raw == null) {
+            onPolicyUnavailable("policy missing");
+            return lastGoodPolicy;
+        }
+        if (raw.equals(lastGoodRaw) && lastGoodPolicy != null) return lastGoodPolicy;
         try {
-            JSONObject p = new JSONObject(raw);
+            JSONObject parsed = new JSONObject(raw);
+            lastGoodRaw = raw;
+            lastGoodPolicy = parsed;
+            return parsed;
+        } catch (Exception e) {
+            onPolicyUnavailable("policy parse failed");
+            return lastGoodPolicy;
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        removeBlockOverlay();
+        mainHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    @Override
+    public boolean onUnbind(android.content.Intent intent) {
+        removeBlockOverlay();
+        return super.onUnbind(intent);
+    }
+
+    /** Returns a BlockReason string, or null when the app may be opened. */
+    private String evaluate(String pkg, long nowMs) {
+        JSONObject p = loadPolicy();
+        if (p == null) return null; // fail open: never lock the child out
+        try {
             long expires = p.optLong("expiresAt", 0);
             if (expires != 0 && expires < nowMs) {
                 if (!isAlwaysAllowed(p, pkg)) return "POLICY_EXPIRED";
@@ -216,7 +274,7 @@ public class AppGateService extends AccessibilityService {
                     // Bonus minutes are a per-day grant: honour them only on the
                     // day they were approved, matching PolicyStore's reset.
                     String bonusDay = rule.optString("bonusDay", "");
-                    if (bonusDay.isEmpty() || bonusDay.equals(todayKey())) {
+                    if (bonusDay.equals(todayKey())) {
                         bonus = rule.optLong("bonusMinutesToday", 0);
                     }
                 }
@@ -231,6 +289,7 @@ public class AppGateService extends AccessibilityService {
             }
             return null;
         } catch (Exception e) {
+            onPolicyUnavailable("evaluate failed: " + e.getClass().getSimpleName());
             return null; // malformed policy -> fail open, never trap the device
         }
     }
@@ -296,18 +355,20 @@ public class AppGateService extends AccessibilityService {
             try {
                 JSONObject w = windows.getJSONObject(i);
                 JSONArray days = w.optJSONArray("daysOfWeek");
-                if (days != null && days.length() > 0 && !containsInt(days, day)) continue;
+                boolean anyDay = days == null || days.length() == 0;
                 int start = w.optInt("startMinuteOfDay", 0);
                 int end = w.optInt("endMinuteOfDay", 0);
                 if (start == end) continue;
                 if (start < end) {
-                    if (minute >= start && minute < end) return true;
+                    if ((anyDay || containsInt(days, day)) && minute >= start && minute < end) return true;
                 } else {
-                    if (minute >= start) return true;
-                    if (minute < end) {
-                        int prev = day == 1 ? 7 : day - 1;
-                        if (days == null || days.length() == 0 || containsInt(days, prev)) return true;
-                    }
+                    // Wraps midnight: mirror DecisionEngine.windowContains exactly.
+                    // Filtering by today's weekday first made the prev-day branch
+                    // unreachable (e.g. Mon 22:00-06:00 never matched Tue 01:00).
+                    int prev = day == 1 ? 7 : day - 1;
+                    boolean startsToday = (anyDay || containsInt(days, day)) && minute >= start;
+                    boolean endsToday = (anyDay || containsInt(days, prev)) && minute < end;
+                    if (startsToday || endsToday) return true;
                 }
             } catch (Exception ignored) { }
         }

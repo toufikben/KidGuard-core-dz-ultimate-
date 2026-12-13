@@ -43,13 +43,16 @@ export class HealthMonitorService {
 
   public async refreshNativeState(): Promise<void> {
     if (typeof window === 'undefined') return;
+    let synced = false;
     try {
       if (hasNative('KidGuardGate')) {
         const gate = await KidGuardGate.isEnabled();
         this.protectionActive = gate.enabled === true;
+        synced = true;
       }
     } catch {
-      this.protectionActive = false;
+      // Keep last known state: a transient bridge failure must not flip the
+      // dashboard to "protection off".
     }
     try {
       if (navigator.permissions?.query) {
@@ -59,7 +62,7 @@ export class HealthMonitorService {
     } catch {
       // permission API unavailable — keep last known value
     }
-    this.lastSyncTimestamp = Date.now();
+    if (synced) this.lastSyncTimestamp = Date.now();
   }
 
   public getHealthDiagnostics(
@@ -81,7 +84,7 @@ export class HealthMonitorService {
       batteryLevel: batteryStatus.level,
       batteryKnown: BatteryEngine.getInstance().isKnown(),
       batteryState: batteryStatus.state,
-      lastLocationTime: this.lastLocationTimestamp || (location ? location.timestamp : null),
+      lastLocationTime: Math.max(this.lastLocationTimestamp ?? 0, location?.timestamp ?? 0) || null,
       lastSyncTime: this.lastSyncTimestamp,
       permissionsGranted: { ...this.permissions },
       mockLocationDetected: security.mockLocationDetected,

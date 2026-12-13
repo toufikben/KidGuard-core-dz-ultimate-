@@ -37,11 +37,12 @@ export class GpsFreshnessService {
     if (ageMs > GpsFreshnessService.MAX_AGE_MS) {
       return { accepted: false, ageMs, reason: 'STALE' };
     }
-    if (this.lastAcceptedTimestamp !== null && timestamp < this.lastAcceptedTimestamp) {
+    if (this.lastAcceptedTimestamp !== null && timestamp <= this.lastAcceptedTimestamp) {
       return { accepted: false, ageMs, reason: 'OUT_OF_ORDER' };
     }
 
-    this.lastAcceptedTimestamp = timestamp;
+    // Clamp future-skewed fixes so later legitimate fixes aren't rejected.
+    this.lastAcceptedTimestamp = Math.min(timestamp, now);
     return { accepted: true, ageMs };
   }
 

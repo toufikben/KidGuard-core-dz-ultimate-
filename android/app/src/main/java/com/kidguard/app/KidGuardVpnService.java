@@ -26,6 +26,10 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Local DNS-sinkhole VPN (R4). No remote server: queries for blocked domains
@@ -54,6 +58,20 @@ public class KidGuardVpnService extends VpnService {
     private volatile boolean blockAllInternet = false;
     private ParcelFileDescriptor tun;
     private SharedPreferences prefs;
+
+    private static volatile boolean RUNNING = false;
+    public static boolean isRunning() { return RUNNING; }
+
+    // Bounded forwarding pool: a DNS flood must drop queries, not threads.
+    private final ExecutorService dnsExecutor = new ThreadPoolExecutor(8, 8, 0L,
+            TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(64), r -> {
+                Thread t = new Thread(r, "kidguard-dns");
+                t.setDaemon(true);
+                return t;
+            }, new ThreadPoolExecutor.AbortPolicy());
+
+    private volatile String safeAddrHost;
+    private volatile InetAddress safeAddrCached;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -87,6 +105,35 @@ public class KidGuardVpnService extends VpnService {
             prefs = null;
         }
         blockAllInternet = shouldBlockAllInternet();
+        tun = buildTun(true);
+        if (tun == null) tun = buildTun(false); // OEMs that reject v6 builder entries
+        if (tun == null) {
+            // Consent revoked mid-start: stop cleanly instead of dying as a
+            // started-but-never-foreground service (DidNotStartInTime crash).
+            android.util.Log.w("KidGuardVpn", "establish() returned null; stopping");
+            stopSelf();
+            return;
+        }
+        try {
+            showNotification();
+        } catch (Exception e) {
+            android.util.Log.w("KidGuardVpn", "startForeground failed", e);
+            try { tun.close(); } catch (Exception ignored) { }
+            tun = null;
+            stopSelf();
+            return;
+        }
+        running = true;
+        RUNNING = true;
+        if (worker != null && worker.isAlive()) {
+            worker.interrupt();
+            try { worker.join(500); } catch (InterruptedException ignored) { }
+        }
+        worker = new Thread(this::runLoop, "kidguard-vpn");
+        worker.start();
+    }
+
+    private ParcelFileDescriptor buildTun(boolean ipv6) {
         Builder b = new Builder()
                 .setSession("KidGuard — حماية الإنترنت")
                 .setMtu(1500)
@@ -94,18 +141,23 @@ public class KidGuardVpnService extends VpnService {
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer("10.111.222.2")
                 .setBlocking(true);
+        if (ipv6) {
+            // Capture IPv6 too: without a v6 route, v6 DNS/traffic bypasses the
+            // tunnel entirely and blocked domains resolve over v6. The loop
+            // drops non-IPv4 packets, so dual-stack apps fail over to v4.
+            try {
+                b.addAddress("fd00:1::1", 128);
+                b.addRoute("::", 0);
+                b.addDnsServer("2001:4860:4860::8888");
+            } catch (Exception ignored) { }
+        }
         // System essentials bypass the tunnel.
         for (String p : new String[]{
                 "com.android.vending", "com.google.android.gms",
                 "com.google.android.apps.messaging", "com.kidguard.app"}) {
             try { b.addDisallowedApplication(p); } catch (Exception ignored) { }
         }
-        tun = b.establish();
-        if (tun == null) return;
-        showNotification();
-        running = true;
-        worker = new Thread(this::runLoop, "kidguard-vpn");
-        worker.start();
+        return b.establish();
     }
 
     private void showNotification() {
@@ -140,6 +192,7 @@ public class KidGuardVpnService extends VpnService {
 
     private void stopVpn() {
         running = false;
+        RUNNING = false;
         if (worker != null) worker.interrupt();
         if (tun != null) {
             try { tun.close(); } catch (Exception ignored) { }
@@ -212,13 +265,9 @@ public class KidGuardVpnService extends VpnService {
         }
         InetAddress upstream = resolveUpstreamDns();
 
-        try (DatagramSocket dns = new DatagramSocket(0)) {
-            // The upstream socket must bypass our own tunnel or its queries
-            // loop back into runLoop and allowed domains never resolve.
-            // (Reaching this in practice also relies on com.kidguard.app
-            // being in the disallowed-apps list; protect() is belt+braces.)
-            try { protect(dns); } catch (Exception ignored) { }
-            dns.setSoTimeout(400);
+        long lastBlockCheck = 0;
+        long lastUpstreamResolve = System.currentTimeMillis();
+        try {
             while (running) {
                 packet.clear();
                 int len;
@@ -226,10 +275,25 @@ public class KidGuardVpnService extends VpnService {
                 if (len <= 0) continue;
                 byte[] raw = Arrays.copyOf(packet.array(), len);
 
-                if (blockAllInternet) {
+                // Periodic re-evaluation regardless of current state, so a
+                // BLOCK_INTERNET_ONLY schedule that becomes active while the
+                // tunnel is already up actually engages (5s throttle bounds
+                // the encrypted-prefs read cost). Upstream DNS is likewise
+                // re-resolved so Wi-Fi/cellular switches don't strand queries
+                // on a dead resolver.
+                long now0 = System.currentTimeMillis();
+                if (now0 - lastBlockCheck > 5000) {
+                    lastBlockCheck = now0;
                     blockAllInternet = shouldBlockAllInternet();
-                    if (blockAllInternet) continue; // bedtime: tunnel up, all traffic dropped
                 }
+                if (now0 - lastUpstreamResolve > 60_000) {
+                    lastUpstreamResolve = now0;
+                    InetAddress refreshed = resolveUpstreamDns();
+                    if (refreshed != null) upstream = refreshed;
+                }
+                if (blockAllInternet) continue; // bedtime: tunnel up, all traffic dropped
+                if ((raw[0] >> 4) != 4) continue; // IPv6 captured by route: dropped (no v6 bypass)
+                try {
 
                 // IPv4 UDP -> DNS on port 53
                 if (raw.length >= 28 && (raw[0] >> 4) == 4 && (raw[9] & 0xff) == 17) {
@@ -285,38 +349,57 @@ public class KidGuardVpnService extends VpnService {
                         final byte[] queryPayload = payload;
                         final byte[] rawCopy = raw;
                         final InetAddress upstreamFinal = upstream;
-                        new Thread(() -> {
-                            DatagramSocket q = null;
-                            try {
-                                q = new DatagramSocket(0);
-                                try { protect(q); } catch (Exception ignored) { }
-                                q.setSoTimeout(3000);
-                                q.connect(upstreamFinal, 53);
-                                q.send(new DatagramPacket(queryPayload, queryPayload.length));
-                                byte[] buf = new byte[4096];
-                                DatagramPacket resp = new DatagramPacket(buf, buf.length);
-                                q.receive(resp);
-                                byte[] answer = Arrays.copyOf(resp.getData(), resp.getLength());
-                                byte[] reply = buildUdpReply(rawCopy, answer);
-                                if (reply != null) {
-                                    synchronized (outLock) { out.write(reply); }
+                        try {
+                            dnsExecutor.execute(() -> {
+                                DatagramSocket q = null;
+                                try {
+                                    q = new DatagramSocket(0);
+                                    try { protect(q); } catch (Exception ignored) { }
+                                    q.setSoTimeout(3000);
+                                    q.connect(upstreamFinal, 53);
+                                    q.send(new DatagramPacket(queryPayload, queryPayload.length));
+                                    byte[] buf = new byte[4096];
+                                    DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                                    q.receive(resp);
+                                    byte[] answer = Arrays.copyOf(resp.getData(), resp.getLength());
+                                    byte[] reply = buildUdpReply(rawCopy, answer);
+                                    if (reply != null) {
+                                        synchronized (outLock) { out.write(reply); }
+                                    }
+                                } catch (Exception e) {
+                                    android.util.Log.w("KidGuardVpn", "dns forward failed: " + e.getClass().getSimpleName());
+                                } finally {
+                                    if (q != null) q.close();
                                 }
-                            } catch (Exception e) {
-                                android.util.Log.w("KidGuardVpn", "dns forward failed: " + e.getClass().getSimpleName());
-                            } finally {
-                                if (q != null) q.close();
-                            }
-                        }, "kidguard-dns").start();
+                            });
+                        } catch (java.util.concurrent.RejectedExecutionException dropped) {
+                            android.util.Log.w("KidGuardVpn", "dns query dropped (executor saturated)");
+                        }
                         continue;
                     }
                     // Block DNS-over-TLS (853) and QUIC (UDP/443) explicitly.
                     if (dstPort == 853 || (srcPort == 443 || dstPort == 443)) continue;
                 }
+                // DNS-over-TCP/53 must not bypass the sinkhole.
+                if (raw.length >= 28 && (raw[9] & 0xff) == 6) {
+                    int ihl0 = (raw[0] & 0x0f) * 4;
+                    int dstPort0 = ((raw[ihl0 + 2] & 0xff) << 8) | (raw[ihl0 + 3] & 0xff);
+                    if (dstPort0 == 53) continue;
+                }
                 // All other packets: pass through untouched (no interception, no logging).
                 synchronized (outLock) { out.write(raw); }
+                } catch (Exception e) {
+                    // Per-packet failures (malformed DNS payloads, write errors)
+                    // drop this packet only; the loop must never die silently
+                    // while the tunnel claims filtering is active.
+                    android.util.Log.w("KidGuardVpn", "packet handling failed: " + e);
+                }
             }
         } catch (Exception e) {
-            // tunnel closed
+            android.util.Log.w("KidGuardVpn", "runLoop died", e);
+            KidGuardWatchPlugin.recordEvent(this, "VPN_LOOP_DIED", getPackageName(),
+                    "KidGuard", "توقف نفق الفلترة بسبب خطأ داخلي", true);
+            stopVpn();
         }
     }
 
@@ -346,16 +429,15 @@ public class KidGuardVpnService extends VpnService {
         while (qEnd < query.length && (query[qEnd] & 0xff) != 0) qEnd += (query[qEnd] & 0xff) + 1;
         qEnd += 1; // root label
         int questionLen = Math.max(0, Math.min(query.length - qEnd, 4));
-        int total = 12 + questionLen + 4;
+        int total = 12 + questionLen;
         ByteBuffer b = ByteBuffer.allocate(total);
         b.put(query, 0, 2);                 // ID
         b.put(new byte[]{ (byte)0x81, (byte)0x83 }); // QR=1, RD=1, RA=1, RCODE=3 (NXDOMAIN)
-        b.put(new byte[]{0, 0});            // QDCOUNT = 1
+        b.put(new byte[]{0, 1});            // QDCOUNT = 1
         b.put(new byte[]{0, 0});            // ANCOUNT = 0
         b.put(new byte[]{0, 0});            // NSCOUNT = 0
         b.put(new byte[]{0, 0});            // ARCOUNT = 0
         b.put(query, qEnd, questionLen);
-        b.put(new byte[]{0, 0, 0, 0});
         return b.array();
     }
 
@@ -418,7 +500,16 @@ public class KidGuardVpnService extends VpnService {
      */
     private byte[] safeCnameResponse(byte[] query, String target) {
         try {
-            InetAddress addr = InetAddress.getByName(target);
+            // Resolve once and cache: getByName on the packet loop stalls all
+            // forwarding behind a synchronous DNS lookup per SafeSearch query.
+            InetAddress addr;
+            if (target.equals(safeAddrHost) && safeAddrCached != null) {
+                addr = safeAddrCached;
+            } else {
+                addr = InetAddress.getByName(target);
+                safeAddrHost = target;
+                safeAddrCached = addr;
+            }
             byte[] ip = addr.getAddress();
             if (ip.length != 4) return null;
             int qEnd = 12;
@@ -427,13 +518,19 @@ public class KidGuardVpnService extends VpnService {
             int questionLen = Math.max(0, Math.min(query.length - qEnd, 4));
             byte[] cname = encodeName(target);
             byte[] question = Arrays.copyOfRange(query, qEnd, qEnd + questionLen);
-            int targetOffset = 12 + questionLen + 16;
-            int total = targetOffset + cname.length + 16 + 4;
+            // QTYPE: an AAAA query gets only the CNAME (no A record appended).
+            int qtype = (qEnd + 1 < query.length)
+                    ? ((query[qEnd] & 0xff) << 8) | (query[qEnd + 1] & 0xff) : 1;
+            boolean includeA = qtype != 28;
+            // CNAME rdata starts after header(12) + question + answer header
+            // (NAME2+TYPE2+CLASS2+TTL4+RDLEN2 = 12), not +16.
+            int targetOffset = 12 + questionLen + 12;
+            int total = targetOffset + cname.length + (includeA ? 16 : 0);
             ByteBuffer b = ByteBuffer.allocate(total);
             b.put(query, 0, 2);                       // ID
             b.put(new byte[]{ (byte)0x81, (byte)0x80 }); // QR=1, RD=1, RA=1, NOERROR
             b.put(new byte[]{0, 1});                  // QDCOUNT
-            b.put(new byte[]{0, 2});                  // ANCOUNT
+            b.put(new byte[]{0, (byte) (includeA ? 2 : 1)}); // ANCOUNT
             b.put(new byte[]{0, 0});                  // NSCOUNT
             b.put(new byte[]{0, 0});                  // ARCOUNT
             b.put(question);
@@ -444,14 +541,16 @@ public class KidGuardVpnService extends VpnService {
             b.putInt(300);                            // TTL 5 min
             b.putShort((short) cname.length);
             b.put(cname);
-            // A answer for the SafeSearch endpoint
-            int ptr = 0xc000 | targetOffset;
-            b.put(new byte[]{ (byte)((ptr >>> 8) & 0xff), (byte)(ptr & 0xff) });
-            b.put(new byte[]{0, 1});                  // TYPE A
-            b.put(new byte[]{0, 1});                  // CLASS IN
-            b.put(new byte[]{0, 0, 0, (byte)300});
-            b.put(new byte[]{0, 4});
-            b.put(ip);
+            if (includeA) {
+                // A answer for the SafeSearch endpoint
+                int ptr = 0xc000 | targetOffset;
+                b.put(new byte[]{ (byte)((ptr >>> 8) & 0xff), (byte)(ptr & 0xff) });
+                b.put(new byte[]{0, 1});                  // TYPE A
+                b.put(new byte[]{0, 1});                  // CLASS IN
+                b.putInt(300);                            // TTL (was {0,0,0,44} via byte truncation)
+                b.put(new byte[]{0, 4});
+                b.put(ip);
+            }
             return b.array();
         } catch (Exception e) {
             return null;
@@ -471,7 +570,10 @@ public class KidGuardVpnService extends VpnService {
 
     /** Policy is stored encrypted by the WebView layer — read the same store. */
     private JSONObject readPolicy() {
-        SharedPreferences p = prefs != null ? prefs : getSharedPreferences(PREFS, MODE_PRIVATE);
+        // Never plain-read the encrypted store: garbage values silently disable
+        // custom domains/BLOCK_INTERNET/SafeSearch with no signal.
+        SharedPreferences p = prefs;
+        if (p == null) return null;
         String raw;
         try {
             raw = p.getString(POLICY_KEY, null);
@@ -516,18 +618,17 @@ public class KidGuardVpnService extends VpnService {
             try {
                 JSONObject w = windows.getJSONObject(i);
                 JSONArray days = w.optJSONArray("daysOfWeek");
-                if (days != null && days.length() > 0 && !containsInt(days, day)) continue;
+                boolean anyDay = days == null || days.length() == 0;
                 int start = w.optInt("startMinuteOfDay", 0);
                 int end = w.optInt("endMinuteOfDay", 0);
                 if (start == end) continue;
                 if (start < end) {
-                    if (minute >= start && minute < end) return true;
+                    if ((anyDay || containsInt(days, day)) && minute >= start && minute < end) return true;
                 } else {
-                    if (minute >= start) return true;
-                    if (minute < end) {
-                        int prev = day == 1 ? 7 : day - 1;
-                        if (days == null || days.length() == 0 || containsInt(days, prev)) return true;
-                    }
+                    int prev = day == 1 ? 7 : day - 1;
+                    boolean startsToday = (anyDay || containsInt(days, day)) && minute >= start;
+                    boolean endsToday = (anyDay || containsInt(days, prev)) && minute < end;
+                    if (startsToday || endsToday) return true;
                 }
             } catch (Exception ignored) { }
         }

@@ -56,7 +56,13 @@ export class BatteryEngine {
   }
 
   public getBatteryStatus(overrideLevel?: number): BatteryStatus {
-    const level = overrideLevel ?? this.currentLevel ?? 100;
+    const level = overrideLevel ?? this.currentLevel;
+    if (level == null || !Number.isFinite(level)) {
+      // Unknown is not 100%: no fabricated reading drives alert/tracking
+      // decisions. Conservative interval until a real reading lands; UI
+      // guards display via batteryKnown.
+      return { level: -1, state: 'OPTIMIZED', recommendedTrackingIntervalMs: 45000 };
+    }
 
     if (level > 30) {
       return {

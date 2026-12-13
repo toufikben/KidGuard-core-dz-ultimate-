@@ -37,9 +37,11 @@ public class KidGuardSharePlugin extends Plugin {
     private void handleShareResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         JSObject out = new JSObject();
+        // The ACTION_SEND chooser returns RESULT_OK on user selection with
+        // null data on most builds; requiring data reported every successful
+        // share as cancelled.
         boolean ok = result != null
-                && result.getResultCode() == Activity.RESULT_OK
-                && result.getData() != null;
+                && result.getResultCode() == Activity.RESULT_OK;
         out.put("ok", ok);
         out.put("cancelled", !ok);
         call.resolve(out);

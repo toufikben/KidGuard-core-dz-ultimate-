@@ -62,8 +62,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   role,
   onReplayOnboarding,
 }) => {
-  if (!isOpen) return null;
-
   const t = translations[lang];
   const [qrDataUrl, setQrDataUrl] = React.useState('');
   const [copyStatus, setCopyStatus] = React.useState('');
@@ -140,6 +138,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showSmsRationale, setShowSmsRationale] = useState(false);
 
   const handleExportData = async () => {
+    try {
     const payload = JSON.stringify(await privacyDataService.exportData(), null, 2);
     const filename = `kidguard-data-export-${new Date().toISOString().slice(0, 10)}.json`;
     if (Capacitor.isNativePlatform()) {
@@ -166,6 +165,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     anchor.click();
     URL.revokeObjectURL(url);
     setPrivacyStatus(lang === 'ar' ? 'تم تجهيز ملف التصدير المنقّح وحفظه على جهازك.' : 'The redacted export was prepared and saved on this device.');
+    } catch {
+      setPrivacyStatus(
+        lang === 'ar'
+          ? 'تعذّر تصدير البيانات.'
+          : lang === 'fr'
+          ? 'Export impossible.'
+          : 'Could not export data.',
+      );
+    }
   };
 
   const handleDeleteLocalData = async () => {
@@ -175,7 +183,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         : 'This deletes all local KidGuard data, including zones and history. Continue?'
     );
     if (!confirmed) return;
-    await privacyDataService.deleteLocalData();
+    try {
+      await privacyDataService.deleteLocalData();
+    } catch {
+      setPrivacyStatus(
+        lang === 'ar'
+          ? 'تعذّر حذف البيانات كاملة — حاول مجدداً.'
+          : lang === 'fr'
+          ? 'Suppression incomplète — réessayez.'
+          : 'Could not fully delete data — try again.',
+      );
+      return;
+    }
     window.alert(lang === 'ar' ? 'تم حذف البيانات المحلية. سيُعاد تشغيل التطبيق.' : 'Local data deleted. The app will reload.');
     window.location.reload();
   };
@@ -184,7 +203,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     e.preventDefault();
     if (newPin || confirmPin) {
       if (!/^\d{4,8}$/.test(newPin) || newPin !== confirmPin) {
-        window.alert('يجب أن يكون PIN من 4 إلى 8 أرقام وأن يتطابق الحقلان.');
+        window.alert(
+          lang === 'ar'
+            ? 'يجب أن يكون PIN من 4 إلى 8 أرقام وأن يتطابق الحقلان.'
+            : lang === 'fr'
+            ? 'Le PIN doit comporter 4 à 8 chiffres et les deux champs doivent correspondre.'
+            : 'PIN must be 4–8 digits and both fields must match.',
+        );
         return;
       }
     }
@@ -239,6 +264,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setIsTestingEmail(false);
     }
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
@@ -419,12 +446,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">PIN الوالد الجديد (اختياري)</label>
-                <input type="password" inputMode="numeric" autoComplete="new-password" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\\D/g, '').slice(0, 8))} placeholder="4-8 أرقام" className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">{lang === 'ar' ? 'PIN الوالد الجديد (اختياري)' : lang === 'fr' ? 'Nouveau PIN parent (optionnel)' : 'New parent PIN (optional)'}</label>
+                <input type="password" inputMode="numeric" autoComplete="new-password" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\\D/g, '').slice(0, 8))} placeholder={lang === 'ar' ? '4-8 أرقام' : lang === 'fr' ? '4-8 chiffres' : '4-8 digits'} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">تأكيد PIN الوالد</label>
-                <input type="password" inputMode="numeric" autoComplete="new-password" value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\\D/g, '').slice(0, 8))} placeholder="أعد الإدخال" className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">{lang === 'ar' ? 'تأكيد PIN الوالد' : lang === 'fr' ? 'Confirmer le PIN parent' : 'Confirm parent PIN'}</label>
+                <input type="password" inputMode="numeric" autoComplete="new-password" value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\\D/g, '').slice(0, 8))} placeholder={lang === 'ar' ? 'أعد الإدخال' : lang === 'fr' ? 'Ressaisissez' : 'Re-enter'} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
               </div>
             </div>
 
@@ -438,12 +465,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   <div>
                     <span className="text-xs font-bold text-red-200 block">
-                      تفعيل / إطفاء وضع الخطر الكامل وصفارة SOS عند الخروج
+                      {lang === 'ar' ? 'تفعيل / إطفاء وضع الخطر الكامل وصفارة SOS عند الخروج' : lang === 'fr' ? 'Activer/désactiver le mode danger complet et la sirène SOS à la sortie' : 'Turn full danger mode & SOS siren on/off on exit'}
                     </span>
                     <span className="text-[10px] text-red-300/80 block mt-0.5">
                       {triggerEmergencyOnExit
-                        ? 'مفعّل حالياً: إطلاق حالة الخطر وصفارة SOS تلقائياً فور الخروج من المنطقة'
-                        : 'معطّل (منطفئ): لن يتم إطلاق صفارة SOS تلقائياً، سيكون التنبيه هادئاً'}
+                        ? lang === 'ar' ? 'مفعّل حالياً: إطلاق حالة الخطر وصفارة SOS تلقائياً فور الخروج من المنطقة' : lang === 'fr' ? 'Activé : danger et sirène SOS déclenchés automatiquement à la sortie' : 'On: danger state and SOS siren triggered automatically on exit'
+                        : lang === 'ar' ? 'معطّل (منطفئ): لن يتم إطلاق صفارة SOS تلقائياً، سيكون التنبيه هادئاً' : lang === 'fr' ? 'Désactivé : pas de sirène SOS automatique, alerte discrète' : 'Off: SOS siren will not trigger automatically; quiet alert'}
                     </span>
                   </div>
                 </div>
@@ -463,12 +490,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   <div>
                     <span className="text-xs font-bold text-orange-200 block">
-                      تفعيل وضع الخطر المباشر فوراً عند الابتعاد بـ 1 متر
+                      {lang === 'ar' ? 'تفعيل وضع الخطر المباشر فوراً عند الابتعاد بـ 1 متر' : lang === 'fr' ? 'Mode danger immédiat dès 1 mètre franchi' : 'Immediate danger mode as soon as 1 metre out'}
                     </span>
                     <span className="text-[10px] text-orange-300/80 block mt-0.5">
                       {instant1mExitEmergency
-                        ? 'مفعّل: التحول الفوري لوضع الخطر بمجرد كسر حدود المنطقة الآمنة بـ 1 متر'
-                        : 'معطّل (منطفئ): يتطلب التأكد لعدة ثوانٍ قبل التحول لخطر'}
+                        ? lang === 'ar' ? 'مفعّل: التحول الفوري لوضع الخطر بمجرد كسر حدود المنطقة الآمنة بـ 1 متر' : lang === 'fr' ? 'Activé : passage immédiat en danger dès 1 mètre franchi' : 'On: immediate danger as soon as the safe-zone boundary is crossed by 1 m'
+                        : lang === 'ar' ? 'معطّل (منطفئ): يتطلب التأكد لعدة ثوانٍ قبل التحول لخطر' : lang === 'fr' ? 'Désactivé : confirmation sur plusieurs secondes requise' : 'Off: requires confirmation over several seconds before danger'}
                     </span>
                   </div>
                 </div>
@@ -481,21 +508,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
 
               <div className="rounded-xl border border-blue-500/30 bg-blue-950/30 p-3 space-y-3">
-                <p className="text-xs font-bold text-blue-200">تأكيد الخروج من المنطقة الآمنة</p>
+                <p className="text-xs font-bold text-blue-200">{lang === 'ar' ? 'تأكيد الخروج من المنطقة الآمنة' : lang === 'fr' ? 'Confirmation de sortie de zone sûre' : 'Safe-zone exit confirmation'}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900/60 p-2.5 text-[11px]">عدد القراءات الموثوقة<input type="number" min={1} max={10} value={exitConfirmationsRequired} onChange={(e) => setExitConfirmationsRequired(Math.min(10, Math.max(1, Number(e.target.value) || 1)))} className="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-center" /></label>
-                  <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900/60 p-2.5 text-[11px]">مدة التأكيد بالدقائق<input type="number" min={0} max={30} value={exitConfirmationDelayMinutes} onChange={(e) => setExitConfirmationDelayMinutes(Math.min(30, Math.max(0, Number(e.target.value) || 0)))} className="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-center" /></label>
+                  <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900/60 p-2.5 text-[11px]">{lang === 'ar' ? 'عدد القراءات الموثوقة' : lang === 'fr' ? 'Lectures fiables requises' : 'Trusted readings required'}<input type="number" min={1} max={10} value={exitConfirmationsRequired} onChange={(e) => setExitConfirmationsRequired(Math.min(10, Math.max(1, Number(e.target.value) || 1)))} className="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-center" /></label>
+                  <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900/60 p-2.5 text-[11px]">{lang === 'ar' ? 'مدة التأكيد بالدقائق' : lang === 'fr' ? 'Délai de confirmation (min)' : 'Confirmation delay (min)'}<input type="number" min={0} max={30} value={exitConfirmationDelayMinutes} onChange={(e) => setExitConfirmationDelayMinutes(Math.min(30, Math.max(0, Number(e.target.value) || 0)))} className="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-center" /></label>
                 </div>
-                <p className="text-[10px] leading-5 text-blue-200/70">يمكنك الزيادة أو النقصان. يستعمل التطبيق قراءة واحدة على الأقل و10 كحد أقصى، ومدة من 0 إلى 30 دقيقة لتقليل الإنذارات الكاذبة.</p>
+                <p className="text-[10px] leading-5 text-blue-200/70">{lang === 'ar' ? 'يمكنك الزيادة أو النقصان. يستعمل التطبيق قراءة واحدة على الأقل و10 كحد أقصى، ومدة من 0 إلى 30 دقيقة لتقليل الإنذارات الكاذبة.' : lang === 'fr' ? 'Ajustez librement : 1 à 10 lectures et 0 à 30 minutes pour réduire les fausses alertes.' : 'Adjust freely: 1–10 readings and 0–30 minutes to reduce false alarms.'}</p>
               </div>
 
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <Mail className="w-5 h-5 text-emerald-400" />
-                    <div><p className="text-xs font-bold text-emerald-200">إرسال الموقع بالبريد الإلكتروني</p><p className="text-[10px] text-emerald-300/80">إرسال تلقائي عند تأكيد الخروج أو فتح تطبيق البريد يدوياً</p></div>
+                    <div><p className="text-xs font-bold text-emerald-200">{lang === 'ar' ? 'إرسال الموقع بالبريد الإلكتروني' : lang === 'fr' ? 'Envoyer la position par e-mail' : 'Send location by e-mail'}</p><p className="text-[10px] text-emerald-300/80">{lang === 'ar' ? 'إرسال تلقائي عند تأكيد الخروج أو فتح تطبيق البريد يدوياً' : lang === 'fr' ? 'Envoi automatique à la sortie confirmée ou ouverture manuelle du mail' : 'Automatic on confirmed exit, or manual mail-app open'}</p></div>
                   </div>
-                  <div className="flex items-center gap-2"><button type="button" onClick={() => setShowEmailHelp(!showEmailHelp)} title="شرح البريد"><HelpCircle className="w-4 h-4 text-cyan-300" /></button><input type="checkbox" checked={emailEnabled} onChange={(e) => setEmailEnabled(e.target.checked)} className="w-5 h-5 rounded text-emerald-600 bg-slate-800" /></div>
+                  <div className="flex items-center gap-2"><button type="button" onClick={() => setShowEmailHelp(!showEmailHelp)} title={lang === 'ar' ? 'شرح البريد' : lang === 'fr' ? 'Aide e-mail' : 'Email help'}><HelpCircle className="w-4 h-4 text-cyan-300" /></button><input type="checkbox" checked={emailEnabled} onChange={(e) => setEmailEnabled(e.target.checked)} className="w-5 h-5 rounded text-emerald-600 bg-slate-800" /></div>
                 </div>
                 {showEmailHelp && <div className="rounded-lg border border-cyan-400/30 bg-cyan-950/30 p-3 text-[11px] leading-5 text-cyan-100">
                   {lang === 'ar' ? 'لا يوجد إرسال تلقائي: يفتح KidGuard تطبيق البريد برسالة جاهزة، وأنت تضغط إرسال.' : lang === 'fr' ? 'Aucun envoi automatique : KidGuard ouvre l’application mail avec un message prêt, et vous appuyez sur Envoyer.' : 'No automatic sending: KidGuard opens the mail app with a ready message; you tap Send.'}
@@ -526,8 +553,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="flex items-center gap-2.5">
                   <Smartphone className="w-4 h-4 text-amber-400" />
                   <div>
-                    <span className="text-xs font-bold text-amber-200 block">تنبيه البطارية المنخفضة عبر SMS</span>
-                    <span className="text-[10px] text-amber-200/70 block">إرسال تنبيه مرة كل 6 ساعات عند بلوغ العتبة</span>
+                    <span className="text-xs font-bold text-amber-200 block">{lang === 'ar' ? 'تنبيه البطارية المنخفضة عبر SMS' : lang === 'fr' ? 'Alerte batterie faible par SMS' : 'Low-battery SMS alert'}</span>
+                    <span className="text-[10px] text-amber-200/70 block">{lang === 'ar' ? 'إرسال تنبيه مرة كل 6 ساعات عند بلوغ العتبة' : lang === 'fr' ? 'Alerte toutes les 6 h au seuil atteint' : 'Alert every 6 hours once the threshold is reached'}</span>
                   </div>
                 </div>
                 <input type="checkbox" checked={batterySmsEnabled} onChange={(e) => setBatterySmsEnabled(e.target.checked)} className="w-4 h-4 rounded text-amber-600 bg-slate-800 border-amber-700" />
@@ -535,7 +562,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               {batterySmsEnabled && (
                 <label className="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-slate-700/60">
-                  <span className="text-xs font-bold text-slate-200">عتبة تنبيه البطارية (%)</span>
+                  <span className="text-xs font-bold text-slate-200">{lang === 'ar' ? 'عتبة تنبيه البطارية (%)' : lang === 'fr' ? 'Seuil d’alerte batterie (%)' : 'Battery alert threshold (%)'}</span>
                   <input type="number" min={5} max={50} value={batteryAlertThreshold} onChange={(e) => setBatteryAlertThreshold(Math.min(50, Math.max(5, Number(e.target.value) || 15)))} className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-center text-sm font-mono text-white" />
                 </label>
               )}
@@ -545,10 +572,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Volume2 className="w-4 h-4 text-amber-400" />
                   <div>
                     <span className="text-xs font-bold text-slate-200 block">
-                      صوت الإنذار الصوتي المباشر
+                      {lang === 'ar' ? 'صوت الإنذار الصوتي المباشر' : lang === 'fr' ? 'Sirène sonore directe' : 'Direct audible siren'}
                     </span>
                     <span className="text-[10px] text-slate-400 block">
-                      تشغيل نغمة إنذار عند كسر الجدار الجغرافي
+                      {lang === 'ar' ? 'تشغيل نغمة إنذار عند كسر الجدار الجغرافي' : lang === 'fr' ? 'Jouer une sirène au franchissement de zone' : 'Play an alarm tone on zone exit'}
                     </span>
                   </div>
                 </div>
@@ -565,10 +592,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Vibrate className="w-4 h-4 text-purple-400" />
                   <div>
                     <span className="text-xs font-bold text-slate-200 block">
-                      الاهتزاز عند الخطر
+                      {lang === 'ar' ? 'الاهتزاز عند الخطر' : lang === 'fr' ? 'Vibration en danger' : 'Vibrate on danger'}
                     </span>
                     <span className="text-[10px] text-slate-400 block">
-                      اهتزاز الجهاز للتنبيه أثناء الخروج
+                      {lang === 'ar' ? 'اهتزاز الجهاز للتنبيه أثناء الخروج' : lang === 'fr' ? 'Vibrer l’appareil lors d’une sortie' : 'Vibrate the device on exit'}
                     </span>
                   </div>
                 </div>
@@ -586,7 +613,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {savedSuccess ? (
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-2 rounded-xl border border-emerald-500/30">
                   <Check className="w-4 h-4" />
-                  <span>تم حفظ الإعدادات والسياسة بنجاح!</span>
+                  <span>{lang === 'ar' ? 'تم حفظ الإعدادات والسياسة بنجاح!' : lang === 'fr' ? 'Paramètres et politique enregistrés !' : 'Settings and policy saved!'}</span>
                 </div>
               ) : <div />}
 

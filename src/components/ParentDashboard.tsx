@@ -141,8 +141,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               <Volume2 className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-black text-base sm:text-lg">🚨 إنذار صفارة الطوارئ (SOS) يعمل الآن!</h3>
-              <p className="text-xs text-red-100">تم إطلاق صفارة إنذار عالية التردد لتنبيه المحيطين وإبلاغ الوالد.</p>
+              <h3 className="font-black text-base sm:text-lg">{t.parentSirenTitle}</h3>
+              <p className="text-xs text-red-100">{t.parentSirenDesc}</p>
             </div>
           </div>
           <button
@@ -150,7 +150,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             className="w-full sm:w-auto px-6 py-2.5 bg-white text-red-700 hover:bg-red-50 font-black text-xs rounded-xl shadow-lg transition-all active:scale-95 border border-red-200 flex items-center justify-center gap-2 shrink-0"
           >
             <VolumeX className="w-4 h-4 text-red-700" />
-            <span>إيقاف صفارة SOS الآن</span>
+            <span>{t.parentSirenStop}</span>
           </button>
         </div>
       )}
@@ -162,58 +162,58 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         <div className="bg-red-950/60 border border-red-500/40 rounded-3xl p-5 text-white space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.18em] text-red-300 font-bold">Incident Mode</p>
+              <p className="text-[11px] uppercase tracking-[0.18em] text-red-300 font-bold">{t.incidentTools}</p>
               <h2 className="text-xl font-black text-red-100">
                 {activeIncident && activeIncident.status !== 'RESOLVED'
-                  ? 'وضع متابعة حادثة الحماية'
-                  : 'أدوات الاستجابة والطوارئ'}
+                  ? t.incidentModeTitle
+                  : t.incidentToolsTitle}
               </h2>
-              <p className="text-xs text-red-200/80 mt-1">الحالة لا تعني تأكيد اختطاف. راجع الموقع واتصل بالطفل أو الجهات المختصة عند الحاجة.</p>
+              <p className="text-xs text-red-200/80 mt-1">{t.incidentDisclaimer}</p>
             </div>
             <span className="px-3 py-1.5 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold">
               {activeIncident?.status === 'ESCALATED'
-                ? 'تصعيد محلي'
+                ? t.incidentEscalated
                 : activeIncident && activeIncident.status !== 'RESOLVED'
-                ? 'حماية نشطة'
-                : 'أدوات الاستجابة'}
+                ? t.incidentActive
+                : t.incidentTools}
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <div className="bg-slate-950/50 rounded-2xl p-3 border border-red-900/60">
-              <p className="text-slate-400">سبب الفتح</p>
+              <p className="text-slate-400">{t.incidentReason}</p>
               <p className="font-bold text-red-100 mt-1">{activeIncident?.reason || 'طلب تحقق'}</p>
             </div>
             <div className="bg-slate-950/50 rounded-2xl p-3 border border-red-900/60">
-              <p className="text-slate-400">آخر موقع موثوق</p>
-              <p className="font-bold text-red-100 mt-1">{lastKnownLocation ? `${lastKnownLocation.point.latitude.toFixed(5)}, ${lastKnownLocation.point.longitude.toFixed(5)}` : 'غير متوفر'}</p>
-              <p className="text-[10px] text-slate-500 mt-1">{lastKnownLocation ? `دقة ±${Math.round(lastKnownLocation.point.accuracy)}م · ${lastKnownLocation.isStale ? 'قديم' : 'حديث'}` : 'انتظر أول إشارة GPS'}</p>
+              <p className="text-slate-400">{t.incidentLastLocation}</p>
+              <p className="font-bold text-red-100 mt-1">{lastKnownLocation ? `${lastKnownLocation.point.latitude.toFixed(5)}, ${lastKnownLocation.point.longitude.toFixed(5)}` : t.incidentLocNA}</p>
+              <p className="text-[10px] text-slate-500 mt-1">{lastKnownLocation ? `${t.incidentAccuracy} ±${Math.round(lastKnownLocation.point.accuracy)}m · ${lastKnownLocation.isStale ? t.incidentStale : t.incidentFresh}` : t.incidentLocWait}</p>
             </div>
             <div className="bg-slate-950/50 rounded-2xl p-3 border border-red-900/60">
               <p className="text-slate-400">Check-in</p>
               <p className="font-bold text-red-100 mt-1">
                 {checkIn?.status === 'PENDING'
-                  ? 'بانتظار تأكيد الطفل'
+                  ? t.incidentCheckInPending
                   : checkIn?.status === 'CONFIRMED'
-                  ? 'تم التأكيد'
+                  ? t.incidentCheckInConfirmed
                   : checkIn?.status === 'EXPIRED'
-                  ? 'انتهت مهلة التحقق — لم يستجب الطفل'
+                  ? t.incidentCheckInExpired
                   : checkIn?.status === 'CANCELLED'
-                  ? 'أُلغي طلب التحقق'
-                  : 'غير مطلوب'}
+                  ? t.incidentCheckInCancelled
+                  : t.incidentCheckInNone}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   onClick={onRequestCheckIn}
                   className="min-h-[44px] px-3 py-1.5 rounded-lg bg-red-500/20 text-red-100 border border-red-400/40 font-bold hover:bg-red-500/30"
                 >
-                  طلب تحقق الآن
+                  {t.incidentRequestCheckIn}
                 </button>
                 {onStartIncident && (
                   <button
                     onClick={onStartIncident}
                     className="min-h-[44px] px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-100 border border-amber-400/40 font-bold hover:bg-amber-500/30"
                   >
-                    بدء حادثة يدويًا
+                    {t.incidentStartManual}
                   </button>
                 )}
                 {onResolveIncident && activeIncident && activeIncident.status !== 'RESOLVED' && (
@@ -221,7 +221,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                     onClick={onResolveIncident}
                     className="min-h-[44px] px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-100 border border-emerald-400/40 font-bold hover:bg-emerald-500/30"
                   >
-                    إغلاق الحادثة
+                    {t.incidentClose}
                   </button>
                 )}
               </div>
@@ -232,7 +232,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
 
       {/* Response/status summary is dashboard context, not part of the protection
           centre — hiding it keeps the centre the first thing on its own tab. */}
-      {activeTab !== 'protection' && (
+      {(
         <>
       <ResponseCenter
         lastKnownLocation={lastKnownLocation}
@@ -272,9 +272,9 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                 </span>
                 <span className="flex items-center gap-1">
                   <BatteryCharging className="w-3.5 h-3.5 text-amber-400" />
-                  {healthStatus.batteryLevel}%
+                  {healthStatus.batteryKnown ? `${healthStatus.batteryLevel}%` : '—'}
                 </span>
-                <span>دقة GPS: ±{Math.round(location.accuracy)}م</span>
+                <span>{t.gpsSignal}: ±{Math.round(location.accuracy)}m</span>
               </div>
             </div>
           </div>
@@ -360,7 +360,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       )}
 
       {/* 3. Navigation Tabs — sticky so the tab bar is always reachable */}
-      <div className="sticky top-0 z-20 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl flex items-center gap-2 overflow-x-auto no-scrollbar">
+      <div className="sticky top-14 sm:top-16 z-20 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl flex items-center gap-2 overflow-x-auto no-scrollbar">
         <button
           onClick={() => setActiveTab('protection')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
@@ -370,7 +370,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
           }`}
         >
           <ShieldCheck className="w-4 h-4" />
-          مركز الحماية
+          {t.tabProtection}
         </button>
         <button
           onClick={() => setActiveTab('map')}
@@ -433,8 +433,13 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             safeZones={safeZones}
             kidState={riskAssessment.state}
             childName={alertPolicy.childName}
+            lang={lang}
             locationHistory={locationHistory}
             onSelectCoordinates={(lat, lng) => {
+              if (safeZones.length >= 3 && !isPro) {
+                onUpgrade?.();
+                return;
+              }
               setSelectedMapCoords({ lat, lng });
               setShowAddZoneModal(true);
             }}
@@ -591,6 +596,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       {showAddZoneModal && (
         <SafeZoneForm
           currentLocation={location}
+          hasRealFix={locationHistory.length > 0}
           selectedCoords={selectedMapCoords}
           onSave={(zone) => {
             onSaveSafeZone(zone);

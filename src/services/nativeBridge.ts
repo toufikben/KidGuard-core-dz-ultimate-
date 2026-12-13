@@ -67,6 +67,10 @@ export interface KidGuardBillingPlugin {
   purchase(o: { planId: string }): Promise<{ ok: boolean }>;
   restore(): Promise<Record<string, unknown>>;
   getEntitlement(): Promise<Record<string, unknown>>;
+  addListener(
+    eventName: 'purchaseUpdated',
+    listener: (snap: Record<string, unknown>) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 export interface KidGuardSharePlugin {

@@ -1,69 +1,66 @@
 package com.kidguard.app;
 
-import android.Manifest;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.util.Log;
-import androidx.core.content.ContextCompat;
 
 public class BootReceiver extends BroadcastReceiver {
     private static final String TAG = "KidGuardBootReceiver";
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent != null) {
-            String action = intent.getAction();
-            Log.i(TAG, "Received broadcast intent action: " + action);
-            
-            if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
-                "android.intent.action.QUICKBOOT_POWERON".equals(action) ||
-                "com.htc.intent.action.QUICKBOOT_POWERON".equals(action) ||
-                Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || "android.intent.action.QUICKBOOT_POWERON".equals(action)
+                || "com.htc.intent.action.QUICKBOOT_POWERON".equals(action);
+        boolean replaced = Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+        if (!boot && !replaced) return;
 
-                // Launch MainActivity on every boot/update so the user sees the
-                // persistent, transparent status — never a silent background revival.
-                Intent launchIntent = new Intent(context, MainActivity.class);
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                try {
-                    context.startActivity(launchIntent);
-                } catch (Exception e) {
-                    Log.e(TAG, "Failed to launch MainActivity: " + e.getMessage(), e);
-                }
+        Log.i(TAG, "Received broadcast intent action: " + action);
+        if (boot) KidGuardWatchPlugin.noteBoot(context);
 
-                
-                Log.i(TAG, "Device reboot detected. Starting KidGuard Foreground Service and MainActivity...");
+        SharedPreferences prot = context.getSharedPreferences("kidguard_protection", Context.MODE_PRIVATE);
+        if (prot.getBoolean("stopped_by_user", false)) {
+            // The user explicitly stopped protection: never resurrect it on
+            // boot. Reopening the app (ACTION_START_PROTECTION) resumes it.
+            Log.i(TAG, "Protection stopped by user; not auto-starting.");
+            return;
+        }
 
-                // KidGuardForegroundService is declared with
-                // foregroundServiceType="location" - starting it without
-                // already holding location permission throws a
-                // SecurityException on Android 14+ (this is also what caused
-                // the app-crash-on-launch bug fixed in MainActivity; see the
-                // comment there). Skip the attempt entirely if permission
-                // isn't granted yet rather than throwing-and-catching an
-                // exception on every single boot.
-                boolean hasLocationPermission =
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                        == PackageManager.PERMISSION_GRANTED
-                    || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
-                        == PackageManager.PERMISSION_GRANTED;
+        // No MainActivity launch on boot: auto-opening UI is disruptive and
+        // background activity starts are silently dropped on modern Android.
+        // The visible foreground-service notification is the boot signal.
+        // The service is specialUse (no location type), so no location
+        // permission gate applies.
+        try {
+            Intent serviceIntent = new Intent(context, KidGuardForegroundService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent);
+            } else {
+                context.startService(serviceIntent);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to start Foreground Service on boot: " + e.getMessage(), e);
+        }
 
-                if (hasLocationPermission) {
-                    Intent serviceIntent = new Intent(context, KidGuardForegroundService.class);
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            context.startForegroundService(serviceIntent);
-                        } else {
-                            context.startService(serviceIntent);
-                        }
-                    } catch (Exception e) {
-                        Log.e(TAG, "Failed to start Foreground Service on boot: " + e.getMessage(), e);
-                    }
+        // Restore the tunnel natively when it was on before shutdown (consent
+        // persists across reboots). Previously this depended on the activity
+        // launch + JS effect, which OEM background-launch suppression broke.
+        if (prot.getBoolean("vpn_was_enabled", false)) {
+            try {
+                Intent vpnIntent = new Intent(context, KidGuardVpnService.class)
+                        .setAction(KidGuardVpnService.ACTION_START);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(vpnIntent);
                 } else {
-                    Log.i(TAG, "Location permission not yet granted - skipping foreground service start on boot.");
+                    context.startService(vpnIntent);
                 }
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to start VPN on boot: " + e.getMessage(), e);
             }
         }
     }

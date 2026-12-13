@@ -139,7 +139,7 @@ const L = {
     dailyLimit: 'الحد اليومي (دقيقة)', unlimited: 'بلا حد',
     windows: 'النوافذ المسموحة', addWindow: 'إضافة نافذة',
     from: 'من', to: 'إلى', days: 'الأيام',
-    saved: 'تم الحفظ', blocked: 'محجوب', allowed: 'مسموح', bonus: 'وقت إضافي اليوم',
+    saved: 'تم الحفظ', saveFailed: 'تعذّر الحفظ على الجهاز — حاول مجدداً', gateChecking: 'جاري التحقق من حالة الخدمة…', healthPending: 'غير معروف بعد', invalidDomain: 'صيغة نطاق غير صالحة', blocked: 'محجوب', allowed: 'مسموح', bonus: 'وقت إضافي اليوم',
     bonusTitle: 'طلبات وقت إضافي', bonusHint: 'طلبات واردة من شاشة الحجب على هذا الجهاز.',
     bonusApprove: 'موافقة', bonusDeny: 'رفض', bonusGranted: 'تم منح الوقت', bonusEmpty: 'لا توجد طلبات معلّقة',
     webTitle: 'فلترة المواقع', webHint: 'تحدث محلياً على الجهاز — لا يُرسل أي سجل تصفّح إلينا.',
@@ -209,7 +209,7 @@ const L = {
     noSchedules: 'Aucun planning pour l’instant',
     dailyLimit: 'Limite quotidienne (min)', unlimited: 'Sans limite',
     windows: 'Plages autorisées', addWindow: 'Ajouter une plage',
-    from: 'De', to: 'À', days: 'Jours', saved: 'Enregistré',
+    from: 'De', to: 'À', days: 'Jours', saved: 'Enregistré', saveFailed: 'Échec de l’enregistrement sur l’appareil — réessayez', gateChecking: 'Vérification de l’état du service…', healthPending: 'Pas encore connu', invalidDomain: 'Format de domaine invalide',
     blocked: 'Bloquée', allowed: 'Autorisée', bonus: 'Temps bonus aujourd’hui',
     bonusTitle: 'Demandes de temps bonus', bonusHint: 'Demandes venant de l’écran de blocage de cet appareil.',
     bonusApprove: 'Accepter', bonusDeny: 'Refuser', bonusGranted: 'Temps accordé', bonusEmpty: 'Aucune demande en attente',
@@ -280,7 +280,7 @@ const L = {
     noSchedules: 'No schedules yet',
     dailyLimit: 'Daily limit (min)', unlimited: 'Unlimited',
     windows: 'Allowed windows', addWindow: 'Add window',
-    from: 'From', to: 'To', days: 'Days', saved: 'Saved',
+    from: 'From', to: 'To', days: 'Days', saved: 'Saved', saveFailed: 'Could not save on this device — try again', gateChecking: 'Checking service status…', healthPending: 'Not known yet', invalidDomain: 'Invalid domain format',
     blocked: 'Blocked', allowed: 'Allowed', bonus: 'Bonus time today',
     bonusTitle: 'Extra-time requests', bonusHint: 'Requests coming from the block screen on this device.',
     bonusApprove: 'Approve', bonusDeny: 'Deny', bonusGranted: 'Time granted', bonusEmpty: 'No pending requests',
@@ -351,7 +351,7 @@ interface Props {
   lang: Lang;
   onPinChange?: (hash: string) => void;
   pinHash?: string;
-  onVpnToggle?: (enabled: boolean) => void;
+  onVpnToggle?: (enabled: boolean) => Promise<boolean> | void;
   onAccessibilityCheck?: () => boolean | null | Promise<boolean | null>;
   blockEvents?: BlockEvent[];
 }
@@ -377,6 +377,15 @@ export const ProtectionCenter: React.FC<Props> = ({
   const [pinDraft, setPinDraft] = useState('');
   const [pinStatus, setPinStatus] = useState<'idle' | 'ok' | 'bad' | 'locked'>('idle');
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [domainError, setDomainError] = useState(false);
+  const [bonusError, setBonusError] = useState(false);
+  const [newAllowedDomain, setNewAllowedDomain] = useState('');
+  const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+  }, []);
   const [nativeGate, setNativeGate] = useState<boolean | null>(null);
   const [usageGranted, setUsageGranted] = useState<boolean | null>(null);
   const [usageMinutes, setUsageMinutes] = useState<Record<string, number>>({});
@@ -517,12 +526,23 @@ export const ProtectionCenter: React.FC<Props> = ({
     setPolicy(next);
   };
 
-  /** Every UI mutation goes through here — no unsaved policy edits. */
+  /** Every UI mutation goes through here — no unsaved policy edits. The
+   *  "Saved" badge only shows after the encrypted write actually succeeds;
+   *  failures surface instead of silently losing the policy on restart. */
   const persist = (next: PolicyBundle) => {
     commit(next);
-    void store.save(next).catch(() => undefined);
-    setSaved(true);
-    window.setTimeout(() => setSaved(false), 1200);
+    void store
+      .save(next)
+      .then(() => {
+        setSaveError(false);
+        setSaved(true);
+        if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = window.setTimeout(() => setSaved(false), 1200);
+      })
+      .catch(() => {
+        setSaved(false);
+        setSaveError(true);
+      });
   };
 
   const patchApp = (pkg: string, changes: Partial<AppRule>) => {
@@ -628,7 +648,11 @@ export const ProtectionCenter: React.FC<Props> = ({
 
   const addBlockedDomain = (raw: string) => {
     const domain = normalizeDomain(raw);
-    if (!domain) return false;
+    if (!domain) {
+      setDomainError(true);
+      return false;
+    }
+    setDomainError(false);
     if (policy.webFilter.customBlockedDomains.includes(domain)) {
       setNewDomain('');
       return true;
@@ -641,6 +665,28 @@ export const ProtectionCenter: React.FC<Props> = ({
       },
     });
     setNewDomain('');
+    return true;
+  };
+
+  const addAllowedDomain = (raw: string) => {
+    const domain = normalizeDomain(raw);
+    if (!domain) {
+      setDomainError(true);
+      return false;
+    }
+    setDomainError(false);
+    if (policy.webFilter.customAllowedDomains.includes(domain)) {
+      setNewAllowedDomain('');
+      return true;
+    }
+    persist({
+      ...policy,
+      webFilter: {
+        ...policy.webFilter,
+        customAllowedDomains: [...policy.webFilter.customAllowedDomains, domain],
+      },
+    });
+    setNewAllowedDomain('');
     return true;
   };
 
@@ -671,12 +717,25 @@ export const ProtectionCenter: React.FC<Props> = ({
               {t.saved}
             </span>
           )}
+          {saveError && (
+            <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2.5 py-1 text-[10px] font-bold text-red-600 dark:text-red-300">
+              {t.saveFailed}
+            </span>
+          )}
           <Badge tone={policy.expiresAt > Date.now() ? 'success' : 'danger'}>
             {new Date(policy.expiresAt).toLocaleDateString()}
           </Badge>
           <button
             type="button"
-            onClick={() => store.renew().then(setPolicy)}
+            onClick={() => {
+              void store
+                .renew()
+                .then((p) => {
+                  setPolicy(p);
+                  setSaveError(false);
+                })
+                .catch(() => setSaveError(true));
+            }}
             className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[11px] font-bold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -745,6 +804,9 @@ export const ProtectionCenter: React.FC<Props> = ({
             <Card tone="accent">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t.bonusTitle}</h3>
               <p className="mt-1 text-[11px] text-slate-500">{t.bonusHint}</p>
+              {bonusError && (
+                <p className="mt-2 text-[11px] font-semibold text-red-600">{t.saveFailed}</p>
+              )}
               <ul className="mt-3 space-y-2">
                 {bonusRequests.map((r) => (
                   <li
@@ -765,10 +827,11 @@ export const ProtectionCenter: React.FC<Props> = ({
                         void watchBridge()
                           ?.resolveBonusRequest({ id: r.id, approve: false })
                           .then(() => {
+                            setBonusError(false);
                             refreshWatch();
-                            void store.load().then(setPolicy);
+                            void store.load().then(setPolicy).catch(() => setSaveError(true));
                           })
-                          .catch(() => undefined);
+                          .catch(() => setBonusError(true));
                       }}
                     >
                       {t.bonusDeny}
@@ -778,10 +841,11 @@ export const ProtectionCenter: React.FC<Props> = ({
                         void watchBridge()
                           ?.resolveBonusRequest({ id: r.id, approve: true, minutes: r.requestedMinutes })
                           .then(() => {
+                            setBonusError(false);
                             refreshWatch();
-                            void store.load().then(setPolicy);
+                            void store.load().then(setPolicy).catch(() => setSaveError(true));
                           })
-                          .catch(() => undefined);
+                          .catch(() => setBonusError(true));
                       }}
                     >
                       {t.bonusApprove}
@@ -1026,17 +1090,24 @@ export const ProtectionCenter: React.FC<Props> = ({
               </div>
               <Toggle
                 checked={policy.webFilter.enabled}
-                onChange={(v) => {
+                onChange={async (v) => {
                   if (v && !consent.vpn) {
                     // Show the required prominent disclosure first; the toggle
                     // stays off until the parent explicitly agrees.
                     setDisclosure('vpn');
                     return;
                   }
+                  if (onVpnToggle) {
+                    const ok = await onVpnToggle(v);
+                    if (!ok) {
+                      // Tunnel did not actually start: keep the toggle off
+                      // and surface the failure instead of claiming filtering.
+                      setSaveError(true);
+                      return;
+                    }
+                  }
                   const next = { ...policy, webFilter: { ...policy.webFilter, enabled: v } };
                   persist(next);
-                  void store.save(next);
-                  onVpnToggle?.(v);
                 }}
                 label={t.webTitle}
               />
@@ -1090,7 +1161,7 @@ export const ProtectionCenter: React.FC<Props> = ({
               <div className="mt-3 flex gap-2">
                 <input
                   value={newDomain}
-                  onChange={(e) => setNewDomain(e.target.value)}
+                  onChange={(e) => { setNewDomain(e.target.value); setDomainError(false); }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') addBlockedDomain(newDomain);
                   }}
@@ -1106,6 +1177,9 @@ export const ProtectionCenter: React.FC<Props> = ({
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
+              {domainError && (
+                <p className="mt-2 text-xs font-semibold text-red-600">{t.invalidDomain}</p>
+              )}
               <ul className="mt-3 space-y-1">
                 {policy.webFilter.customBlockedDomains.map((d) => (
                   <li key={d} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60" dir="ltr">
@@ -1133,6 +1207,28 @@ export const ProtectionCenter: React.FC<Props> = ({
 
             <Card>
               <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50">{t.allowedDomains}</h4>
+              <div className="mt-3 flex gap-2">
+                <input
+                  value={newAllowedDomain}
+                  onChange={(e) => { setNewAllowedDomain(e.target.value); setDomainError(false); }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') addAllowedDomain(newAllowedDomain);
+                  }}
+                  placeholder="example.com"
+                  aria-label={t.domain}
+                  dir="ltr"
+                  className={`${inputClass} text-left`}
+                />
+                <Button
+                  variant="secondary"
+                  onClick={() => addAllowedDomain(newAllowedDomain)}
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+              {domainError && (
+                <p className="mt-2 text-xs font-semibold text-red-600">{t.invalidDomain}</p>
+              )}
               <ul className="mt-3 space-y-1">
                 {policy.webFilter.customAllowedDomains.map((d) => (
                   <li key={d} className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs dark:bg-emerald-950/30" dir="ltr">
@@ -1184,7 +1280,6 @@ export const ProtectionCenter: React.FC<Props> = ({
                   enabled: true,
                   exceptPackages: ['com.kidguard.app'],
                 };
-                if (!window.confirm(t.addSchedule)) return;
                 persist({ ...policy, schedules: [...policy.schedules, s] });
               }}
             >
@@ -1295,7 +1390,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                 />
                 <Button
                   variant="secondary"
-                  disabled={pinDraft.length < 4}
+                  disabled={pinDraft.length < 4 || !pinHash}
                   onClick={async () => {
                     const res = await checkPinGate('settings', pinDraft, pinHash ?? '');
                     if (res.ok === false) {
@@ -1310,6 +1405,15 @@ export const ProtectionCenter: React.FC<Props> = ({
                   {t.verifyPin}
                 </Button>
               </div>
+              {!pinHash && (
+                <p className="text-[11px] leading-5 text-slate-500">
+                  {lang === 'ar'
+                    ? 'عيّن رمز PIN أولاً من الإعدادات لتفعيل التحقق.'
+                    : lang === 'fr'
+                    ? 'Définissez d’abord un code PIN dans les réglages.'
+                    : 'Set a PIN in Settings first to enable verification.'}
+                </p>
+              )}
               {pinStatus !== 'idle' && (
                 <p className={`text-xs font-semibold ${
                   pinStatus === 'ok' ? 'text-emerald-600' : pinStatus === 'locked' ? 'text-amber-600' : 'text-red-600'
@@ -1340,16 +1444,20 @@ export const ProtectionCenter: React.FC<Props> = ({
             )}
           </Card>
 
-          <Card tone={nativeGate === false ? 'danger' : 'success'}>
+          <Card tone={nativeGate === null ? 'accent' : nativeGate === false ? 'danger' : 'success'}>
             <div className="flex items-start gap-3">
-              {nativeGate === false ? (
+              {nativeGate === null ? (
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+              ) : nativeGate === false ? (
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
               ) : (
                 <Check className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
               )}
               <div>
                 <p className="text-sm font-semibold">
-                  {nativeGate === false
+                  {nativeGate === null
+                    ? t.gateChecking
+                    : nativeGate === false
                     ? lang === 'ar'
                       ? 'خدمة إمكانية الوصول غير مفعّلة'
                       : lang === 'fr'
@@ -1362,7 +1470,9 @@ export const ProtectionCenter: React.FC<Props> = ({
                     : 'Accessibility service is on'}
                 </p>
                 <p className="mt-1 text-xs leading-5 text-slate-500">
-                  {nativeGate === false
+                  {nativeGate === null
+                    ? t.gateChecking
+                    : nativeGate === false
                     ? lang === 'ar'
                       ? 'فعّلها من إعدادات Android ← إمكانية الوصول ← KidGuard. التطبيق لا يقرأ نصوص الشاشة، بل اسم التطبيق في المقدمة فقط.'
                       : lang === 'fr'
@@ -1417,19 +1527,19 @@ export const ProtectionCenter: React.FC<Props> = ({
 
             <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
               <span className={`rounded-lg px-2 py-1.5 font-semibold ${
-                health?.gateEnabled ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+                health == null ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : health.gateEnabled ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
               }`}>
-                {t.healthGate}: {health?.gateEnabled ? t.on : t.off}
+                {t.healthGate}: {health == null ? t.healthPending : health.gateEnabled ? t.on : t.off}
               </span>
               <span className={`rounded-lg px-2 py-1.5 font-semibold ${
-                health?.vpnConfigured ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                health == null ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : health.vpnConfigured ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
               }`}>
-                {t.healthVpn}: {health?.vpnConfigured ? t.on : t.off}
+                {t.healthVpn}: {health == null ? t.healthPending : health.vpnConfigured ? t.on : t.off}
               </span>
               <span className={`rounded-lg px-2 py-1.5 font-semibold ${
-                health?.usageAccess ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                health == null ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : health.usageAccess ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
               }`}>
-                {t.healthUsage}: {health?.usageAccess ? t.on : t.off}
+                {t.healthUsage}: {health == null ? t.healthPending : health.usageAccess ? t.on : t.off}
               </span>
               {health?.developerMode ? (
                 <span className="rounded-lg bg-amber-50 px-2 py-1.5 font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
@@ -1545,14 +1655,21 @@ export const ProtectionCenter: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (disclosure === 'vpn') {
                     rememberConsent('vpn');
+                    let ok = true;
+                    if (onVpnToggle) {
+                      const res = await onVpnToggle(true);
+                      ok = res !== false;
+                    }
+                    if (!ok) {
+                      setSaveError(true);
+                      return;
+                    }
                     const cur = policyRef.current;
                     const next = { ...cur, webFilter: { ...cur.webFilter, enabled: true } };
                     persist(next);
-                    void store.save(next);
-                    onVpnToggle?.(true);
                   } else {
                     rememberConsent('a11y');
                     if (hasNative('KidGuardGate')) {

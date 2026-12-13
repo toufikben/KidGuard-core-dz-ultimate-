@@ -40,6 +40,12 @@ public class KidGuardAppsPlugin extends Plugin {
     public void list(PluginCall call) {
         boolean withIcons = call.getBoolean("icons", true) != null
                 ? Boolean.TRUE.equals(call.getBoolean("icons", true)) : true;
+        // Package queries + icon rasterization for hundreds of apps must not
+        // run on the plugin/main thread (picker freeze/ANR).
+        new Thread(() -> listOnWorker(call, withIcons), "kidguard-apps-list").start();
+    }
+
+    private void listOnWorker(PluginCall call, boolean withIcons) {
         Context ctx = getContext();
         PackageManager pm = ctx.getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN, null);

@@ -48,8 +48,12 @@ export class AlertPolicyManager {
   private alertHistory: LoggedAlert[] = [];
   private lastBatteryAlertTimestamp = 0;
 
+  private hydrated = false;
+  private updatedFields = new Set<string>();
+  private historyQueue: Promise<void> = Promise.resolve();
+
   private constructor() {
-    this.loadAlertHistory();
+    void this.hydrateAlertHistory();
     void secureGet(BATTERY_ALERT_KEY)
       .then((raw) => { if (raw) this.lastBatteryAlertTimestamp = Number(raw) || 0; })
       .catch(() => undefined);
@@ -67,6 +71,9 @@ export class AlertPolicyManager {
   }
 
   public updateConfig(newConfig: Partial<AlertPolicyConfig>): void {
+    for (const k of Object.keys(newConfig) as Array<keyof AlertPolicyConfig>) {
+      this.updatedFields.add(k);
+    }
     this.config = { ...this.config, ...newConfig };
     this.saveConfig();
   }
@@ -74,37 +81,48 @@ export class AlertPolicyManager {
   private saveConfig(): void {
     // PIN hash and contact details are sensitive: never leave them in the
     // plaintext WebView store on a native build.
-    void secureSet(ALERT_POLICY_KEY, JSON.stringify(this.config));
+    void secureSet(ALERT_POLICY_KEY, JSON.stringify(this.config)).catch(() => undefined);
   }
 
-  /** Async hydration from encrypted storage; safe to call more than once. */
+  /** Async hydration from encrypted storage; safe to call more than once.
+   *  Fields updated before hydration completes win over stored values, so a
+   *  racing updateConfig() (incl. PIN hash) is never silently reverted. */
   public async hydrate(): Promise<void> {
-    const saved = await secureGet(ALERT_POLICY_KEY);
+    if (this.hydrated) return;
+    this.hydrated = true;
+    let saved: string | null = null;
+    try {
+      saved = await secureGet(ALERT_POLICY_KEY);
+    } catch {
+      return;
+    }
     if (!saved) return;
     try {
       const parsed = JSON.parse(saved) as Partial<AlertPolicyConfig>;
-      this.config = { ...this.config, ...parsed };
+      const merged = { ...this.config, ...parsed };
+      for (const k of this.updatedFields) {
+        (merged as unknown as Record<string, unknown>)[k] =
+          (this.config as unknown as Record<string, unknown>)[k];
+      }
+      this.config = merged;
     } catch {
       // keep defaults if the stored value is corrupt
     }
   }
 
   private saveAlertHistory(): void {
-    try {
-      localStorage.setItem(
-        'kidguard_alert_history',
-        JSON.stringify(this.alertHistory.slice(0, 50))
-      );
-    } catch (e) {
-      console.warn('Failed to save alert history', e);
-    }
+    const snapshot = JSON.stringify(this.alertHistory.slice(0, 50));
+    this.historyQueue = this.historyQueue
+      .then(() => secureSet('kidguard_alert_history', snapshot))
+      .catch((e) => console.warn('Failed to save alert history', e));
   }
 
-  private loadAlertHistory(): void {
+  private async hydrateAlertHistory(): Promise<void> {
     try {
-      const saved = localStorage.getItem('kidguard_alert_history');
+      const saved = await secureGet('kidguard_alert_history');
       if (saved) {
-        this.alertHistory = JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) this.alertHistory = parsed;
       }
     } catch (e) {
       console.warn('Failed to load alert history', e);
@@ -133,7 +151,8 @@ export class AlertPolicyManager {
 
   public async evaluateAndDispatch(
     assessment: RiskAssessment,
-    location: LocationPoint
+    location: LocationPoint,
+    opts?: { force?: boolean }
   ): Promise<LoggedAlert | null> {
     if (assessment.state === 'SAFE' || assessment.state === 'RETURNED_TO_SAFE_ZONE') {
       if (this.config.resetOnReturn && this.activeIncidentId) {
@@ -155,13 +174,13 @@ export class AlertPolicyManager {
     const isFirstAlert = this.alertSentCount === 0;
 
     if (isFirstAlert) {
-      if (!this.config.firstExitAlertEnabled) {
+      if (!this.config.firstExitAlertEnabled && !opts?.force) {
         // Record the suppressed first alert so follow-up timing still works.
         this.alertSentCount = 1;
         this.lastAlertTimestamp = now;
         return null;
       }
-    } else {
+    } else if (!opts?.force) {
       if (this.alertSentCount >= this.config.maxFollowUpAlerts) return null;
       const elapsedMinutes = (now - this.lastAlertTimestamp) / (1000 * 60);
       if (elapsedMinutes < this.config.followUpIntervalMinutes) return null;
@@ -194,8 +213,9 @@ export class AlertPolicyManager {
         'MAILTO'
       );
       emailSent = res.success;
-      if (!res.success) console.warn('[Alert] Email failed; alert kept in local history only');
-    } else if (this.config.smsEnabled && this.config.parentPhone) {
+      if (!res.success) console.warn('[Alert] Email failed; falling back to SMS composer');
+    }
+    if (!emailSent && this.config.smsEnabled && this.config.parentPhone) {
       // SMS remains an explicit composer fallback only; no direct SMS is sent.
       const res = await SmsService.getInstance().sendAlertSms(this.config.parentPhone, this.config.childName, reason, location, 'CONFIRM');
       smsSent = res.success;
@@ -233,8 +253,6 @@ export class AlertPolicyManager {
     if (!this.config.batterySmsEnabled || batteryLevel > threshold || !this.config.parentPhone) return false;
     const now = Date.now();
     if (now - this.lastBatteryAlertTimestamp < 6 * 60 * 60 * 1000) return false;
-    this.lastBatteryAlertTimestamp = now;
-    void secureSet(BATTERY_ALERT_KEY, String(now)).catch(() => undefined);
     const result = await SmsService.getInstance().sendAlertSms(
       this.config.parentPhone,
       this.config.childName,
@@ -242,8 +260,14 @@ export class AlertPolicyManager {
       location,
       'CONFIRM'
     );
-    if (!result.success) console.warn('[Alert] Battery SMS composer failed; nothing queued (local-only)');
-    return result.success;
+    if (!result.success) {
+      // Do not burn the 6h suppression window on a failed composer open.
+      console.warn('[Alert] Battery SMS composer failed; nothing queued (local-only)');
+      return false;
+    }
+    this.lastBatteryAlertTimestamp = now;
+    void secureSet(BATTERY_ALERT_KEY, String(now)).catch(() => undefined);
+    return true;
   }
 
   public getAlertHistory(): LoggedAlert[] {

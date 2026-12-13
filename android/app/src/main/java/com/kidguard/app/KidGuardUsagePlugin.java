@@ -45,6 +45,11 @@ public class KidGuardUsagePlugin extends Plugin {
     /** Map of packageName -> foreground minutes today. */
     @PluginMethod
     public void today(PluginCall call) {
+        // queryUsageStats is an IPC that can block; keep it off the plugin thread.
+        new Thread(() -> todayOnWorker(call), "kidguard-usage").start();
+    }
+
+    private void todayOnWorker(PluginCall call) {
         JSObject r = new JSObject();
         if (!isAuthorized()) {
             r.put("granted", false);

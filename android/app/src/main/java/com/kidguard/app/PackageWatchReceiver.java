@@ -37,7 +37,13 @@ public class PackageWatchReceiver extends BroadcastReceiver {
                 PackageManager pm = context.getPackageManager();
                 String installer;
                 try {
-                    installer = pm.getInstallerPackageName(pkg);
+                    // getInstallerPackageName is deprecated and unreliable on
+                    // API 30+; getInstallSourceInfo is the supported source.
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        installer = pm.getInstallSourceInfo(pkg).getInstallingPackageName();
+                    } else {
+                        installer = pm.getInstallerPackageName(pkg);
+                    }
                 } catch (Exception e) {
                     installer = null;
                 }
@@ -50,10 +56,11 @@ public class PackageWatchReceiver extends BroadcastReceiver {
                         ? "مصدر معروف: متجر التطبيقات"
                         : "مصدر غير معروف أو تثبيت يدوي (APK)";
                 KidGuardWatchPlugin.recordEvent(context, "PACKAGE_INSTALLED", pkg, label, detail, !knownStore);
-            } else if (Intent.ACTION_PACKAGE_REMOVED.equals(action)) {
+            } else if (Intent.ACTION_PACKAGE_REMOVED.equals(action)
+                    || Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action)) {
                 if (replacing) return; // update, not a removal
                 KidGuardWatchPlugin.recordEvent(context, "PACKAGE_REMOVED", pkg, pkg,
-                        "أُزيل تطبيق من الجهاز", true);
+                        "أُزيل تطبيق قائم", true);
             }
         } catch (Exception e) {
             Log.e(TAG, "package watch failed: " + e.getMessage(), e);

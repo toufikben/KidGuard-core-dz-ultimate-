@@ -27,6 +27,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export class EntitlementService {
   private static instance: EntitlementService;
   private memory: EntitlementState | null = null;
+  private loadPromise: Promise<EntitlementState> | null = null;
+  private writeChain: Promise<void> = Promise.resolve();
 
   public static getInstance(): EntitlementService {
     if (!EntitlementService.instance) EntitlementService.instance = new EntitlementService();
@@ -35,23 +37,73 @@ export class EntitlementService {
 
   public resetForTests(): void {
     this.memory = null;
+    this.loadPromise = null;
   }
 
   public async load(): Promise<EntitlementState> {
     if (this.memory) return this.memory;
+    if (this.loadPromise) return this.loadPromise;
+    this.loadPromise = this.doLoad();
     try {
-      const raw = await secureGet(KEY);
-      if (raw) {
-        this.memory = JSON.parse(raw) as EntitlementState;
-        return this.memory;
-      }
+      return await this.loadPromise;
+    } finally {
+      this.loadPromise = null;
+    }
+  }
+
+  private denyState(): EntitlementState {
+    // Transient store failure: deny Pro for this call WITHOUT persisting, so
+    // the stored ACTIVE/lifetime state survives and the next load can retry.
+    return {
+      status: 'EXPIRED',
+      plan: null,
+      trialStartedAt: 0,
+      trialEndsAt: 0,
+      expiresAt: null,
+      graceUntil: null,
+      lastSeenWallClock: Date.now(),
+    };
+  }
+
+  private async doLoad(): Promise<EntitlementState> {
+    let raw: string | null;
+    try {
+      raw = await secureGet(KEY);
     } catch {
-      /* fall through to initialize */
+      return this.denyState();
+    }
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as EntitlementState;
+        if (!parsed || typeof parsed !== 'object' || !('status' in parsed)) {
+          throw new Error('bad entitlement shape');
+        }
+        this.memory = parsed;
+        // Anchor the anti-rollback high-water mark on every successful load:
+        // isPro() alone never persisted it, so resetting the clock to the
+        // stored value repeatedly re-lived the same day forever.
+        const now = Date.now();
+        if (now > (parsed.lastSeenWallClock ?? 0)) {
+          parsed.lastSeenWallClock = now;
+          this.queuePersist(parsed);
+        }
+        return parsed;
+      } catch {
+        return this.denyState();
+      }
     }
     return this.initializeTrial();
   }
 
+  private queuePersist(state: EntitlementState): void {
+    const snapshot = JSON.stringify(state);
+    this.writeChain = this.writeChain
+      .then(() => secureSet(KEY, snapshot))
+      .catch(() => undefined);
+  }
+
   public async initializeTrial(now = Date.now()): Promise<EntitlementState> {
+    if (this.memory) return this.memory;
     const state: EntitlementState = {
       status: 'TRIAL',
       plan: null,
@@ -95,20 +147,35 @@ export class EntitlementService {
     else if (snap.ownedSkus.includes('pro_yearly')) plan = 'yearly';
     else if (snap.ownedSkus.includes('pro_monthly')) plan = 'monthly';
 
-    const status: EntitlementStatus = snap.status === 'NONE' && plan
-      ? state.status === 'TRIAL' ? 'TRIAL' : 'EXPIRED'
-      : snap.status;
+    // Consistency rules (fail closed on contradictions):
+    // - lifetime ownership always means ACTIVE (native snapshot agrees).
+    // - owned subscription + NONE snapshot keeps TRIAL only while trialing.
+    // - no owned SKU never grants Pro on snapshot status alone.
+    let status: EntitlementStatus;
+    if (plan === 'lifetime') {
+      status = 'ACTIVE';
+    } else if (plan) {
+      status = snap.status === 'NONE'
+        ? (state.status === 'TRIAL' ? 'TRIAL' : 'EXPIRED')
+        : snap.status;
+    } else {
+      status = state.status === 'TRIAL' ? 'TRIAL' : 'NONE';
+    }
 
+    const samePlan = plan !== null && plan === state.plan;
     const next: EntitlementState = {
       ...state,
       status,
       plan,
-      expiresAt: snap.expiresAt,
-      graceUntil: snap.graceUntil,
+      // Retain prior dates when the snapshot carries nulls for the same plan:
+      // a partial snapshot must not turn an ACTIVE subscription into a
+      // null-expiry perpetual (or instantly-denied grace) state.
+      expiresAt: plan === 'lifetime' ? null : (snap.expiresAt ?? (samePlan ? state.expiresAt : null)),
+      graceUntil: snap.graceUntil ?? (samePlan ? state.graceUntil : null),
       lastSeenWallClock: Math.max(now, state.lastSeenWallClock),
     };
     this.memory = next;
-    void secureSet(KEY, JSON.stringify(next)).catch(() => undefined);
+    this.queuePersist(next);
     return next;
   }
 }

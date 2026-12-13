@@ -47,11 +47,13 @@ public class KidGuardSecurePlugin extends Plugin {
                 call.reject("key and value are required");
                 return;
             }
-            prefs().edit().putString(key, value).apply();
+            // commit(): policy/PIN writes must survive an immediate process kill.
+            prefs().edit().putString(key, value).commit();
             JSObject result = new JSObject();
             result.put("ok", true);
             call.resolve(result);
         } catch (Exception e) {
+            prefs = null; // keystore may have been invalidated: recreate next call
             call.reject("Secure write failed", e);
         }
     }
@@ -68,6 +70,7 @@ public class KidGuardSecurePlugin extends Plugin {
             result.put("value", prefs().getString(key, null));
             call.resolve(result);
         } catch (Exception e) {
+            prefs = null;
             call.reject("Secure read failed", e);
         }
     }
@@ -80,11 +83,12 @@ public class KidGuardSecurePlugin extends Plugin {
                 call.reject("key is required");
                 return;
             }
-            prefs().edit().remove(key).apply();
+            prefs().edit().remove(key).commit();
             JSObject result = new JSObject();
             result.put("ok", true);
             call.resolve(result);
         } catch (Exception e) {
+            prefs = null;
             call.reject("Secure delete failed", e);
         }
     }

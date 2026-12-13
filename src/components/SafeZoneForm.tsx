@@ -5,6 +5,7 @@ import { Language, translations } from '../translations';
 
 interface SafeZoneFormProps {
   currentLocation: LocationPoint;
+  hasRealFix?: boolean;
   onSave: (zone: Omit<SafeZone, 'id' | 'createdAt'>) => void;
   onClose: () => void;
   lang: Language;
@@ -13,6 +14,7 @@ interface SafeZoneFormProps {
 
 export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
   currentLocation,
+  hasRealFix = true,
   onSave,
   onClose,
   lang,
@@ -33,6 +35,7 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
   );
   const [radius, setRadius] = useState(250); // Default 250m
   const [active, setActive] = useState(true);
+  const [coordError, setCoordError] = useState(false);
 
   const formatRadiusDisplay = (r: number) => {
     if (r >= 1000) {
@@ -48,20 +51,20 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
     const parsedLat = parseFloat(latStr);
     const parsedLng = parseFloat(lngStr);
 
-    const safeLat =
-      !isNaN(parsedLat) && Number.isFinite(parsedLat) && parsedLat >= -90 && parsedLat <= 90
-        ? parsedLat
-        : currentLocation?.latitude ?? 36.7538;
-
-    const safeLng =
-      !isNaN(parsedLng) && Number.isFinite(parsedLng) && parsedLng >= -180 && parsedLng <= 180
-        ? parsedLng
-        : currentLocation?.longitude ?? 3.0588;
+    // Invalid coordinates block the save with an inline error — silently
+    // substituting another location created zones at the wrong place.
+    const validLat = Number.isFinite(parsedLat) && parsedLat >= -90 && parsedLat <= 90;
+    const validLng = Number.isFinite(parsedLng) && parsedLng >= -180 && parsedLng <= 180;
+    if (!validLat || !validLng) {
+      setCoordError(true);
+      return;
+    }
+    setCoordError(false);
 
     onSave({
       name: name.trim(),
-      latitude: safeLat,
-      longitude: safeLng,
+      latitude: parsedLat,
+      longitude: parsedLng,
       radius: isNaN(radius) || radius <= 0 ? 250 : radius,
       active,
     });
@@ -110,11 +113,15 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
           <button
             type="button"
             onClick={handleUseCurrentLocation}
-            className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 hover:border-emerald-500 text-slate-200 hover:text-white flex items-center justify-center gap-2 text-xs transition-colors"
+            disabled={hasRealFix === false && !selectedCoords}
+            className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 hover:border-emerald-500 text-slate-200 hover:text-white flex items-center justify-center gap-2 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Navigation className="w-4 h-4 text-emerald-400" />
             {t.useCurrentLocation}
           </button>
+          {hasRealFix === false && !selectedCoords && (
+            <p className="text-[11px] text-amber-400">{t.zoneNoFix}</p>
+          )}
 
           {/* Coordinates Grid */}
           <div className="grid grid-cols-2 gap-3">
@@ -127,7 +134,7 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
                 step="any"
                 required
                 value={latStr}
-                onChange={(e) => setLatStr(e.target.value)}
+                onChange={(e) => { setLatStr(e.target.value); setCoordError(false); }}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
               />
             </div>
@@ -140,11 +147,15 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
                 step="any"
                 required
                 value={lngStr}
-                onChange={(e) => setLngStr(e.target.value)}
+                onChange={(e) => { setLngStr(e.target.value); setCoordError(false); }}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
+
+          {coordError && (
+            <p className="text-xs font-semibold text-red-400">{t.zoneInvalidCoords}</p>
+          )}
 
           {/* Radius Slider, Numeric Input & Presets */}
           <div className="space-y-2">
@@ -214,10 +225,13 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
           {/* Active Switch */}
           <div className="flex items-center justify-between pt-2 border-t border-slate-800">
             <span className="text-xs font-medium text-slate-300">
-              حالة التفعيل تلقائياً
+              {t.zoneActiveAuto}
             </span>
             <button
               type="button"
+              role="switch"
+              aria-checked={active}
+              aria-label={t.zoneActiveAuto}
               onClick={() => setActive(!active)}
               className={`w-12 h-6 rounded-full transition-colors relative p-0.5 ${
                 active ? 'bg-emerald-600' : 'bg-slate-700'

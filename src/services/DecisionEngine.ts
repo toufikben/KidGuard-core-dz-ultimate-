@@ -25,22 +25,43 @@ export function minuteOfDay(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
 }
 
-/** Handles windows that wrap past midnight (e.g. 22:00 -> 06:00). */
+/** Handles windows that wrap past midnight (e.g. 22:00 -> 06:00).
+ *  Missing/empty daysOfWeek means every day — identical to the native gate. */
 export function windowContains(window: TimeWindow, now: Date): boolean {
   const day = now.getDay() === 0 ? 7 : now.getDay();
   const minute = minuteOfDay(now);
   const { startMinuteOfDay: start, endMinuteOfDay: end, daysOfWeek } = window;
   if (start === end) return false;
+  const days: readonly number[] = Array.isArray(daysOfWeek) ? daysOfWeek : [];
+  const included = (d: number) => days.length === 0 || days.includes(d as any);
   if (start < end) {
-    return daysOfWeek.includes(day as any) && minute >= start && minute < end;
+    return included(day) && minute >= start && minute < end;
   }
   // Wraps midnight: the end belongs to the *next* day, whose weekday must
   // also be listed. Checking `day` first would disable Saturday 03:00 for a
   // Friday 22:00→06:00 window.
   const prev = day === 1 ? 7 : day - 1;
-  const startsToday = daysOfWeek.includes(day as any) && minute >= start;
-  const endsToday = daysOfWeek.includes(prev as any) && minute < end;
+  const startsToday = included(day) && minute >= start;
+  const endsToday = included(prev) && minute < end;
   return startsToday || endsToday;
+}
+
+/** Fill every field the engine/native gate read with defaults, so a stored
+ *  policy missing sections (older builds, partial writes) evaluates exactly
+ *  like the forgiving native opt*-based reader instead of throwing. */
+export function normalizePolicy(p: PolicyBundle | null | undefined): PolicyBundle {
+  const d = defaultPolicy();
+  if (!p || typeof p !== 'object') return d;
+  return {
+    ...d,
+    ...p,
+    apps: Array.isArray(p.apps) ? p.apps : [],
+    schedules: Array.isArray(p.schedules) ? p.schedules : [],
+    blockPresets: Array.isArray(p.blockPresets) ? p.blockPresets : [],
+    exemptPackages: Array.isArray(p.exemptPackages) ? p.exemptPackages : [],
+    global: { ...d.global, ...(p.global ?? {}) },
+    webFilter: { ...d.webFilter, ...(p.webFilter ?? {}) },
+  } as PolicyBundle;
 }
 
 export function scheduleMatches(schedule: Schedule, now: Date): boolean {
@@ -57,48 +78,56 @@ export class DecisionEngine {
   private readonly now: () => Date;
   private readonly usageForPackage: (pkg: string, dayEpoch: number) => number;
 
-  constructor(private readonly policy: PolicyBundle, options: EngineOptions = {}) {
+  private readonly policy: PolicyBundle;
+
+  constructor(policy: PolicyBundle, options: EngineOptions = {}) {
+    this.policy = normalizePolicy(policy);
     this.now = options.now ?? (() => new Date());
-    this.usageForPackage =
-      options.usageForPackage ??
-      (() => {
-        throw new Error('usageForPackage must be provided to evaluate timed rules');
-      });
+    // No usage provider: fail open on daily limits, exactly like the native
+    // gate without usage access — never throw from evaluate().
+    this.usageForPackage = options.usageForPackage ?? (() => 0);
   }
 
   evaluate(packageName: string): Decision {
     const now = this.now();
 
     // 1) Policy expiry -> safe mode: only core essentials remain usable.
-    if (this.policy.expiresAt < now.getTime()) {
-      if (CORE_ALWAYS_ALLOWED.includes(packageName)) return { kind: 'ALLOW' };
+    // expiresAt 0/null means "no expiry" (native sentinel), never expired.
+    if (this.policy.expiresAt && this.policy.expiresAt < now.getTime()) {
+      if (CORE_ALWAYS_ALLOWED.includes(packageName) || this.isCustomAlwaysAllowed(packageName)) {
+        return { kind: 'ALLOW' };
+      }
       return { kind: 'BLOCK', reason: 'POLICY_EXPIRED', detail: 'Policy expired' };
     }
 
     // 2) Absolute exceptions (hard-coded in the app, not editable by policy).
     if (CORE_ALWAYS_ALLOWED.includes(packageName)) return { kind: 'ALLOW' };
-    if (this.policy.global.allowEmergencyCallsAlways && this.isDialer(packageName)) {
+    if (this.policy.global.allowEmergencyCallsAlways !== false && this.isDialer(packageName)) {
       return { kind: 'ALLOW' };
     }
 
-    // 3) Schedules override per-app rules.
-    const active = this.policy.schedules.find((s) => scheduleMatches(s, now));
+    // 3) Schedules override per-app rules. Only gating behaviors count when
+    // selecting the active schedule: a matching BLOCK_INTERNET_ONLY must not
+    // shadow a later BLOCK_ALL (native scans past non-gating behaviors).
+    const active = this.policy.schedules.find(
+      (s) =>
+        (s.behavior === 'BLOCK_ALL' || s.behavior === 'BLOCK_ALL_EXCEPT') &&
+        scheduleMatches(s, now)
+    );
     if (active) {
       if (active.behavior === 'BLOCK_ALL_EXCEPT') {
-        if (active.exceptPackages.includes(packageName)) return { kind: 'ALLOW' };
+        if ((active.exceptPackages ?? []).includes(packageName)) return { kind: 'ALLOW' };
         return { kind: 'BLOCK', reason: 'SCHEDULE_ACTIVE', detail: active.name };
       }
-      if (active.behavior === 'BLOCK_ALL') {
-        return { kind: 'BLOCK', reason: 'SCHEDULE_ACTIVE', detail: active.name };
-      }
-      // BLOCK_INTERNET_ONLY and NO_LIMIT_COUNTING don't gate app launches.
+      return { kind: 'BLOCK', reason: 'SCHEDULE_ACTIVE', detail: active.name };
     }
 
     const rule = this.policy.apps.find((a) => a.packageName === packageName);
 
-    // 4) Mode / explicit rule.
+    // 4) Mode / explicit rule. A missing `blocked` field blocks in ALLOWLIST
+    // mode (native optBoolean default true) — only explicit false allows.
     if (this.policy.mode === 'ALLOWLIST') {
-      if (!rule || rule.blocked) {
+      if (!rule || rule.blocked !== false) {
         return { kind: 'BLOCK', reason: 'NOT_ALLOWED', detail: rule?.label };
       }
     } else if (rule?.blocked) {
@@ -122,16 +151,23 @@ export class DecisionEngine {
     }
 
     // 5) Allowed time windows.
-    if (rule?.windows.length && !rule.windows.some((w) => windowContains(w, now))) {
+    if (rule?.windows?.length && !rule.windows.some((w) => windowContains(w, now))) {
       return { kind: 'BLOCK', reason: 'OUTSIDE_WINDOW', detail: rule.label };
     }
 
     // 6) Daily limit + bonus (bonus only counts on the day it was granted).
-    const limit = rule?.dailyLimitMinutes ?? this.policy.global.defaultDailyLimitMinutes;
-    if (limit != null && limit >= 0) {
+    // Negative sentinel = unset locally -> fall back to the global default,
+    // and normalize to integer minutes exactly like native optLong coercion.
+    const rawLimit = rule?.dailyLimitMinutes ?? this.policy.global.defaultDailyLimitMinutes;
+    const effectiveRaw =
+      rawLimit != null && Number(rawLimit) < 0
+        ? this.policy.global.defaultDailyLimitMinutes
+        : rawLimit;
+    const limit = effectiveRaw == null ? null : Math.trunc(Number(effectiveRaw));
+    if (limit != null && Number.isFinite(limit) && limit >= 0) {
       const dayEpoch = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       const usedMs = this.usageForPackage(packageName, dayEpoch);
-      const bonus = bonusForToday(rule, now);
+      const bonus = Math.trunc(Number(bonusForToday(rule, now)) || 0);
       const allowedMinutes = limit + bonus;
       if (usedMs / 60_000 >= allowedMinutes) {
         return { kind: 'BLOCK', reason: 'LIMIT_REACHED', detail: rule?.label };
@@ -141,12 +177,21 @@ export class DecisionEngine {
     return { kind: 'ALLOW' };
   }
 
+  private isCustomAlwaysAllowed(pkg: string): boolean {
+    const g = this.policy.global as
+      | { allowEmergencyCallsAlways?: boolean; alwaysAllowedPackages?: string[] }
+      | undefined;
+    if (!g || g.allowEmergencyCallsAlways === false) return false;
+    return Array.isArray(g.alwaysAllowedPackages) && g.alwaysAllowedPackages.includes(pkg);
+  }
+
   private isDialer(pkg: string): boolean {
     // Exact IDs only. Substring matching would let com.foo.phonegame bypass
     // every parent rule through the emergency-call exception.
     return (
       CORE_ALWAYS_ALLOWED.includes(pkg) ||
-      this.policy.global.alwaysAllowedPackages.includes(pkg)
+      (Array.isArray(this.policy.global?.alwaysAllowedPackages) &&
+        this.policy.global.alwaysAllowedPackages.includes(pkg))
     );
   }
 }
@@ -205,12 +250,12 @@ export function usageFromRecords(records: UsageRecord[]) {
 }
 
 /**
- * Bonus minutes count only on the day the parent granted them. A grant without
- * a day stamp is treated as today's (older builds did not stamp it).
+ * Bonus minutes count only on the day the parent granted them. Unstamped
+ * grants never count (native parity): resolveBonusRequest always stamps.
  */
 function bonusForToday(rule: AppRule | undefined, now: Date): number {
   if (!rule || !rule.bonusMinutesToday) return 0;
-  if (!rule.bonusDay) return rule.bonusMinutesToday;
+  if (!rule.bonusDay) return 0;
   const y = now.getFullYear();
   const m = `${now.getMonth() + 1}`.padStart(2, '0');
   const d = `${now.getDate()}`.padStart(2, '0');

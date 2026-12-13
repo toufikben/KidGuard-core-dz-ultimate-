@@ -33,6 +33,7 @@ const COPY: Record<
     autoBlockNewHint: string;
     presets: string;
     presetsHint: string;
+    presetInvalid: string;
     newBadge: string;
     emptyAllowed: string;
     emptyBlocked: string;
@@ -71,7 +72,7 @@ const COPY: Record<
     autoBlockNew: 'احجب كل تطبيق يُثبَّت لاحقاً',
     autoBlockNewHint: 'التطبيقات الموجودة الآن تبقى كما هي — يُحجب فقط ما يُثبَّت بعد التفعيل',
     presets: 'محظورة قبل التثبيت',
-    presetsHint: 'اسم حزمة يُحجب تلقائياً فور تثبيته',
+    presetsHint: 'اسم حزمة يُحجب تلقائياً فور تثبيته', presetInvalid: 'اسم حزمة غير صالح — مثال: com.example.app',
     newBadge: 'جديد',
     emptyAllowed: 'لا توجد تطبيقات مسموحة',
     emptyBlocked: 'لا توجد تطبيقات محجوبة بعد',
@@ -109,7 +110,7 @@ const COPY: Record<
     autoBlockNew: 'Bloquer chaque appli installée plus tard',
     autoBlockNewHint: 'Les applis déjà présentes restent inchangées — seules les nouvelles installations sont bloquées',
     presets: 'Bloquées avant installation',
-    presetsHint: 'Un nom de paquet sera bloqué dès son installation',
+    presetsHint: 'Un nom de paquet sera bloqué dès son installation', presetInvalid: 'Nom de paquet invalide — ex. : com.example.app',
     newBadge: 'Nouveau',
     emptyAllowed: 'Aucune appli autorisée',
     emptyBlocked: 'Aucune appli bloquée',
@@ -147,7 +148,7 @@ const COPY: Record<
     autoBlockNew: 'Block every app installed from now on',
     autoBlockNewHint: 'Apps already on the phone are left as they are — only later installs are blocked',
     presets: 'Blocked before install',
-    presetsHint: 'A package name is blocked as soon as it is installed',
+    presetsHint: 'A package name is blocked as soon as it is installed', presetInvalid: 'Invalid package name — e.g. com.example.app',
     newBadge: 'New',
     emptyAllowed: 'No allowed apps',
     emptyBlocked: 'No blocked apps yet',
@@ -295,11 +296,14 @@ export const AppBlockManager: React.FC<Props> = ({
   const c = COPY[lang];
   const [query, setQuery] = useState('');
   const [presetDraft, setPresetDraft] = useState('');
+  const [presetError, setPresetError] = useState(false);
   const [showPresets, setShowPresets] = useState(false);
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [allowedLimit, setAllowedLimit] = useState(PAGE_SIZE);
+  const [blockedLimit, setBlockedLimit] = useState(PAGE_SIZE);
 
   useEffect(() => {
-    setLimit(PAGE_SIZE);
+    setAllowedLimit(PAGE_SIZE);
+    setBlockedLimit(PAGE_SIZE);
   }, [query]);
 
   const presets = policy.blockPresets ?? [];
@@ -393,7 +397,13 @@ export const AppBlockManager: React.FC<Props> = ({
 
   const addPreset = () => {
     const pkg = presetDraft.trim().toLowerCase();
-    if (!pkg || presets.includes(pkg)) return;
+    if (!pkg) return;
+    if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(pkg)) {
+      setPresetError(true);
+      return;
+    }
+    setPresetError(false);
+    if (presets.includes(pkg)) return;
     onChange({ ...policy, blockPresets: [...presets, pkg] });
     setPresetDraft('');
   };
@@ -506,7 +516,9 @@ export const AppBlockManager: React.FC<Props> = ({
   ) => {
     const isBlockedCol = kind === 'blocked';
     const total = items.length;
-    const visible = items.slice(0, limit);
+    const colLimit = isBlockedCol ? blockedLimit : allowedLimit;
+    const setColLimit = isBlockedCol ? setBlockedLimit : setAllowedLimit;
+    const visible = items.slice(0, colLimit);
     return (
       <section
         aria-label={isBlockedCol ? c.blocked : c.allowed}
@@ -553,17 +565,17 @@ export const AppBlockManager: React.FC<Props> = ({
           )}
         </ul>
 
-        {total > limit && (
+        {total > colLimit && (
           <button
             type="button"
-            onClick={() => setLimit((v) => (v >= total ? PAGE_SIZE : total))}
+            onClick={() => setColLimit((v) => (v >= total ? PAGE_SIZE : total))}
             className="mt-2 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/70 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200"
           >
             <ChevronDown
-              className={`h-4 w-4 transition-transform ${limit >= total ? 'rotate-180' : ''}`}
+              className={`h-4 w-4 transition-transform ${colLimit >= total ? 'rotate-180' : ''}`}
               aria-hidden="true"
             />
-            {limit >= total ? c.showLess : `${c.showAll} (${total})`}
+            {colLimit >= total ? c.showLess : `${c.showAll} (${total})`}
           </button>
         )}
       </section>
@@ -728,7 +740,7 @@ export const AppBlockManager: React.FC<Props> = ({
               <div className="mt-2 flex gap-2">
                 <input
                   value={presetDraft}
-                  onChange={(e) => setPresetDraft(e.target.value)}
+                  onChange={(e) => { setPresetDraft(e.target.value); setPresetError(false); }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') addPreset();
                   }}
@@ -746,6 +758,9 @@ export const AppBlockManager: React.FC<Props> = ({
                   {c.add}
                 </button>
               </div>
+              {presetError && (
+                <p className="mt-2 text-[11px] font-semibold text-red-600">{c.presetInvalid}</p>
+              )}
               {presets.length > 0 && (
                 <ul className="mt-2 flex flex-wrap gap-1.5">
                   {presets.map((pkg) => (

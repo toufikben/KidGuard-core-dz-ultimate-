@@ -1,9 +1,14 @@
 import { secureGet, secureRemove } from './SecureStore';
+import { ProtectionStateService } from './ProtectionStateService';
+import { AlertPolicyManager } from './AlertPolicyManager';
+import { EntitlementService } from './EntitlementService';
 
 /** Keys that may live in encrypted storage on native, plaintext on web preview. */
 const SECURE_KEYS = [
   'kidguard_safe_zones',
   'kidguard_alert_policy',
+  'kidguard_alert_history',
+  'kidguard_protection_state',
   'kidguard_role',
   'kidguard_lang',
   'kidguard.policy.v1',
@@ -32,16 +37,25 @@ export interface PrivacyExport {
   exportedAt: number;
   schemaVersion: 1;
   data: Record<string, unknown>;
+  /** Keys that could not be read and are therefore missing from `data`. */
+  omittedKeys?: string[];
 }
 
 export class PrivacyDataService {
   /** Async because encrypted native storage is promise-based. */
   public async exportData(): Promise<PrivacyExport> {
     const data: Record<string, unknown> = {};
+    const omittedKeys: string[] = [];
     for (const key of STORAGE_KEYS) {
-      const raw = (SECURE_KEYS as readonly string[]).includes(key)
-        ? await secureGet(key)
-        : localStorage.getItem(key);
+      let raw: string | null = null;
+      try {
+        raw = (SECURE_KEYS as readonly string[]).includes(key)
+          ? await secureGet(key)
+          : localStorage.getItem(key);
+      } catch {
+        omittedKeys.push(key);
+        continue;
+      }
       if (!raw) continue;
       try {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -50,16 +64,29 @@ export class PrivacyDataService {
         data[key] = '[unreadable local value]';
       }
     }
-    return { exportedAt: Date.now(), schemaVersion: 1, data };
+    return { exportedAt: Date.now(), schemaVersion: 1, data, omittedKeys };
   }
 
   /** Deletes both encrypted and legacy plaintext copies. */
   public async deleteLocalData(): Promise<void> {
+    // Reset in-memory singletons first so queued saves cannot re-persist
+    // pre-delete state after removal (their queues drain before removal).
+    ProtectionStateService.getInstance().reset();
+    AlertPolicyManager.getInstance().clearAlertHistory();
+    EntitlementService.getInstance().resetForTests();
     for (const key of SECURE_KEYS) {
-      await secureRemove(key);
+      try {
+        await secureRemove(key);
+      } catch {
+        // best effort per key: continue with the rest, legacy cleanup below
+      }
     }
     for (const key of STORAGE_KEYS) {
-      localStorage.removeItem(key);
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // ignore
+      }
     }
   }
 

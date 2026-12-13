@@ -93,8 +93,8 @@ export const ChildView: React.FC<ChildViewProps> = ({
               <Volume2 className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-black text-base">🚨 صفارة إنذار SOS تعمل الآن!</h3>
-              <p className="text-xs text-red-100">تم تفعيل التنبيه المباشر بنجاح وإرسال الإشارة للوالد.</p>
+              <h3 className="font-black text-base">{t.childSirenActiveTitle}</h3>
+              <p className="text-xs text-red-100">{t.childSirenActiveDesc}</p>
             </div>
           </div>
           <button
@@ -102,7 +102,7 @@ export const ChildView: React.FC<ChildViewProps> = ({
             className="w-full sm:w-auto px-5 py-2.5 bg-white text-red-700 hover:bg-red-50 font-black text-xs rounded-xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 border border-red-200 shrink-0"
           >
             <VolumeX className="w-4 h-4 text-red-700" />
-            <span>إيقاف صفارة SOS</span>
+            <span>{t.childSirenStop}</span>
           </button>
         </div>
       )}
@@ -136,7 +136,7 @@ export const ChildView: React.FC<ChildViewProps> = ({
 
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300">
           <Lock className="w-4 h-4 text-emerald-400" />
-          <span>{'التطبيق يعمل على هذا الجهاز فقط · إشعار ظاهر دائماً'}</span>
+          <span>{t.childLocalOnly}</span>
         </div>
       </div>
 
@@ -145,19 +145,17 @@ export const ChildView: React.FC<ChildViewProps> = ({
         <div className="bg-blue-950/60 border border-blue-500/40 rounded-3xl p-5 text-center space-y-3 shadow-xl">
           <div className="flex items-center justify-center gap-2 text-blue-200 font-black">
             <CheckCircle2 className="w-5 h-5" />
-            <span>يريد الوالد التأكد من سلامتك</span>
+            <span>{t.childCheckInTitle}</span>
           </div>
-          <p className="text-xs text-blue-100/80">اضغط على الزر لتأكيد أنك بخير. لا يُرسل هذا التأكيد موقعًا جديدًا بمفرده.</p>
-          <button onClick={onRespondCheckIn} className="px-6 py-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-sm active:scale-95 transition-all">أنا بخير — تأكيد</button>
+          <p className="text-xs text-blue-100/80">{t.childCheckInDesc}</p>
+          <button onClick={onRespondCheckIn} className="px-6 py-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-sm active:scale-95 transition-all">{t.childCheckInOk}</button>
         </div>
       )}
 
       {/* 3. One-Tap Giant SOS Button */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-4 shadow-xl">
-        <h3 className="text-base font-bold text-slate-200">زر الاستغاثة المباشر (SOS)</h3>
-        <p className="text-xs text-slate-400 max-w-md mx-auto">
-          اضغط هنا للاتصال الفوري بوالدك وإرسال تنبيه طوارئ قسوى مع تحديد الموقع بدقة عالية
-        </p>
+        <h3 className="text-base font-bold text-slate-200">{t.childSosTitle}</h3>
+        <p className="text-xs text-slate-400 max-w-md mx-auto">{t.childSosDesc}</p>
 
         {sosCountdown !== null ? (
           <div className="space-y-4 py-4">
@@ -187,11 +185,9 @@ export const ChildView: React.FC<ChildViewProps> = ({
           className="mx-auto inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3 text-xs font-bold text-emerald-300 transition-all hover:bg-emerald-500/20 active:scale-95"
         >
           <MessageSquareText className="h-4 w-4" />
-          <span>إرسال موقعي للوالد الآن</span>
+          <span>{t.childSendLocation}</span>
         </button>
-        <p className="text-[11px] text-slate-500">
-          يفتح رسالة SMS جاهزة بالموقع الحالي للتأكيد قبل الإرسال.
-        </p>
+        <p className="text-[11px] text-slate-500">{t.childSendLocationHint}</p>
       </div>
 
       {/* 4. Siren Toggle */}
@@ -201,8 +197,8 @@ export const ChildView: React.FC<ChildViewProps> = ({
             <Volume2 className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-200">صفارة الإنذار العالية</p>
-            <p className="text-[11px] text-slate-400">تشغيل صفارة طوارئ بصوت مرتفع</p>
+            <p className="text-xs font-bold text-slate-200">{t.childSirenToggleTitle}</p>
+            <p className="text-[11px] text-slate-400">{t.childSirenToggleDesc}</p>
           </div>
         </div>
         <button
@@ -213,7 +209,7 @@ export const ChildView: React.FC<ChildViewProps> = ({
               : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
           }`}
         >
-          {isSirenActive ? 'إيقاف الصفارة' : 'تشغيل الصفارة'}
+          {isSirenActive ? t.childSirenOff : t.childSirenOn}
         </button>
       </div>
 
@@ -223,7 +219,7 @@ export const ChildView: React.FC<ChildViewProps> = ({
           <BatteryCharging className="w-5 h-5 text-amber-400" />
           <div>
             <p className="text-[10px] text-slate-400">{t.battery}</p>
-            <p className="text-sm font-bold">{healthStatus.batteryLevel}%</p>
+            <p className="text-sm font-bold">{healthStatus.batteryKnown ? `${healthStatus.batteryLevel}%` : '—'}</p>
           </div>
         </div>
 

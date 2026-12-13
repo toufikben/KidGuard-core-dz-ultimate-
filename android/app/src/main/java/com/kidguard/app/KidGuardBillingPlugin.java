@@ -1,5 +1,7 @@
 package com.kidguard.app;
 
+import android.os.Handler;
+import android.os.Looper;
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingFlowParams;
@@ -11,6 +13,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryProductDetailsResult;
 import com.android.billingclient.api.QueryPurchasesParams;
+import com.android.billingclient.api.QueryPurchasesResult;
 import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -21,7 +24,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Play Billing bridge. Entitlement decisions remain local; this plugin only
  *  surfaces Play-owned purchase state to the TS layer. */
@@ -33,10 +39,23 @@ public class KidGuardBillingPlugin extends Plugin {
 
     private BillingClient client;
 
-    private BillingClient client(PurchasesUpdatedListener listener) {
+    // Single forwarding listener installed at client creation. The previous
+    // per-call listener was silently dropped whenever the client already
+    // existed (created earlier with a no-op listener for queries), so purchase
+    // completions never reached JS and unacknowledged purchases were never
+    // acknowledged on that path.
+    private final PurchasesUpdatedListener forwardingListener = (billingResult, purchases) -> {
+        if (billingResult.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) {
+            return;
+        }
+        acknowledgeAll(purchases);
+        notifyListeners("purchaseUpdated", snapshot(purchases));
+    };
+
+    private BillingClient client() {
         if (client == null) {
             client = BillingClient.newBuilder(getContext())
-                    .setListener(listener != null ? listener : (billingResult, purchases) -> { })
+                    .setListener(forwardingListener)
                     .enablePendingPurchases(
                             PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
                     .enableAutoServiceReconnection()
@@ -45,7 +64,18 @@ public class KidGuardBillingPlugin extends Plugin {
         return client;
     }
 
-    private void connect(BillingClient c, Runnable onConnected) {
+    private void acknowledgeAll(List<Purchase> purchases) {
+        BillingClient c = client();
+        for (Purchase p : purchases) {
+            if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED && !p.isAcknowledged()) {
+                c.acknowledgePurchase(
+                        AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(),
+                        ignored -> { });
+            }
+        }
+    }
+
+    private void connect(BillingClient c, Runnable onConnected, PluginCall call) {
         if (c.isReady()) {
             onConnected.run();
             return;
@@ -53,7 +83,11 @@ public class KidGuardBillingPlugin extends Plugin {
         c.startConnection(new BillingClientStateListener() {
             @Override
             public void onBillingSetupFinished(BillingResult result) {
-                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) onConnected.run();
+                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    onConnected.run();
+                } else if (call != null) {
+                    call.reject("Billing unavailable (" + result.getResponseCode() + ")");
+                }
             }
             @Override
             public void onBillingServiceDisconnected() { /* next call reconnects */ }
@@ -86,32 +120,44 @@ public class KidGuardBillingPlugin extends Plugin {
     }
 
     private void queryOwned(PluginCall call) {
-        BillingClient c = client(null);
+        BillingClient c = client();
         connect(c, () -> {
             List<Purchase> all = new ArrayList<>();
-            java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(2);
+            AtomicInteger remaining = new AtomicInteger(2);
+            AtomicBoolean resolved = new AtomicBoolean(false);
+            Runnable finish = () -> {
+                if (resolved.compareAndSet(false, true)) {
+                    List<Purchase> copy;
+                    synchronized (all) { copy = new ArrayList<>(all); }
+                    // Acknowledge here too: pending/cash purchases that complete
+                    // outside the flow callback would otherwise never be acked
+                    // and Play auto-refunds unacknowledged one-time products.
+                    acknowledgeAll(copy);
+                    call.resolve(snapshot(copy));
+                }
+            };
+            Handler timeout = new Handler(Looper.getMainLooper());
+            timeout.postDelayed(finish, 6000);
             for (String type : Arrays.asList(BillingClient.ProductType.SUBS, BillingClient.ProductType.INAPP)) {
                 QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
                         .setProductType(type).build();
-                c.queryPurchasesAsync(params, (billingResult, list) -> {
-                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && list != null) {
-                        synchronized (all) { all.addAll(list); }
+                c.queryPurchasesAsync(params, (QueryPurchasesResult result) -> {
+                    if (result.getBillingResult().getResponseCode() == BillingClient.BillingResponseCode.OK
+                            && result.getPurchasesList() != null) {
+                        synchronized (all) { all.addAll(result.getPurchasesList()); }
                     }
-                    latch.countDown();
+                    if (remaining.decrementAndGet() <= 0) {
+                        timeout.removeCallbacks(finish);
+                        finish.run();
+                    }
                 });
             }
-            try {
-                latch.await(5, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            synchronized (all) { call.resolve(snapshot(all)); }
-        });
+        }, call);
     }
 
     @PluginMethod
     public void getProducts(PluginCall call) {
-        BillingClient c = client(null);
+        BillingClient c = client();
         connect(c, () -> {
             List<QueryProductDetailsParams.Product> products = Arrays.asList(
                     QueryProductDetailsParams.Product.newBuilder()
@@ -145,31 +191,18 @@ public class KidGuardBillingPlugin extends Plugin {
                         out.put("products", arr);
                         call.resolve(out);
                     });
-        });
+        }, call);
     }
 
     @PluginMethod
     public void purchase(PluginCall call) {
         String planId = call.getString("planId");
         if (planId == null) { call.reject("planId is required"); return; }
-        final BillingClient[] holder = new BillingClient[1];
-        BillingClient c = client((billingResult, purchases) -> {
-            if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
-                for (Purchase p : purchases) {
-                    if (!p.isAcknowledged() && holder[0] != null) {
-                        holder[0].acknowledgePurchase(
-                                AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(),
-                                ignored -> { });
-                    }
-                }
-                notifyListeners("purchaseUpdated", snapshot(purchases));
-            }
-        });
-        holder[0] = c;
+        BillingClient c = client();
         connect(c, () -> {
             String type = LIFETIME.equals(planId)
                     ? BillingClient.ProductType.INAPP : BillingClient.ProductType.SUBS;
-            List<QueryProductDetailsParams.Product> products = java.util.Collections.singletonList(
+            List<QueryProductDetailsParams.Product> products = Collections.singletonList(
                     QueryProductDetailsParams.Product.newBuilder()
                             .setProductId(planId).setProductType(type).build());
             c.queryProductDetailsAsync(
@@ -191,14 +224,14 @@ public class KidGuardBillingPlugin extends Plugin {
                             params.setOfferToken(d.getSubscriptionOfferDetails().get(0).getOfferToken());
                         }
                         BillingFlowParams flow = BillingFlowParams.newBuilder()
-                                .setProductDetailsParamsList(java.util.Collections.singletonList(params.build()))
+                                .setProductDetailsParamsList(Collections.singletonList(params.build()))
                                 .build();
                         BillingResult launch = c.launchBillingFlow(getActivity(), flow);
                         JSObject out = new JSObject();
                         out.put("ok", launch.getResponseCode() == BillingClient.BillingResponseCode.OK);
                         call.resolve(out);
                     });
-        });
+        }, call);
     }
 
     @PluginMethod

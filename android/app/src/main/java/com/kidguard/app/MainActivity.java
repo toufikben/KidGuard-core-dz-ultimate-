@@ -41,6 +41,15 @@ public class MainActivity extends BridgeActivity {
                 new java.lang.ref.WeakReference<>(this);
     }
 
+    @Override
+    public void onPause() {
+        if (AppGateService.activityContextRef != null
+                && AppGateService.activityContextRef.get() == this) {
+            AppGateService.activityContextRef = null;
+        }
+        super.onPause();
+    }
+
     private void configureSystemBars() {
         // Keep the WebView below the system bars on Android devices that enforce
         // edge-to-edge, preventing the header and bottom navigation from being
@@ -68,6 +77,12 @@ public class MainActivity extends BridgeActivity {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 == PackageManager.PERMISSION_GRANTED;
         if (!hasNotificationPermission) {
+            // Ask once: re-prompting on every cold start trains users to deny,
+            // and the persistent notification then never shows.
+            android.content.SharedPreferences prot =
+                    getSharedPreferences("kidguard_protection", MODE_PRIVATE);
+            if (prot.getBoolean("notif_permission_asked", false)) return;
+            prot.edit().putBoolean("notif_permission_asked", true).apply();
             ActivityCompat.requestPermissions(
                 this,
                 new String[] { Manifest.permission.POST_NOTIFICATIONS },
@@ -104,8 +119,10 @@ public class MainActivity extends BridgeActivity {
     private void maybeStartForegroundService() {
         // The visible notification must exist whenever protection is on, even
         // before location permission is granted. The service type is specialUse
-        // only, so no location permission is required to start it.
-        Intent serviceIntent = new Intent(this, KidGuardForegroundService.class);
+        // only, so no location permission is required to start it. Opening the
+        // app is the explicit resume: it clears a previous user stop.
+        Intent serviceIntent = new Intent(this, KidGuardForegroundService.class)
+                .setAction(KidGuardForegroundService.ACTION_START_PROTECTION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(serviceIntent);
         } else {

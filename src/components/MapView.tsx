@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { LocateFixed, Maximize2, ZoomIn, ZoomOut, ChevronDown, ChevronUp, X, MapPin } from 'lucide-react';
 import { LocationPoint, SafeZone, KidState } from '../types';
+import { Language } from '../translations';
 
 interface MapViewProps {
   location: LocationPoint;
@@ -10,6 +11,7 @@ interface MapViewProps {
   kidState: KidState;
   childName: string;
   locationHistory: LocationPoint[];
+  lang?: Language;
   onSelectCoordinates?: (lat: number, lng: number) => void;
 }
 
@@ -65,6 +67,7 @@ export const MapView: React.FC<MapViewProps> = ({
   kidState,
   childName,
   locationHistory,
+  lang = 'ar',
   onSelectCoordinates,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -442,7 +445,8 @@ export const MapView: React.FC<MapViewProps> = ({
         <button
           onClick={handleRecenterOnChild}
           className="h-11 w-11 sm:h-12 sm:w-12 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl border border-emerald-400/60 shadow-2xl backdrop-blur-md flex items-center justify-center transition-all active:scale-95 group shrink-0"
-          title="إعادة التركيز المباشر والتكبير على مكان الطفل"
+          title={lang === 'ar' ? 'إعادة التركيز المباشر والتكبير على مكان الطفل' : lang === 'fr' ? 'Recentrer sur la position de l’enfant' : 'Re-center and zoom on the child'}
+          aria-label={lang === 'ar' ? 'إعادة التركيز المباشر والتكبير على مكان الطفل' : lang === 'fr' ? 'Recentrer sur la position de l’enfant' : 'Re-center and zoom on the child'}
         >
           <div className="p-1 rounded-xl bg-white/20 text-white group-hover:scale-110 transition-transform">
             <LocateFixed className="w-5 h-5" />
@@ -453,7 +457,8 @@ export const MapView: React.FC<MapViewProps> = ({
         <button
           onClick={handleZoomIn}
           className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-slate-900/95 hover:bg-slate-800 text-emerald-400 hover:text-white transition-all active:scale-90 flex items-center justify-center font-black text-xl border border-slate-700/80 shadow-2xl backdrop-blur-md shrink-0"
-          title="تكبير الخريطة (+)"
+          title={lang === 'ar' ? 'تكبير الخريطة (+)' : lang === 'fr' ? 'Zoomer sur la carte (+)' : 'Zoom map in (+)'}
+          aria-label={lang === 'ar' ? 'تكبير الخريطة (+)' : lang === 'fr' ? 'Zoomer sur la carte (+)' : 'Zoom map in (+)'}
         >
           <ZoomIn className="w-5 h-5 text-emerald-400" />
         </button>
@@ -462,7 +467,8 @@ export const MapView: React.FC<MapViewProps> = ({
         <button
           onClick={handleZoomOut}
           className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-slate-900/95 hover:bg-slate-800 text-amber-400 hover:text-white transition-all active:scale-90 flex items-center justify-center font-black text-xl border border-slate-700/80 shadow-2xl backdrop-blur-md shrink-0"
-          title="تصغير الخريطة (-)"
+          title={lang === 'ar' ? 'تصغير الخريطة (-)' : lang === 'fr' ? 'Dézoomer (-)' : 'Zoom map out (-)'}
+          aria-label={lang === 'ar' ? 'تصغير الخريطة (-)' : lang === 'fr' ? 'Dézoomer (-)' : 'Zoom map out (-)'}
         >
           <ZoomOut className="w-5 h-5 text-amber-400" />
         </button>
@@ -471,7 +477,8 @@ export const MapView: React.FC<MapViewProps> = ({
         <button
           onClick={handleFitAllBounds}
           className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-slate-900/95 hover:bg-slate-800 text-blue-400 hover:text-white transition-all active:scale-90 flex items-center justify-center border border-slate-700/80 shadow-2xl backdrop-blur-md shrink-0"
-          title="عرض جميع المناطق والطفل معاً على الخريطة"
+          title={lang === 'ar' ? 'عرض جميع المناطق والطفل معاً على الخريطة' : lang === 'fr' ? 'Voir toutes les zones et l’enfant' : 'Show all zones and child'}
+          aria-label={lang === 'ar' ? 'عرض جميع المناطق والطفل معاً على الخريطة' : lang === 'fr' ? 'Voir toutes les zones et l’enfant' : 'Show all zones and child'}
         >
           <Maximize2 className="w-5 h-5 text-blue-400" />
         </button>
@@ -484,7 +491,9 @@ export const MapView: React.FC<MapViewProps> = ({
               ? 'bg-emerald-950/95 border-emerald-500 text-emerald-300'
               : 'bg-slate-900/90 hover:bg-slate-800 text-slate-300 border-slate-700/80'
           }`}
-          title={isAutoFollow ? 'إيقاف المتابعة التلقائية للخريطة' : 'تفعيل المتابعة التلقائية للخريطة'}
+          title={isAutoFollow ? (lang === 'ar' ? 'إيقاف المتابعة التلقائية للخريطة' : lang === 'fr' ? 'Arrêter le suivi automatique' : 'Stop auto-follow') : (lang === 'ar' ? 'تفعيل المتابعة التلقائية للخريطة' : lang === 'fr' ? 'Activer le suivi automatique' : 'Start auto-follow')}
+          aria-label={isAutoFollow ? (lang === 'ar' ? 'إيقاف المتابعة التلقائية للخريطة' : lang === 'fr' ? 'Arrêter le suivi automatique' : 'Stop auto-follow') : (lang === 'ar' ? 'تفعيل المتابعة التلقائية للخريطة' : lang === 'fr' ? 'Activer le suivi automatique' : 'Start auto-follow')}
+          aria-pressed={isAutoFollow}
         >
           <span className="text-base" aria-hidden="true">🔄</span>
         </button>
@@ -497,10 +506,11 @@ export const MapView: React.FC<MapViewProps> = ({
           <button
             onClick={() => setIsLegendOpen(true)}
             className="bg-slate-900/95 hover:bg-slate-800 text-slate-200 px-3 py-2 rounded-2xl border border-slate-700/80 shadow-2xl backdrop-blur-md flex items-center gap-2 text-xs font-bold transition-all active:scale-95 group"
-            title="عرض مفاتيح الخريطة والرموز"
+            title={lang === 'ar' ? 'عرض مفاتيح الخريطة والرموز' : lang === 'fr' ? 'Afficher la légende' : 'Show map legend'}
+            aria-label={lang === 'ar' ? 'عرض مفاتيح الخريطة والرموز' : lang === 'fr' ? 'Afficher la légende' : 'Show map legend'}
           >
             <span className="text-sm group-hover:rotate-12 transition-transform">🗺️</span>
-            <span className="text-xs font-extrabold">مفاتيح الخريطة</span>
+            <span className="text-xs font-extrabold">{lang === 'ar' ? 'مفاتيح الخريطة' : lang === 'fr' ? 'Légende' : 'Map legend'}</span>
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
           </button>
@@ -510,12 +520,13 @@ export const MapView: React.FC<MapViewProps> = ({
             <div className="flex items-center justify-between font-bold border-b border-slate-800 pb-1.5 text-emerald-400">
               <span className="flex items-center gap-1.5 font-extrabold">
                 <span>🗺️</span>
-                <span>مفاتيح الخريطة</span>
+                <span>{lang === 'ar' ? 'مفاتيح الخريطة' : lang === 'fr' ? 'Légende' : 'Map legend'}</span>
               </span>
               <button
                 onClick={() => setIsLegendOpen(false)}
                 className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
-                title="إخفاء مفتاح الخريطة"
+                title={lang === 'ar' ? 'إخفاء مفتاح الخريطة' : lang === 'fr' ? 'Masquer la légende' : 'Hide map legend'}
+                aria-label={lang === 'ar' ? 'إخفاء مفتاح الخريطة' : lang === 'fr' ? 'Masquer la légende' : 'Hide map legend'}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -525,27 +536,27 @@ export const MapView: React.FC<MapViewProps> = ({
               <div className="flex items-center justify-between bg-slate-800/60 p-1.5 rounded-xl border border-slate-700/40">
                 <div className="flex items-center gap-2">
                   <span className="w-3 h-3 rounded-full bg-emerald-500 border-2 border-white shrink-0 shadow-sm" />
-                  <span className="font-bold">موقع الطفل</span>
+                  <span className="font-bold">{lang === 'ar' ? 'موقع الطفل' : lang === 'fr' ? 'Position de l’enfant' : 'Child location'}</span>
                 </div>
                 <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded font-mono">
-                  {kidState === 'SAFE' ? 'آمن 🟢' : 'تنبيه 🔴'}
+                  {kidState === 'SAFE' ? (lang === 'ar' ? 'آمن 🟢' : lang === 'fr' ? 'Sûr 🟢' : 'Safe 🟢') : (lang === 'ar' ? 'تنبيه 🔴' : lang === 'fr' ? 'Alerte 🔴' : 'Alert 🔴')}
                 </span>
               </div>
 
               <div className="flex items-center justify-between bg-slate-800/60 p-1.5 rounded-xl border border-slate-700/40">
                 <div className="flex items-center gap-2">
                   <span className="w-3 h-3 rounded-full bg-emerald-800 border-2 border-emerald-400 shrink-0 shadow-sm" />
-                  <span className="font-bold">المنطقة الآمنة</span>
+                  <span className="font-bold">{lang === 'ar' ? 'المنطقة الآمنة' : lang === 'fr' ? 'Zone sûre' : 'Safe zone'}</span>
                 </div>
-                <span className="text-[10px] text-slate-400">نطاق حماية</span>
+                <span className="text-[10px] text-slate-400">{lang === 'ar' ? 'نطاق حماية' : lang === 'fr' ? 'Périmètre protégé' : 'Protected area'}</span>
               </div>
 
               <div className="flex items-center justify-between bg-slate-800/60 p-1.5 rounded-xl border border-slate-700/40">
                 <div className="flex items-center gap-2">
                   <span className="w-4 h-0.5 bg-blue-400 rounded shrink-0 border border-blue-300" />
-                  <span className="font-bold">المسار السابق</span>
+                  <span className="font-bold">{lang === 'ar' ? 'المسار السابق' : lang === 'fr' ? 'Trajet précédent' : 'Previous path'}</span>
                 </div>
-                <span className="text-[10px] text-blue-300">خط حركة</span>
+                <span className="text-[10px] text-blue-300">{lang === 'ar' ? 'خط حركة' : lang === 'fr' ? 'Trajectoire' : 'Movement line'}</span>
               </div>
             </div>
           </div>

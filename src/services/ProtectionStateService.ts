@@ -5,6 +5,7 @@ import {
   LocationPoint,
   ProtectionIncident,
 } from '../types';
+import { secureGet, secureRemove, secureSet } from './SecureStore';
 
 const STATE_KEY = 'kidguard_protection_state';
 const STALE_AFTER_MS = 5 * 60 * 1000;
@@ -36,10 +37,10 @@ export class ProtectionStateService {
     lastKnownLocation: null,
     checkIn: null,
   };
+  private saveQueue: Promise<void> = Promise.resolve();
 
   private constructor() {
-    this.load();
-    this.expireCheckIn();
+    void this.hydrate();
   }
 
   public static getInstance(): ProtectionStateService {
@@ -49,27 +50,34 @@ export class ProtectionStateService {
     return ProtectionStateService.instance;
   }
 
-  private load(): void {
+  /** Async hydration from the encrypted store (child GPS/incidents are
+   *  sensitive and must never sit in plaintext WebView storage on native). */
+  private async hydrate(): Promise<void> {
     try {
-      const raw = localStorage.getItem(STATE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Partial<PersistedState>;
-      this.state = {
-        incident: parsed.incident ?? null,
-        lastKnownLocation: parsed.lastKnownLocation ?? null,
-        checkIn: parsed.checkIn ?? null,
-      };
-    } catch {
-      this.state = { incident: null, lastKnownLocation: null, checkIn: null };
+      const raw = await secureGet(STATE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PersistedState>;
+        const untouched =
+          !this.state.incident && !this.state.lastKnownLocation && !this.state.checkIn;
+        if (untouched) {
+          this.state = {
+            incident: parsed.incident ?? null,
+            lastKnownLocation: parsed.lastKnownLocation ?? null,
+            checkIn: parsed.checkIn ?? null,
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('[ProtectionState] secure load failed', e);
     }
+    this.expireCheckIn();
   }
 
   private save(): void {
-    try {
-      localStorage.setItem(STATE_KEY, JSON.stringify(this.state));
-    } catch {
-      // Local persistence is best effort; the live state remains available.
-    }
+    const snapshot = JSON.stringify(this.state);
+    this.saveQueue = this.saveQueue
+      .then(() => secureSet(STATE_KEY, snapshot))
+      .catch((e) => console.warn('[ProtectionState] secure save failed', e));
   }
 
   private expireCheckIn(): void {
@@ -195,10 +203,14 @@ export class ProtectionStateService {
 
   public reset(): void {
     this.state = { incident: null, lastKnownLocation: null, checkIn: null };
+    // Queue the removal after pending writes so nothing re-persists old state.
+    this.saveQueue = this.saveQueue
+      .then(() => secureRemove(STATE_KEY))
+      .catch(() => undefined);
     try {
       localStorage.removeItem(STATE_KEY);
     } catch {
-      // ignore
+      // ignore legacy cleanup failure
     }
   }
 

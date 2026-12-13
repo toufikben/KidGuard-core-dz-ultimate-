@@ -24,12 +24,17 @@ export class EmailService {
   public static getInstance(): EmailService { return this.instance ??= new EmailService(); }
 
   public mapsUrl(latitude: number, longitude: number): string {
-    return `https://maps.google.com/?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`;
+    const lat = Number.isFinite(latitude) ? latitude : 0;
+    const lng = Number.isFinite(longitude) ? longitude : 0;
+    return `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
   }
 
   public createBody(childName: string, reason: string, location: LocationPoint): string {
-    const time = new Date(location.timestamp || Date.now()).toLocaleString('ar-DZ');
-    return `تنبيه KidGuard\nاسم الطفل: ${childName}\nالسبب: ${reason}\nالوقت: ${time}\nالموقع: ${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}\nدقة GPS: ±${Math.round(location.accuracy)}م\nرابط الخريطة: ${this.mapsUrl(location.latitude, location.longitude)}`;
+    const time = new Date(location?.timestamp || Date.now()).toLocaleString('ar-DZ');
+    const lat = Number.isFinite(location?.latitude) ? location.latitude : 0;
+    const lng = Number.isFinite(location?.longitude) ? location.longitude : 0;
+    const acc = Number.isFinite(location?.accuracy) ? Math.round(location.accuracy) : 0;
+    return `تنبيه KidGuard\nاسم الطفل: ${childName}\nالسبب: ${reason}\nالوقت: ${time}\nالموقع: ${lat.toFixed(6)}, ${lng.toFixed(6)}\nدقة GPS: ±${acc}م\nرابط الخريطة: ${this.mapsUrl(lat, lng)}`;
   }
 
   public async sendEmail(recipient: string, subject: string, body: string, _mode?: EmailMode): Promise<boolean> {

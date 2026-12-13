@@ -134,6 +134,17 @@ export class SmsService {
         method: 'simulated',
       };
     }
+    if (!/^\+?\d{7,15}$/.test(cleanPhone)) {
+      return {
+        success: false,
+        messageId,
+        phoneNumber,
+        body,
+        timestamp: Date.now(),
+        error: 'رقم هاتف الوالد غير صالح',
+        method: 'simulated',
+      };
+    }
 
     // Only the system composer is used. The parent reviews and taps Send;
     // no background/direct SMS is ever sent by this app.

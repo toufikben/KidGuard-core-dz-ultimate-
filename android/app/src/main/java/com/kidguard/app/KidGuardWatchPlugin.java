@@ -41,30 +41,53 @@ public class KidGuardWatchPlugin extends Plugin {
     static final String HEARTBEAT_KEY = "kidguard.watch.heartbeat.v1";
     static final int MAX_EVENTS = 200;
 
-    /** Append an event from any native component. */
+    private static final Object EVENTS_LOCK = new Object();
+    private static final java.util.concurrent.ExecutorService EVENT_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** Append an event from any native component. Async + serialized: callers
+     *  include the accessibility-event path, where a fresh MasterKey and an
+     *  encrypted read-modify-write per event janked the main thread and raced
+     *  concurrent writers. Warnings commit() so tamper evidence survives an
+     *  immediate process death; the 200-cap trim keeps warnings first so a
+     *  BLOCK_ATTEMPT flood cannot evict security events. */
     static void recordEvent(Context ctx, String type, String packageName, String label,
                             String detail, boolean warning) {
-        try {
-            MasterKey key = new MasterKey.Builder(ctx)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
-            SharedPreferences p = EncryptedSharedPreferences.create(ctx, PREFS, key,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
-            String raw = p.getString(EVENTS_KEY, "[]");
-            JSONArray arr = new JSONArray(raw == null ? "[]" : raw);
-            JSONObject e = new JSONObject();
-            e.put("id", "ev_" + System.currentTimeMillis() + "_" + Math.abs(packageName.hashCode()));
-            e.put("type", type);
-            e.put("packageName", packageName);
-            e.put("label", label);
-            e.put("detail", detail);
-            e.put("warning", warning);
-            e.put("at", System.currentTimeMillis());
-            JSONArray next = new JSONArray();
-            next.put(e);
-            for (int i = 0; i < arr.length() && next.length() < MAX_EVENTS; i++) next.put(arr.get(i));
-            p.edit().putString(EVENTS_KEY, next.toString()).apply();
-        } catch (Throwable ignored) { }
+        EVENT_EXEC.execute(() -> {
+            synchronized (EVENTS_LOCK) {
+                try {
+                    MasterKey key = new MasterKey.Builder(ctx)
+                            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+                    SharedPreferences p = EncryptedSharedPreferences.create(ctx, PREFS, key,
+                            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+                    String raw = p.getString(EVENTS_KEY, "[]");
+                    JSONArray arr = new JSONArray(raw == null ? "[]" : raw);
+                    JSONObject e = new JSONObject();
+                    e.put("id", "ev_" + System.currentTimeMillis() + "_" + Math.abs(packageName.hashCode()));
+                    e.put("type", type);
+                    e.put("packageName", packageName);
+                    e.put("label", label);
+                    e.put("detail", detail);
+                    e.put("warning", warning);
+                    e.put("at", System.currentTimeMillis());
+                    JSONArray next = new JSONArray();
+                    next.put(e);
+                    for (int pass = 0; pass < 2 && next.length() < MAX_EVENTS; pass++) {
+                        for (int i = 0; i < arr.length() && next.length() < MAX_EVENTS; i++) {
+                            JSONObject old = arr.optJSONObject(i);
+                            if (old == null) continue;
+                            boolean isWarning = old.optBoolean("warning", false);
+                            if (pass == 0 ? isWarning : !isWarning) next.put(old);
+                        }
+                    }
+                    if (warning) p.edit().putString(EVENTS_KEY, next.toString()).commit();
+                    else p.edit().putString(EVENTS_KEY, next.toString()).apply();
+                } catch (Throwable t) {
+                    android.util.Log.w("KGDIAG", "recordEvent failed: " + t);
+                }
+            }
+        });
     }
 
     private SharedPreferences store() {
@@ -83,9 +106,9 @@ public class KidGuardWatchPlugin extends Plugin {
     @PluginMethod
     public void events(PluginCall call) {
         JSObject r = new JSObject();
-        SharedPreferences p = store();
-        String raw = p == null ? null : p.getString(EVENTS_KEY, "[]");
         try {
+            SharedPreferences p = store();
+            String raw = p == null ? null : p.getString(EVENTS_KEY, "[]");
             r.put("events", new JSArray(raw == null ? "[]" : raw));
         } catch (Exception e) {
             r.put("events", new JSArray());
@@ -104,9 +127,9 @@ public class KidGuardWatchPlugin extends Plugin {
     @PluginMethod
     public void bonusRequests(PluginCall call) {
         JSObject r = new JSObject();
-        SharedPreferences p = store();
-        String raw = p == null ? null : p.getString("kidguard.bonus.requests.v1", "[]");
         try {
+            SharedPreferences p = store();
+            String raw = p == null ? null : p.getString("kidguard.bonus.requests.v1", "[]");
             r.put("requests", new JSArray(raw == null ? "[]" : raw));
         } catch (Exception e) {
             r.put("requests", new JSArray());
@@ -135,39 +158,51 @@ public class KidGuardWatchPlugin extends Plugin {
         boolean approved = approve;
         try {
             JSONArray arr = new JSONArray(p.getString("kidguard.bonus.requests.v1", "[]"));
-            String pkg = null;
+            JSONObject entry = null;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject e = arr.getJSONObject(i);
-                if (id.equals(e.optString("id"))) {
-                    pkg = e.optString("packageName");
-                    e.put("status", approved ? "APPROVED" : "DENIED");
-                    e.put("resolvedAt", System.currentTimeMillis());
-                    e.put("grantedMinutes", approved ? granted : 0);
-                    break;
-                }
+                if (id.equals(e.optString("id"))) { entry = e; break; }
             }
-            p.edit().putString("kidguard.bonus.requests.v1", arr.toString()).apply();
+            if (entry == null) { call.reject("request not found"); return; }
+            // Re-resolving must never re-grant: only PENDING requests resolve.
+            if (!"PENDING".equals(entry.optString("status", "PENDING"))) {
+                call.reject("request already resolved");
+                return;
+            }
+            String pkg = entry.optString("packageName");
 
-            if (approved && pkg != null) {
+            JSONObject policy = null;
+            if (approved) {
                 String rawPolicy = p.getString("kidguard.policy.v1", null);
-                if (rawPolicy != null) {
-                    JSONObject policy = new JSONObject(rawPolicy);
-                    JSONArray apps = policy.optJSONArray("apps");
-                    if (apps != null) {
-                        for (int i = 0; i < apps.length(); i++) {
-                            JSONObject a = apps.getJSONObject(i);
-                            if (pkg.equals(a.optString("packageName"))) {
-                                int bonus = a.optInt("bonusMinutesToday", 0) + granted;
-                                a.put("bonusMinutesToday", bonus);
-                                a.put("bonusDay", KidGuardWatchPlugin.todayKey());
-                                break;
-                            }
+                if (rawPolicy == null) { call.reject("policy unavailable"); return; }
+                policy = new JSONObject(rawPolicy);
+                JSONArray apps = policy.optJSONArray("apps");
+                boolean ruleFound = false;
+                if (apps != null) {
+                    for (int i = 0; i < apps.length(); i++) {
+                        JSONObject a = apps.getJSONObject(i);
+                        if (pkg.equals(a.optString("packageName"))) {
+                            int bonus = a.optInt("bonusMinutesToday", 0) + granted;
+                            a.put("bonusMinutesToday", bonus);
+                            a.put("bonusDay", KidGuardWatchPlugin.todayKey());
+                            ruleFound = true;
+                            break;
                         }
                     }
-                    policy.put("version", policy.optInt("version", 0) + 1);
-                    p.edit().putString("kidguard.policy.v1", policy.toString()).apply();
                 }
+                if (!ruleFound) { call.reject("app rule not found"); return; }
+                policy.put("version", policy.optInt("version", 0) + 1);
             }
+
+            entry.put("status", approved ? "APPROVED" : "DENIED");
+            entry.put("resolvedAt", System.currentTimeMillis());
+            entry.put("grantedMinutes", approved ? granted : 0);
+            SharedPreferences.Editor editor = p.edit()
+                    .putString("kidguard.bonus.requests.v1", arr.toString());
+            if (approved && policy != null) {
+                editor.putString("kidguard.policy.v1", policy.toString());
+            }
+            editor.commit();
         } catch (Exception e) {
             call.reject("failed to resolve");
             return;
@@ -191,11 +226,15 @@ public class KidGuardWatchPlugin extends Plugin {
         r.put("unknownSources", unknownSourcesEnabled(ctx));
         r.put("bootCount", bootCount(ctx));
 
-        SharedPreferences p = store();
-        if (p != null) {
-            long last = p.getLong(HEARTBEAT_KEY, 0L);
-            r.put("lastHeartbeat", last);
-            p.edit().putLong(HEARTBEAT_KEY, System.currentTimeMillis()).apply();
+        try {
+            SharedPreferences p = store();
+            if (p != null) {
+                long last = p.getLong(HEARTBEAT_KEY, 0L);
+                r.put("lastHeartbeat", last);
+                p.edit().putLong(HEARTBEAT_KEY, System.currentTimeMillis()).apply();
+            }
+        } catch (Exception ignored) {
+            r.put("lastHeartbeat", 0);
         }
         call.resolve(r);
     }
@@ -254,12 +293,9 @@ public class KidGuardWatchPlugin extends Plugin {
     }
 
     static boolean vpnConfigured(Context ctx) {
-        // A VPN prepared for this app persists as a package-scoped preference.
-        try {
-            return android.net.VpnService.prepare(ctx) == null;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        // Report the tunnel's REAL state: prepare()==null only means consent
+        // was once granted, not that filtering is running right now.
+        return KidGuardVpnService.isRunning();
     }
 
     static boolean developerMode(Context ctx) {
@@ -280,20 +316,29 @@ public class KidGuardWatchPlugin extends Plugin {
         }
     }
 
+    private static SharedPreferences watchStore(Context ctx) throws Exception {
+        MasterKey key = new MasterKey.Builder(ctx)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+        return EncryptedSharedPreferences.create(ctx, PREFS, key,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+    }
+
+    /** Read-only: incremented only by BootReceiver on real boots. */
     static int bootCount(Context ctx) {
-        SharedPreferences p;
         try {
-            MasterKey key = new MasterKey.Builder(ctx)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
-            p = EncryptedSharedPreferences.create(ctx, PREFS, key,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            return watchStore(ctx).getInt("kidguard.boot.count", 0);
         } catch (Exception e) {
             return 0;
         }
-        int count = p.getInt("kidguard.boot.count", 0) + 1;
-        p.edit().putInt("kidguard.boot.count", count).apply();
-        return count;
+    }
+
+    static void noteBoot(Context ctx) {
+        try {
+            SharedPreferences p = watchStore(ctx);
+            int count = p.getInt("kidguard.boot.count", 0) + 1;
+            p.edit().putInt("kidguard.boot.count", count).commit();
+        } catch (Exception ignored) { }
     }
 
     /** Label lookup for a package that just appeared, without QUERY_ALL_PACKAGES. */

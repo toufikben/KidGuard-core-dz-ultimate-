@@ -24,7 +24,12 @@ public class KidGuardControlPlugin extends Plugin {
             startActivityForResult(call, prepare, "vpnConsent");
             return;
         }
-        launchVpn();
+        try {
+            launchVpn();
+        } catch (Exception e) {
+            call.reject("VPN start failed: " + e.getMessage());
+            return;
+        }
         JSObject r = new JSObject();
         r.put("started", true);
         call.resolve(r);
@@ -32,8 +37,13 @@ public class KidGuardControlPlugin extends Plugin {
 
     @ActivityCallback
     private void vpnConsent(PluginCall call, ActivityResult result) {
-        if (result.getResultCode() == Activity.RESULT_OK) {
-            launchVpn();
+        if (result != null && result.getResultCode() == Activity.RESULT_OK) {
+            try {
+                launchVpn();
+            } catch (Exception e) {
+                call.reject("VPN start failed: " + e.getMessage());
+                return;
+            }
             JSObject r = new JSObject();
             r.put("started", true);
             call.resolve(r);
@@ -50,13 +60,21 @@ public class KidGuardControlPlugin extends Plugin {
         } else {
             getContext().startService(intent);
         }
+        // Remember the tunnel was on so BootReceiver can restore it after a
+        // reboot (consent persists; the service itself does not).
+        getContext().getSharedPreferences("kidguard_protection", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("vpn_was_enabled", true).apply();
     }
 
     @PluginMethod
     public void stop(PluginCall call) {
         Intent intent = new Intent(getContext(), KidGuardVpnService.class)
                 .setAction(KidGuardVpnService.ACTION_STOP);
-        getContext().startService(intent);
+        // stopService directly: startService from a backgrounded app throws on
+        // API 26+ and ACTION_STOP delivery is not guaranteed.
+        getContext().stopService(intent);
+        getContext().getSharedPreferences("kidguard_protection", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("vpn_was_enabled", false).apply();
         JSObject r = new JSObject();
         r.put("stopped", true);
         call.resolve(r);
@@ -65,7 +83,8 @@ public class KidGuardControlPlugin extends Plugin {
     @PluginMethod
     public void isEnabled(PluginCall call) {
         JSObject r = new JSObject();
-        r.put("enabled", VpnService.prepare(getContext()) == null);
+        // Real tunnel state, not merely "consent was once granted".
+        r.put("enabled", KidGuardVpnService.isRunning());
         call.resolve(r);
     }
 }

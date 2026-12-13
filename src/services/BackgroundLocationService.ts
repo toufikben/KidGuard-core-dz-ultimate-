@@ -134,14 +134,21 @@ export class BackgroundLocationService {
 
           if (!location) return;
 
+          // Reject incomplete fixes instead of fabricating accuracy/timestamp:
+          // invented values pass freshness/confidence gates downstream.
+          if (location.time == null || location.accuracy == null) {
+            console.warn('[BG Location] dropping fix with missing timestamp/accuracy');
+            return;
+          }
+
           const point: LocationPoint = {
             latitude: location.latitude,
             longitude: location.longitude,
-            accuracy: location.accuracy ?? 20,
+            accuracy: location.accuracy,
             speed: location.speed ?? 0,
             heading: location.bearing ?? 0,
             altitude: location.altitude ?? 0,
-            timestamp: location.time ?? Date.now(),
+            timestamp: location.time,
             isMockLocation: !!(location as { simulated?: boolean }).simulated,
           };
 

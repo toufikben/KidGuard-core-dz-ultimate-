@@ -147,6 +147,9 @@
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="local_dns_filter_vpn" />
         </service>
 
         <!-- Google Play: Stalkerware & Monitoring Applications policy -->

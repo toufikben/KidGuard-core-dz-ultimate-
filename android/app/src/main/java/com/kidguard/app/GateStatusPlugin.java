@@ -68,7 +68,7 @@ public class GateStatusPlugin extends Plugin {
                 Log.w("KGDIAG", "manager list check failed: " + e);
             }
         }
-        Log.d("KGDIAG", "isEnabled=" + on + " raw=" + enabled);
+        Log.d("KGDIAG", "isEnabled=" + on + " listLen=" + (enabled == null ? -1 : enabled.length()));
         JSObject r = new JSObject();
         r.put("enabled", on);
         call.resolve(r);

@@ -89,8 +89,12 @@ export class AudioService {
    */
   public playUiBeep(): void {
     try {
+      // Reuse the shared context: a new AudioContext per beep exhausts the
+      // browser's context limit and later constructions fail silently.
       const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtxClass();
+      if (!this.audioCtx) this.audioCtx = new AudioCtxClass();
+      const ctx = this.audioCtx;
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
@@ -101,6 +105,9 @@ export class AudioService {
       osc.connect(gain);
       gain.connect(ctx.destination);
 
+      osc.onended = () => {
+        try { osc.disconnect(); gain.disconnect(); } catch { /* already gone */ }
+      };
       osc.start();
       osc.stop(ctx.currentTime + 0.15);
     } catch (e) {

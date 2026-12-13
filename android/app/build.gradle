@@ -7,8 +7,8 @@ android {
         applicationId "com.kidguard.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "2.8"
+        versionCode 17
+        versionName "2.9"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -83,7 +83,7 @@ dependencies {
     // enablePendingPurchases(), querySkuDetailsAsync() and
     // queryPurchaseHistoryAsync(), and changes ProductDetailsResponseListener
     // to hand back a QueryProductDetailsResult.
-    implementation 'com.android.billingclient:billing:8.3.0'
+    implementation 'com.android.billingclient:billing:9.2.1'
 }
 
 apply from: 'capacitor.build.gradle'

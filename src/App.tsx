@@ -123,6 +123,9 @@ export default function App() {
   });
 
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
+  // Persist effects stay gated until secure hydration finishes, so launch
+  // defaults can never overwrite stored role/lang/theme.
+  const [prefsReady, setPrefsReady] = useState(false);
 
   const [location, setLocation] = useState<LocationPoint>({
     latitude: 36.7538,
@@ -185,6 +188,7 @@ export default function App() {
     return () => { handle?.remove(); };
   }, []);
   const entitlementRef = useRef(EntitlementService.getInstance());
+  const billingHandle = useRef<{ remove: () => Promise<void> } | null>(null);
   const [proState, setProState] = useState<EntitlementState | null>(null);
   const [showPro, setShowPro] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -237,36 +241,92 @@ export default function App() {
   // One-time migration of legacy plaintext WebView storage into the encrypted store.
   useEffect(() => {
     void (async () => {
-      await migrateLegacyStorage();
+      try {
+        await migrateLegacyStorage();
+      } catch {
+        // Secure store unavailable: defaults below still apply.
+      }
       await AlertPolicyManager.getInstance().hydrate();
       setAlertPolicy(alertPolicyManager.getConfig());
-      const secure = await loadSafeZonesSecure();
+      setAlertHistory(alertPolicyManager.getAlertHistory());
+      let secure: SafeZone[] | null = null;
+      try {
+        secure = await loadSafeZonesSecure();
+      } catch {
+        secure = null;
+      }
       if (secure) setSafeZones(secure);
       else saveSafeZones(safeZonesRef.current);
+      const [storedRole, storedLang, storedTheme] = await Promise.all([
+        secureGet(ROLE_KEY).catch(() => null),
+        secureGet(LANG_KEY).catch(() => null),
+        secureGet(THEME_KEY).catch(() => null),
+      ]);
+      if (storedRole === 'PARENT' || storedRole === 'CHILD') setRole(storedRole);
+      if (storedLang === 'ar' || storedLang === 'en' || storedLang === 'fr') setLang(storedLang);
+      if (storedTheme === 'light' || storedTheme === 'dark' || storedTheme === 'system') {
+        setTheme(storedTheme);
+      }
+      setPrefsReady(true);
       setProState(await entitlementRef.current.load());
-      const seen = await secureGet(ONBOARDING_KEY);
+      const seen = await secureGet(ONBOARDING_KEY).catch(() => null);
       if (seen !== 'done') setShowOnboarding(true);
     })();
   }, []);
 
-  // Persist role & language to the encrypted store (no plaintext copy on native).
+  // Billing sync: apply Play-owned purchase state at startup, whenever the
+  // app returns to the foreground, and whenever a purchase completes while
+  // the Play sheet is up. Without this, a completed purchase only became
+  // visible after a manual Restore (or never, on a fresh install).
   useEffect(() => {
-    void secureSet(ROLE_KEY, role);
-  }, [role]);
-
-  useEffect(() => {
-    void secureSet(LANG_KEY, lang);
-  }, [lang]);
-
-  useEffect(() => {
-    void secureGet(THEME_KEY).then((saved) => {
-      if (saved === 'light' || saved === 'dark' || saved === 'system') setTheme(saved);
+    if (!Capacitor.isNativePlatform() || !hasNative('KidGuardBilling')) return;
+    let alive = true;
+    const applySnap = async (snap: BillingSnapshot) => {
+      const current = await entitlementRef.current.load();
+      if (alive) setProState(entitlementRef.current.applyBilling(current, snap));
+    };
+    const sync = async () => {
+      try {
+        const snap = (await KidGuardBilling.getEntitlement()) as unknown as BillingSnapshot;
+        await applySnap(snap);
+      } catch {
+        /* billing unavailable: keep local state */
+      }
+    };
+    void sync();
+    const stateHandle = CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) void sync();
     });
+    KidGuardBilling.addListener('purchaseUpdated', (snap) => {
+      void applySnap(snap as unknown as BillingSnapshot);
+    }).then((h) => {
+      if (!alive) void h.remove().catch(() => undefined);
+      else billingHandle.current = h;
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+      void stateHandle.then((h) => h.remove()).catch(() => undefined);
+      const h = billingHandle.current;
+      if (h) void h.remove().catch(() => undefined);
+    };
   }, []);
 
+  // Persist role, language & theme to the encrypted store (no plaintext copy
+  // on native), gated until hydration completes.
   useEffect(() => {
-    void secureSet(THEME_KEY, theme);
-  }, [theme]);
+    if (!prefsReady) return;
+    void secureSet(ROLE_KEY, role).catch(() => undefined);
+  }, [role, prefsReady]);
+
+  useEffect(() => {
+    if (!prefsReady) return;
+    void secureSet(LANG_KEY, lang).catch(() => undefined);
+  }, [lang, prefsReady]);
+
+  useEffect(() => {
+    if (!prefsReady) return;
+    void secureSet(THEME_KEY, theme).catch(() => undefined);
+  }, [theme, prefsReady]);
 
   const systemDark =
     typeof window !== 'undefined' &&
@@ -592,9 +652,12 @@ export default function App() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => void } | null = null;
+    let disposed = false;
     CapApp.addListener('backButton', () => {
       if (pinRequest) {
         cancelPinRequest();
+      } else if (showPro) {
+        setShowPro(false);
       } else if (isSettingsModalOpen) {
         setIsSettingsModalOpen(false);
       } else if (showLocationRationale) {
@@ -604,16 +667,26 @@ export default function App() {
       } else {
         void CapApp.exitApp();
       }
-    }).then((h) => { handle = h; });
-    return () => handle?.remove();
-  }, [pinRequest, isSettingsModalOpen, showLocationRationale, role, parentActiveTab]);
+    }).then((h) => {
+      if (disposed) void h.remove();
+      else handle = h;
+    }).catch(() => undefined);
+    return () => {
+      disposed = true;
+      handle?.remove();
+    };
+  }, [pinRequest, showPro, isSettingsModalOpen, showLocationRationale, role, parentActiveTab]);
 
   useEffect(() => {
     const checkDeviceHealth = async () => {
       await healthMonitor.refreshNativeState();
       const diagnostics = healthMonitor.getHealthDiagnostics(location);
       setHealthStatus(diagnostics);
-      if (diagnostics.batteryLevel <= (alertPolicy.batteryAlertThreshold ?? 15)) {
+      if (
+        diagnostics.batteryKnown &&
+        diagnostics.batteryLevel >= 0 &&
+        diagnostics.batteryLevel <= (alertPolicy.batteryAlertThreshold ?? 15)
+      ) {
         void alertPolicyManager.sendBatteryAlert(location, diagnostics.batteryLevel);
       }
     };
@@ -623,6 +696,13 @@ export default function App() {
   }, [location, alertPolicy.batteryAlertThreshold, alertPolicy.batterySmsEnabled, alertPolicy.smsMode]);
 
   const handleSaveSafeZone = (zoneData: Omit<SafeZone, 'id' | 'createdAt'>) => {
+    // Pro cap enforced at the save boundary too — the map-click path opens
+    // the form directly and must not bypass the ParentDashboard gate.
+    const isProNow = proState ? entitlementRef.current.isPro(proState) : false;
+    if (safeZones.length >= 3 && !isProNow) {
+      setShowPro(true);
+      return;
+    }
     const newZone: SafeZone = {
       ...zoneData,
       id: `zone_${Date.now()}`,
@@ -705,7 +785,34 @@ export default function App() {
     AudioService.getInstance().startEmergencySiren();
     setIsSirenActive(true);
     const sosLoc: LocationPoint = { ...location, timestamp: Date.now() };
-    runEvaluation(sosLoc, safeZones);
+    // Forced SOS path: a child pressing SOS inside a safe zone must still
+    // alert the parent immediately. Bypass geofence assessment entirely —
+    // runEvaluation() would assess SAFE, resolve the incident, and dispatch
+    // nothing.
+    const incident = protectionState.startIncident(
+      'local-device',
+      'SOS',
+      protectionState.recordLocation(sosLoc, 'LIVE_GPS'),
+    );
+    setActiveIncident(incident);
+    setLastKnownLocation(protectionState.getLastKnownLocation());
+    void alertPolicyManager
+      .evaluateAndDispatch(
+        {
+          state: 'EMERGENCY',
+          riskLevel: 'CRITICAL',
+          riskScore: 100,
+          confidence: 100,
+          riskFactors: ['SOS'],
+          timestamp: Date.now(),
+        },
+        sosLoc,
+        { force: true },
+      )
+      .then((logged) => {
+        if (logged) setAlertHistory((prev) => [logged, ...prev]);
+      })
+      .catch(() => undefined);
   };
 
   const handleSendManualSms = async () => {
@@ -735,6 +842,8 @@ export default function App() {
     if (!hash || fresh) return true;
     setPinDraft('');
     setPinError('');
+    // Never orphan a previous caller: resolve it denied before replacing.
+    if (pinRequest) pinRequest.resolve(false);
     return new Promise<boolean>((resolve) => {
       setPinRequest({ scope, resolve });
     });
@@ -742,7 +851,19 @@ export default function App() {
 
   const submitPinRequest = async () => {
     if (!pinRequest) return;
-    const res = await checkPinGate(pinRequest.scope, pinDraft, alertPolicyManager.getConfig().parentPinHash ?? '');
+    let res: Awaited<ReturnType<typeof checkPinGate>>;
+    try {
+      res = await checkPinGate(pinRequest.scope, pinDraft, alertPolicyManager.getConfig().parentPinHash ?? '');
+    } catch {
+      setPinError(
+        lang === 'ar'
+          ? 'تعذر التحقق من الرمز. حاول مجدداً.'
+          : lang === 'fr'
+          ? 'Vérification impossible. Réessayez.'
+          : 'Could not verify PIN. Try again.',
+      );
+      return;
+    }
     if (res.ok === false) {
       setPinError(
         res.retryAfterMs > 0
@@ -822,6 +943,22 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label={lang === 'ar' ? 'رمز PIN الخاص بالوالد' : 'Parent PIN'}
+          onKeyDown={(e) => {
+            if (e.key !== 'Tab') return;
+            const focusables = Array.from(
+              (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'),
+            );
+            if (focusables.length === 0) return;
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }}
         >
           <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
             <h2 className="text-lg font-bold text-slate-50">
@@ -961,11 +1098,20 @@ export default function App() {
                   lang={lang}
                   pinHash={alertPolicy.parentPinHash}
                   onPinChange={(hash) => handleUpdateAlertPolicy({ parentPinHash: hash })}
-                  onVpnToggle={(enabled) => {
-                    if (!Capacitor.isNativePlatform() || !hasNative('KidGuardVpn')) return;
-                    void (enabled ? KidGuardVpn.start() : KidGuardVpn.stop()).catch((error) =>
-                      console.warn('[VPN] toggle failed', error)
-                    );
+                  onVpnToggle={async (enabled) => {
+                    if (!Capacitor.isNativePlatform() || !hasNative('KidGuardVpn')) return false;
+                    try {
+                      if (enabled) {
+                        await KidGuardVpn.start();
+                        const s = await KidGuardVpn.isEnabled();
+                        return s.enabled === true;
+                      }
+                      await KidGuardVpn.stop();
+                      return true;
+                    } catch (error) {
+                      console.warn('[VPN] toggle failed', error);
+                      return false;
+                    }
                   }}
                   onAccessibilityCheck={async () => {
                     if (!Capacitor.isNativePlatform() || !hasNative('KidGuardGate')) return null;
@@ -1028,7 +1174,19 @@ export default function App() {
                 if (!hasNative('KidGuardBilling')) return;
                 try {
                   const result = await KidGuardBilling.purchase({ planId });
-                  if (result?.ok) setProState(await entitlementRef.current.load());
+                  if (result?.ok) {
+                    // purchase() resolves at flow launch, not completion. The
+                    // purchaseUpdated listener applies the snapshot when Play
+                    // finishes; poll restore briefly as a safety net.
+                    for (let i = 0; i < 5; i++) {
+                      await new Promise((r) => setTimeout(r, 2500));
+                      const snap = (await KidGuardBilling.restore()) as unknown as BillingSnapshot;
+                      const current = await entitlementRef.current.load();
+                      const next = entitlementRef.current.applyBilling(current, snap);
+                      setProState(next);
+                      if (snap.ownedSkus?.length) break;
+                    }
+                  }
                 } catch (error) {
                   console.warn('[Billing] purchase failed', error);
                 }

@@ -26,6 +26,7 @@ public class KidGuardForegroundService extends Service {
     private static final String CHANNEL_ID = "KidGuardForegroundChannel";
     private static final int NOTIFICATION_ID = 1337;
     public static final String ACTION_STOP_PROTECTION = "com.kidguard.app.ACTION_STOP_PROTECTION";
+    public static final String ACTION_START_PROTECTION = "com.kidguard.app.ACTION_START_PROTECTION";
     public static final String ACTION_REFRESH = "com.kidguard.app.ACTION_REFRESH_NOTIFICATION";
 
     private static final long REFRESH_MS = 30_000L;
@@ -56,14 +57,29 @@ public class KidGuardForegroundService extends Service {
                     .edit().putBoolean("stopped_by_user", true).apply();
             KidGuardWatchPlugin.recordEvent(this, "PROTECTION_STOPPED", getPackageName(),
                     "KidGuard", "أوقف المستخدم الحماية من الإشعار", true);
+            // Stop the tunnel too: "stop protection" must not leave web
+            // filtering running invisibly. App blocking (accessibility gate)
+            // can only be turned off in system Settings — the notification
+            // text says so, so the stop action is never misleading.
+            try { stopService(new Intent(this, KidGuardVpnService.class)); } catch (Exception ignored) { }
+            getSharedPreferences("kidguard_protection", MODE_PRIVATE)
+                    .edit().putBoolean("vpn_was_enabled", false).apply();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
         }
 
-        // Any explicit start (app launch / resume) clears the user stop flag.
-        getSharedPreferences("kidguard_protection", MODE_PRIVATE)
-                .edit().putBoolean("stopped_by_user", false).apply();
+        // Only an explicit resume (the user opening the app) clears the user
+        // stop flag. Boot/restart starts must honour it — otherwise
+        // user-stopped protection silently resurrects on reboot.
+        if (ACTION_START_PROTECTION.equals(action)) {
+            getSharedPreferences("kidguard_protection", MODE_PRIVATE)
+                    .edit().putBoolean("stopped_by_user", false).apply();
+        } else if (getSharedPreferences("kidguard_protection", MODE_PRIVATE)
+                .getBoolean("stopped_by_user", false)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         showNotification();
         handler.removeCallbacks(refreshTask);
         handler.postDelayed(refreshTask, REFRESH_MS);
@@ -110,15 +126,17 @@ public class KidGuardForegroundService extends Service {
     /** Real per-service state, not a marketing string. */
     private String statusLine() {
         boolean gate = KidGuardWatchPlugin.accessibilityEnabled(this);
+        boolean vpnRunning = KidGuardVpnService.isRunning();
         boolean vpnConsented = false;
         try {
             vpnConsented = VpnService.prepare(this) == null;
         } catch (Throwable ignored) { }
 
         String gateText = gate ? "حجب التطبيقات يعمل" : "حجب التطبيقات متوقف";
-        String webText = vpnConsented ? "فلترة المواقع مفعّلة" : "فلترة المواقع غير مفعّلة";
+        String webText = vpnRunning ? "فلترة المواقع مفعّلة"
+                : (vpnConsented ? "فلترة المواقع متوقفة" : "فلترة المواقع غير مفعّلة");
 
-        if (!gate && !vpnConsented) return "الحماية متوقفة — افتح التطبيق لتفعيلها";
+        if (!gate && !vpnRunning) return "الحماية متوقفة — افتح التطبيق لتفعيلها";
         if (!gate) return gateText + " · " + webText;
         return gateText + " · " + webText;
     }
@@ -134,11 +152,7 @@ public class KidGuardForegroundService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         boolean gate = KidGuardWatchPlugin.accessibilityEnabled(this);
-        boolean vpnConsented = false;
-        try {
-            vpnConsented = VpnService.prepare(this) == null;
-        } catch (Throwable ignored) { }
-        boolean healthy = gate && vpnConsented;
+        boolean healthy = gate && KidGuardVpnService.isRunning();
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(healthy ? android.R.drawable.ic_lock_lock
@@ -148,6 +162,7 @@ public class KidGuardForegroundService extends Service {
                 .setStyle(new NotificationCompat.BigTextStyle()
                         .bigText(statusLine()
                                 + "\nالموقع: يُستخدم لتنبيهات المناطق الآمنة فقط."
+                                + "\nزر «إيقاف الحماية» يوقف المراقبة وفلترة المواقع؛ حجب التطبيقات يُعطَّل من إعدادات إمكانية الوصول في النظام."
                                 + "\nلا تُقرأ الشاشة ولا تُرسل بيانات التصفّح."))
                 .setContentIntent(openPi)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف الحماية", stopPi)

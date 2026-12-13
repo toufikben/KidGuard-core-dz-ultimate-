@@ -54,7 +54,9 @@ export class GeofenceMonitor {
       typeof lat2 !== 'number' || isNaN(lat2) ||
       typeof lon2 !== 'number' || isNaN(lon2)
     ) {
-      return 0;
+      // Invalid coordinates are never "inside" a zone (distance 0 previously
+      // suppressed every zone exit).
+      return Infinity;
     }
     const R = 6371000; // Radius of Earth in meters
     const dLat = this.toRadians(lat2 - lat1);
@@ -79,7 +81,7 @@ export class GeofenceMonitor {
   public evaluate(
     location: LocationPoint,
     activeZones: SafeZone[],
-    instant1mExitEmergency: boolean = true,
+    instant1mExitEmergency: boolean = false,
     exitConfirmationsRequired?: number,
     exitConfirmationDelayMinutes?: number
   ): GeofenceEvaluation {
@@ -111,9 +113,11 @@ export class GeofenceMonitor {
     let nearestZoneName: string | null = null;
 
     let isInsideAnyZone = false;
+    let anyActive = false;
 
     for (const zone of activeZones) {
       if (!zone.active) continue;
+      anyActive = true;
 
       const dist = this.calculateDistanceMeters(
         location.latitude,
@@ -141,6 +145,19 @@ export class GeofenceMonitor {
       } else {
         violatedZones.push(zone);
       }
+    }
+
+    if (!anyActive) {
+      // All zones inactive behaves like an empty zone list, never outside.
+      return {
+        status: 'SAFE_INSIDE',
+        violatedZones: [],
+        distanceToNearestZone: 0,
+        nearestZoneName: null,
+        consecutiveOutsideCount: 0,
+        confidence: 100,
+        insideZoneNames: ['افتراضي / Default'],
+      };
     }
 
     const requiredOutsideReadings = this.clampExitReadings(exitConfirmationsRequired);

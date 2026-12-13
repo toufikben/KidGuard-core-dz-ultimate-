@@ -137,10 +137,16 @@ async function verifyLegacy(pin: string, expectedHash: string): Promise<boolean>
  * On legacy success, callers should re-hash and persist the upgraded value.
  */
 export async function verifyPin(pin: string, stored: string): Promise<boolean> {
-  if (!stored) return false;
-  if (isPbkdf2Hash(stored)) return verifyPbkdf2(pin, stored);
-  if (isLegacyHash(stored)) return verifyLegacy(pin, stored);
-  return false;
+  try {
+    if (!stored) return false;
+    if (isPbkdf2Hash(stored)) return await verifyPbkdf2(pin, stored);
+    if (isLegacyHash(stored)) return await verifyLegacy(pin, stored);
+    return false;
+  } catch {
+    // Crypto unavailable/failed: structured failure, never a throw that
+    // leaves the PIN modal spinning with no error.
+    return false;
+  }
 }
 
 /** Small rate limiter that survives component remounts via module state. */
@@ -205,7 +211,8 @@ export async function checkPinGate(
     state.count += 1;
     const delays = [0, 0, 0, 0, 30_000, 120_000, 600_000];
     const delay = delays[Math.min(state.count, delays.length - 1)] * (state.count > 6 ? 6 : 1);
-    state.lockedUntil = now + delay;
+    // Never shorten an existing lockout by setting the clock back.
+    state.lockedUntil = Math.max(now, state.lockedUntil) + delay;
     failuresByScope.set(scope, state);
     saveGateState();
     return { ok: false, retryAfterMs: delay, attemptsLeft: Math.max(0, 7 - state.count) };
@@ -213,6 +220,14 @@ export async function checkPinGate(
 
   failuresByScope.delete(scope);
   saveGateState();
-  const needsUpgrade = isLegacyHash(stored) ? await hashPin(pin) : undefined;
+  let needsUpgrade: string | undefined;
+  if (isLegacyHash(stored)) {
+    try {
+      needsUpgrade = await hashPin(pin);
+    } catch {
+      // A failed legacy upgrade must not fail a valid PIN.
+      needsUpgrade = undefined;
+    }
+  }
   return { ok: true, needsUpgrade };
 }

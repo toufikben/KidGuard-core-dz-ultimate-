@@ -3,7 +3,7 @@
  * signature verification: edits are protected by the on-device PIN gate.
  */
 import { PolicyBundle } from '../types/protection';
-import { defaultPolicy } from './DecisionEngine';
+import { defaultPolicy, normalizePolicy } from './DecisionEngine';
 import { secureGet, secureSet } from './SecureStore';
 
 const POLICY_KEY = 'kidguard.policy.v1';
@@ -19,19 +19,39 @@ function dayKey(d: Date = new Date()): string {
 
 export class PolicyStore {
   private static instance: PolicyStore;
+  /** Set when a read failed or the stored value was corrupt: save() then
+   *  refuses to overwrite the real policy with defaults/partial state. */
+  private readFailed = false;
+  private saveChain: Promise<void> = Promise.resolve();
   static getInstance(): PolicyStore {
     if (!PolicyStore.instance) PolicyStore.instance = new PolicyStore();
     return PolicyStore.instance;
   }
 
   async load(): Promise<PolicyBundle> {
-    const raw = await secureGet(POLICY_KEY);
+    this.readFailed = false;
+    let raw: string | null;
+    try {
+      raw = await secureGet(POLICY_KEY);
+    } catch {
+      // Transient store failure != missing policy. Return defaults in memory
+      // only; save() will refuse to overwrite the stored policy.
+      this.readFailed = true;
+      return defaultPolicy();
+    }
     if (!raw) return defaultPolicy();
     try {
       const parsed = JSON.parse(raw) as PolicyBundle;
-      if (!parsed.version || !Array.isArray(parsed.apps)) return defaultPolicy();
-      return await this.expireDailyBonus(parsed);
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.apps)) {
+        throw new Error('bad policy shape');
+      }
+      return await this.expireDailyBonus(normalizePolicy(parsed));
     } catch {
+      // Quarantine the corrupt raw value once for forensics; never overwrite
+      // the stored policy from a read path.
+      void secureSet(`${POLICY_KEY}.corrupt`, raw).catch(() => undefined);
+      console.warn('[PolicyStore] corrupt policy quarantined; defaults returned in memory');
+      this.readFailed = true;
       return defaultPolicy();
     }
   }
@@ -45,24 +65,51 @@ export class PolicyStore {
     const stored = await secureGet(BONUS_DAY_KEY);
     if (stored === today) return policy;
     const anyBonus = policy.apps.some((a) => (a.bonusMinutesToday ?? 0) > 0);
-    await secureSet(BONUS_DAY_KEY, today);
     if (!anyBonus) return policy;
     const next: PolicyBundle = {
       ...policy,
       apps: policy.apps.map((a) => ({ ...a, bonusMinutesToday: 0, bonusDay: undefined })),
     };
+    // Policy first, day-key second: marking the day consumed before the
+    // policy write lands could replay a stale bonus for an extra day.
     await secureSet(POLICY_KEY, JSON.stringify(next));
+    await secureSet(BONUS_DAY_KEY, today);
     return next;
   }
 
   async save(policy: PolicyBundle): Promise<void> {
-    const { signature: _obsolete, ...rest } = policy;
-    const next: PolicyBundle = {
-      ...rest,
-      version: policy.version + 1,
-      issuedAt: Date.now(),
+    // Serialized read-modify-write: concurrent saves must not lose updates
+    // or regress the version counter.
+    const run = async () => {
+      if (this.readFailed) {
+        throw new Error('refusing to overwrite policy after a failed/corrupt read');
+      }
+      let storedVersion = policy.version;
+      try {
+        const raw = await secureGet(POLICY_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as PolicyBundle;
+          if (Number.isFinite(parsed.version)) {
+            storedVersion = Math.max(storedVersion, parsed.version);
+          }
+        }
+      } catch {
+        // best-effort version guard; the queue still serializes writes
+      }
+      const { signature: _obsolete, ...rest } = policy;
+      const next: PolicyBundle = {
+        ...rest,
+        version: storedVersion + 1,
+        issuedAt: Date.now(),
+      };
+      await secureSet(POLICY_KEY, JSON.stringify(next));
+      const today = dayKey();
+      if (next.apps.some((a) => a.bonusDay === today && (a.bonusMinutesToday ?? 0) > 0)) {
+        await secureSet(BONUS_DAY_KEY, today).catch(() => undefined);
+      }
     };
-    await secureSet(POLICY_KEY, JSON.stringify(next));
+    this.saveChain = this.saveChain.then(run, run);
+    return this.saveChain;
   }
 
   async isExpired(): Promise<boolean> {
