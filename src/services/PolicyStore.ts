@@ -82,7 +82,12 @@ export class PolicyStore {
     // or regress the version counter.
     const run = async () => {
       if (this.readFailed) {
-        throw new Error('refusing to overwrite policy after a failed/corrupt read');
+        // One self-heal attempt: a transient read failure (timeout under load)
+        // must not wedge every future save for the whole session.
+        await this.load();
+        if (this.readFailed) {
+          throw new Error('refusing to overwrite policy after a failed/corrupt read');
+        }
       }
       // The serialized queue is the lost-update protection; the caller always
       // passes the current policy object, so version+1 stays monotonic without

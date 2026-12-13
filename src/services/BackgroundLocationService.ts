@@ -135,9 +135,10 @@ export class BackgroundLocationService {
           if (!location) return;
 
           // Reject only fixes that cannot be placed in time/space. A missing
-          // accuracy is marked unknown-high (999) so confidence gates treat
-          // it as unreliable without stopping the location pipeline (some
-          // providers/emulators legitimately report null accuracy).
+          // accuracy is marked as moderate (50m): some providers/emulators
+          // legitimately report null accuracy, and treating it as unusable
+          // would stall the whole geofence pipeline. Confidence bands
+          // downstream still discount poor fixes.
           if (location.time == null || location.latitude == null || location.longitude == null) {
             console.warn('[BG Location] dropping fix with missing timestamp/coordinates');
             return;
@@ -146,7 +147,7 @@ export class BackgroundLocationService {
           const point: LocationPoint = {
             latitude: location.latitude,
             longitude: location.longitude,
-            accuracy: location.accuracy ?? 999,
+            accuracy: location.accuracy ?? 50,
             speed: location.speed ?? 0,
             heading: location.bearing ?? 0,
             altitude: location.altitude ?? 0,
