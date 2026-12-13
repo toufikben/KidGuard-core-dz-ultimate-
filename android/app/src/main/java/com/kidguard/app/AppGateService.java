@@ -71,6 +71,7 @@ public class AppGateService extends AccessibilityService {
 
     private SharedPreferences prefs;
     private Runnable pendingBlock;
+    private long overlayShownAt = 0;
     private volatile String lastGoodRaw;
     private volatile JSONObject lastGoodPolicy;
     private long lastPolicyFailLogAt = 0;
@@ -118,11 +119,16 @@ public class AppGateService extends AccessibilityService {
         if (pkg.equals(getPackageName())) {
             // Parent opened KidGuard itself: cancel any pending block screen
             // from the previous foreground app so it cannot land on top here.
+            // But our own block overlay appearing generates this same event —
+            // never tear down an overlay that was just presented.
             if (pendingBlock != null) {
                 mainHandler.removeCallbacks(pendingBlock);
                 pendingBlock = null;
             }
-            removeBlockOverlay();
+            if (overlayView == null
+                    || android.os.SystemClock.elapsedRealtime() - overlayShownAt > 1500) {
+                removeBlockOverlay();
+            }
             return;
         }
 
@@ -699,6 +705,7 @@ public class AppGateService extends AccessibilityService {
         lp.gravity = Gravity.CENTER;
         wm.addView(root, lp);
         overlayView = root;
+        overlayShownAt = android.os.SystemClock.elapsedRealtime();
         overlayWm = wm;
         // Never strand the child behind a forgotten overlay.
         mainHandler.postDelayed(overlayRemoveRunnable, 90_000L);
