@@ -43,7 +43,7 @@ freshness.reset();
 const referenceNow = 1_700_000_000_000;
 const freshFix = { ...insideLocation, timestamp: referenceNow - 30_000 };
 assert(freshness.accept(freshFix, referenceNow).accepted, 'A recent GPS fix must be accepted');
-assert(freshness.accept({ ...freshFix, timestamp: referenceNow - 30_000 }, referenceNow).accepted, 'An equal-timestamp fix must remain idempotently acceptable');
+assert(freshness.accept({ ...freshFix, timestamp: referenceNow - 30_000 }, referenceNow).accepted === false, 'An equal-timestamp replay must be rejected as a duplicate');
 assert(freshness.accept({ ...freshFix, timestamp: referenceNow - 31_000 }, referenceNow).accepted === false, 'An older out-of-order fix must be rejected');
 assert(freshness.accept({ ...freshFix, timestamp: referenceNow - 90_001 }, referenceNow).accepted === false, 'A fix older than the freshness window must be rejected');
 assert(freshness.accept({ ...freshFix, timestamp: referenceNow + 5_001 }, referenceNow).accepted === false, 'An implausibly future fix must be rejected');
