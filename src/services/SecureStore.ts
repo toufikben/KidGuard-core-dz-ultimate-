@@ -23,7 +23,7 @@ function nativePlugin() {
 }
 
 /** A hung native call must not wedge startup loads forever. */
-function withTimeout<T>(p: Promise<T>, ms = 5000): Promise<T> {
+function withTimeout<T>(p: Promise<T>, ms = 10000): Promise<T> {
   return Promise.race([
     p,
     new Promise<T>((_, reject) =>
@@ -31,10 +31,20 @@ function withTimeout<T>(p: Promise<T>, ms = 5000): Promise<T> {
   ]);
 }
 
+/** One retry on transient native failures (all secure ops here are
+ *  idempotent key/value reads and writes). */
+async function nativeCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await withTimeout(fn());
+  } catch {
+    return await withTimeout(fn());
+  }
+}
+
 export async function secureGet(key: string): Promise<string | null> {
   const plugin = nativePlugin();
   if (plugin) {
-    const res = await withTimeout(plugin.get({ key }));
+    const res = await nativeCall(() => plugin.get({ key }));
     return res.value ?? null;
   }
   if (isNative()) {
@@ -52,7 +62,7 @@ export async function secureGet(key: string): Promise<string | null> {
 export async function secureSet(key: string, value: string): Promise<void> {
   const plugin = nativePlugin();
   if (plugin) {
-    await withTimeout(plugin.put({ key, value }));
+    await nativeCall(() => plugin.put({ key, value }));
     return;
   }
   if (isNative()) {
@@ -68,7 +78,7 @@ export async function secureSet(key: string, value: string): Promise<void> {
 export async function secureRemove(key: string): Promise<void> {
   const plugin = nativePlugin();
   if (plugin) {
-    await withTimeout(plugin.remove({ key }));
+    await nativeCall(() => plugin.remove({ key }));
     return;
   }
   if (isNative()) {

@@ -1103,8 +1103,14 @@ export default function App() {
                     try {
                       if (enabled) {
                         await KidGuardVpn.start();
-                        const s = await KidGuardVpn.isEnabled();
-                        return s.enabled === true;
+                        // The tunnel establishes asynchronously after start();
+                        // poll briefly instead of instantly reverting the toggle.
+                        for (let i = 0; i < 6; i++) {
+                          const s = await KidGuardVpn.isEnabled();
+                          if (s.enabled === true) return true;
+                          await new Promise((r) => setTimeout(r, 500));
+                        }
+                        return false;
                       }
                       await KidGuardVpn.stop();
                       return true;

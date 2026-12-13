@@ -75,15 +75,25 @@ public class KidGuardBillingPlugin extends Plugin {
     }
 
     private void connect(BillingClient c, Runnable onConnected, PluginCall call) {
+        Runnable guarded = () -> {
+            try {
+                onConnected.run();
+            } catch (Exception e) {
+                // Never let a callback exception crash the plugin thread
+                // (fatal on the CapacitorPlugins handler thread).
+                android.util.Log.w("KGDIAG", "billing callback failed: " + e);
+                if (call != null) call.reject("Billing error: " + e.getMessage());
+            }
+        };
         if (c.isReady()) {
-            onConnected.run();
+            guarded.run();
             return;
         }
         c.startConnection(new BillingClientStateListener() {
             @Override
             public void onBillingSetupFinished(BillingResult result) {
                 if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                    onConnected.run();
+                    guarded.run();
                 } else if (call != null) {
                     call.reject("Billing unavailable (" + result.getResponseCode() + ")");
                 }
@@ -153,42 +163,85 @@ public class KidGuardBillingPlugin extends Plugin {
         }, call);
     }
 
+    private void appendProducts(JSArray arr, List<ProductDetails> detailsList) {
+        if (detailsList == null) return;
+        synchronized (arr) {
+            for (ProductDetails d : detailsList) {
+                JSObject item = new JSObject();
+                item.put("productId", d.getProductId());
+                item.put("title", d.getTitle());
+                item.put("type", d.getProductType());
+                if (d.getSubscriptionOfferDetails() != null && !d.getSubscriptionOfferDetails().isEmpty()) {
+                    item.put("price", d.getSubscriptionOfferDetails().get(0).getPricingPhases()
+                            .getPricingPhaseList().get(0).getFormattedPrice());
+                } else if (d.getOneTimePurchaseOfferDetails() != null) {
+                    item.put("price", d.getOneTimePurchaseOfferDetails().getFormattedPrice());
+                }
+                arr.put(item);
+            }
+        }
+    }
+
     @PluginMethod
     public void getProducts(PluginCall call) {
         BillingClient c = client();
         connect(c, () -> {
-            List<QueryProductDetailsParams.Product> products = Arrays.asList(
-                    QueryProductDetailsParams.Product.newBuilder()
-                            .setProductId(MONTHLY).setProductType(BillingClient.ProductType.SUBS).build(),
-                    QueryProductDetailsParams.Product.newBuilder()
-                            .setProductId(YEARLY).setProductType(BillingClient.ProductType.SUBS).build(),
-                    QueryProductDetailsParams.Product.newBuilder()
-                            .setProductId(LIFETIME).setProductType(BillingClient.ProductType.INAPP).build());
-            c.queryProductDetailsAsync(
-                    QueryProductDetailsParams.newBuilder().setProductList(products).build(),
-                    (result, queryResult) -> {
-                        JSArray arr = new JSArray();
-                        List<ProductDetails> detailsList = queryResult != null
-                                ? queryResult.getProductDetailsList() : null;
-                        if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && detailsList != null) {
-                            for (ProductDetails d : detailsList) {
-                                JSObject item = new JSObject();
-                                item.put("productId", d.getProductId());
-                                item.put("title", d.getTitle());
-                                item.put("type", d.getProductType());
-                                if (d.getSubscriptionOfferDetails() != null && !d.getSubscriptionOfferDetails().isEmpty()) {
-                                    item.put("price", d.getSubscriptionOfferDetails().get(0).getPricingPhases()
-                                            .getPricingPhaseList().get(0).getFormattedPrice());
-                                } else if (d.getOneTimePurchaseOfferDetails() != null) {
-                                    item.put("price", d.getOneTimePurchaseOfferDetails().getFormattedPrice());
+            // One query per product type: mixing SUBS and INAPP in a single
+            // setProductList throws IllegalArgumentException on PBL 9.
+            JSArray arr = new JSArray();
+            AtomicInteger remaining = new AtomicInteger(2);
+            AtomicBoolean resolved = new AtomicBoolean(false);
+            Runnable finish = () -> {
+                if (remaining.decrementAndGet() <= 0 && resolved.compareAndSet(false, true)) {
+                    JSObject out = new JSObject();
+                    synchronized (arr) { out.put("products", arr); }
+                    call.resolve(out);
+                }
+            };
+            Handler timeout = new Handler(Looper.getMainLooper());
+            timeout.postDelayed(() -> {
+                if (resolved.compareAndSet(false, true)) {
+                    JSObject out = new JSObject();
+                    synchronized (arr) { out.put("products", arr); }
+                    call.resolve(out);
+                }
+            }, 6000);
+            try {
+                c.queryProductDetailsAsync(
+                        QueryProductDetailsParams.newBuilder().setProductList(Arrays.asList(
+                                QueryProductDetailsParams.Product.newBuilder()
+                                        .setProductId(MONTHLY).setProductType(BillingClient.ProductType.SUBS).build(),
+                                QueryProductDetailsParams.Product.newBuilder()
+                                        .setProductId(YEARLY).setProductType(BillingClient.ProductType.SUBS).build())).build(),
+                        (result, queryResult) -> {
+                            try {
+                                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && queryResult != null) {
+                                    appendProducts(arr, queryResult.getProductDetailsList());
                                 }
-                                arr.put(item);
+                            } finally {
+                                finish.run();
                             }
-                        }
-                        JSObject out = new JSObject();
-                        out.put("products", arr);
-                        call.resolve(out);
-                    });
+                        });
+            } catch (Exception e) {
+                finish.run();
+            }
+            try {
+                c.queryProductDetailsAsync(
+                        QueryProductDetailsParams.newBuilder().setProductList(Collections.singletonList(
+                                QueryProductDetailsParams.Product.newBuilder()
+                                        .setProductId(LIFETIME).setProductType(BillingClient.ProductType.INAPP).build())).build(),
+                        (result, queryResult) -> {
+                            try {
+                                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && queryResult != null) {
+                                    appendProducts(arr, queryResult.getProductDetailsList());
+                                }
+                            } finally {
+                                finish.run();
+                            }
+                        });
+            } catch (Exception e) {
+                finish.run();
+            }
         }, call);
     }
 

@@ -84,22 +84,13 @@ export class PolicyStore {
       if (this.readFailed) {
         throw new Error('refusing to overwrite policy after a failed/corrupt read');
       }
-      let storedVersion = policy.version;
-      try {
-        const raw = await secureGet(POLICY_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as PolicyBundle;
-          if (Number.isFinite(parsed.version)) {
-            storedVersion = Math.max(storedVersion, parsed.version);
-          }
-        }
-      } catch {
-        // best-effort version guard; the queue still serializes writes
-      }
+      // The serialized queue is the lost-update protection; the caller always
+      // passes the current policy object, so version+1 stays monotonic without
+      // an extra stored-read round trip on every save.
       const { signature: _obsolete, ...rest } = policy;
       const next: PolicyBundle = {
         ...rest,
-        version: storedVersion + 1,
+        version: policy.version + 1,
         issuedAt: Date.now(),
       };
       await secureSet(POLICY_KEY, JSON.stringify(next));
