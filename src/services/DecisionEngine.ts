@@ -19,6 +19,15 @@ export const CORE_ALWAYS_ALLOWED = [
   'com.android.settings',
   'com.android.systemui',
   'com.google.android.apps.messaging',
+  // Common home launchers (native also resolves the active home dynamically):
+  // blocking the launcher itself locks the whole device, parent included.
+  'com.android.launcher',
+  'com.google.android.apps.nexuslauncher',
+  'com.sec.android.app.launcher',
+  'com.miui.home',
+  'com.huawei.android.launcher',
+  'net.oneplus.launcher',
+  'com.oppo.launcher',
 ];
 
 export function minuteOfDay(date: Date): number {

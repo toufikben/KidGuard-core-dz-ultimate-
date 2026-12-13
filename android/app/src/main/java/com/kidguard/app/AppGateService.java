@@ -114,7 +114,17 @@ public class AppGateService extends AccessibilityService {
         CharSequence cs = event.getPackageName();
         if (cs == null) return;
         String pkg = cs.toString();
-        if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
+        if (pkg.isEmpty()) return;
+        if (pkg.equals(getPackageName())) {
+            // Parent opened KidGuard itself: cancel any pending block screen
+            // from the previous foreground app so it cannot land on top here.
+            if (pendingBlock != null) {
+                mainHandler.removeCallbacks(pendingBlock);
+                pendingBlock = null;
+            }
+            removeBlockOverlay();
+            return;
+        }
 
         long now = SystemClock.elapsedRealtime();
         if (pkg.equals(lastPkg) && now - lastAt < DEDUP_MS) return;
@@ -318,12 +328,40 @@ public class AppGateService extends AccessibilityService {
             "com.android.settings",
             "com.android.systemui",
             "com.google.android.apps.messaging",
+            // Common home launchers: blocking the launcher itself locks the
+            // whole device (parent included) behind the block screen.
+            "com.android.launcher",
+            "com.google.android.apps.nexuslauncher",
+            "com.sec.android.app.launcher",
+            "com.miui.home",
+            "com.huawei.android.launcher",
+            "net.oneplus.launcher",
+            "com.oppo.launcher",
     };
+
+    private volatile String homeLauncherPkg;
+
+    /** The currently-resolved home launcher is always allowed: apps are gated
+     *  individually at launch, and a blocked launcher traps everyone. */
+    private boolean isHomeLauncher(String pkg) {
+        String cached = homeLauncherPkg;
+        if (cached == null) {
+            try {
+                android.content.Intent home = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+                home.addCategory(android.content.Intent.CATEGORY_HOME);
+                android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(home, 0);
+                if (ri != null && ri.activityInfo != null) cached = ri.activityInfo.packageName;
+            } catch (Exception ignored) { }
+            homeLauncherPkg = cached;
+        }
+        return pkg.equals(cached);
+    }
 
     private boolean isAlwaysAllowed(JSONObject policy, String pkg) {
         for (String core : CORE_ALWAYS_ALLOWED) {
             if (core.equals(pkg)) return true;
         }
+        if (isHomeLauncher(pkg)) return true;
         try {
             JSONObject g = policy.optJSONObject("global");
             // Custom always-allowed packages only apply while the parent keeps
