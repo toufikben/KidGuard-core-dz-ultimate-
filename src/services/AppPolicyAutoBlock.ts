@@ -71,20 +71,20 @@ export function autoApplyBlocks(
   let changed = false;
 
   for (const app of installed) {
-    if (CORE_ALWAYS_ALLOWED.includes(app.packageName)) continue;
+    // A manual exemption always wins in the manager (the engines still block
+    // presets at runtime; the UI unblock path clears the preset itself).
+    if (CORE_ALWAYS_ALLOWED.includes(app.packageName) || exempt.has(app.packageName)) continue;
     const isPreset = presets.has(app.packageName);
     // blockNewApps only auto-creates rules for genuinely new apps. It must
     // never flip an existing explicit allow (blocked:false) — the engines
     // honour explicit allows over the bulk switch, and manager flips here
     // permanently destroyed that parent decision on every scan.
-    const isNewAppBlock = policy.blockNewApps === true && !exempt.has(app.packageName);
+    const isNewAppBlock = policy.blockNewApps === true;
     if (!isPreset && !isNewAppBlock) continue;
 
     const next = [...apps];
     const idx = next.findIndex((a) => a.packageName === app.packageName);
     if (idx < 0) {
-      // Presets get a visible rule even for exempt packages: the engines
-      // block presets regardless of the exempt snapshot.
       next.push(makeRule(app, true));
       apps = next;
       changed = true;
