@@ -52,6 +52,15 @@ export class PrivacyDataService {
         raw = (SECURE_KEYS as readonly string[]).includes(key)
           ? await secureGet(key)
           : localStorage.getItem(key);
+        // Pre-migration legacy plaintext copy remains exportable until the
+        // startup migration moves it into the encrypted store.
+        if (raw == null && (SECURE_KEYS as readonly string[]).includes(key)) {
+          try {
+            raw = localStorage.getItem(key);
+          } catch {
+            // ignore
+          }
+        }
       } catch {
         omittedKeys.push(key);
         continue;

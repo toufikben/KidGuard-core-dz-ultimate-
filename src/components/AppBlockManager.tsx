@@ -395,6 +395,9 @@ export const AppBlockManager: React.FC<Props> = ({
     onChange({ ...policy, apps, exemptPackages: [...exempt], blockPresets: nextPresets });
   };
 
+  const presetsRef = useRef<string[]>(presets);
+  presetsRef.current = presets;
+
   const addPreset = () => {
     const pkg = presetDraft.trim().toLowerCase();
     if (!pkg) return;
@@ -403,8 +406,11 @@ export const AppBlockManager: React.FC<Props> = ({
       return;
     }
     setPresetError(false);
-    if (presets.includes(pkg)) return;
-    onChange({ ...policy, blockPresets: [...presets, pkg] });
+    // Synchronous ref guard: Enter+click in the same tick both saw the stale
+    // prop list and appended the same preset twice.
+    if (presetsRef.current.includes(pkg)) return;
+    presetsRef.current = [...presetsRef.current, pkg];
+    onChange({ ...policy, blockPresets: [...presetsRef.current] });
     setPresetDraft('');
   };
 
