@@ -250,12 +250,13 @@ export function usageFromRecords(records: UsageRecord[]) {
 }
 
 /**
- * Bonus minutes count only on the day the parent granted them. Unstamped
- * grants never count (native parity): resolveBonusRequest always stamps.
+ * Bonus minutes count only on the day the parent granted them. A grant without
+ * a day stamp is treated as today's (older builds did not stamp it; the daily
+ * reset in PolicyStore clears unstamped bonuses on next-day load).
  */
 function bonusForToday(rule: AppRule | undefined, now: Date): number {
   if (!rule || !rule.bonusMinutesToday) return 0;
-  if (!rule.bonusDay) return 0;
+  if (!rule.bonusDay) return rule.bonusMinutesToday;
   const y = now.getFullYear();
   const m = `${now.getMonth() + 1}`.padStart(2, '0');
   const d = `${now.getDate()}`.padStart(2, '0');

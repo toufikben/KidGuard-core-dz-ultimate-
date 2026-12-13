@@ -276,6 +276,22 @@ public class AppGateService extends AccessibilityService {
                     String bonusDay = rule.optString("bonusDay", "");
                     if (bonusDay.equals(todayKey())) {
                         bonus = rule.optLong("bonusMinutesToday", 0);
+                    } else if (bonusDay.isEmpty()) {
+                        // Legacy unstamped grant: honour only on the policy's
+                        // issue day. Otherwise it would never expire while the
+                        // UI stays closed (JS clears unstamped bonuses on
+                        // next-day load; the gate can run without the UI).
+                        long issuedAt = p.optLong("issuedAt", 0);
+                        if (issuedAt > 0) {
+                            java.util.Calendar ic = java.util.Calendar.getInstance();
+                            ic.setTimeInMillis(issuedAt);
+                            String issuedDay = String.format(java.util.Locale.ROOT, "%04d-%02d-%02d",
+                                    ic.get(java.util.Calendar.YEAR), ic.get(java.util.Calendar.MONTH) + 1,
+                                    ic.get(java.util.Calendar.DAY_OF_MONTH));
+                            if (issuedDay.equals(todayKey())) {
+                                bonus = rule.optLong("bonusMinutesToday", 0);
+                            }
+                        }
                     }
                 }
                 if (limit < 0) {
