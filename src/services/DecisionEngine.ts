@@ -83,9 +83,14 @@ export class DecisionEngine {
   constructor(policy: PolicyBundle, options: EngineOptions = {}) {
     this.policy = normalizePolicy(policy);
     this.now = options.now ?? (() => new Date());
-    // No usage provider: fail open on daily limits, exactly like the native
-    // gate without usage access — never throw from evaluate().
-    this.usageForPackage = options.usageForPackage ?? (() => 0);
+    // No production caller instantiates the full JS engine (the native gate
+    // is authoritative); the throw keeps missing wiring loud in tests/tools
+    // instead of silently failing open on timed rules.
+    this.usageForPackage =
+      options.usageForPackage ??
+      (() => {
+        throw new Error('usageForPackage must be provided to evaluate timed rules');
+      });
   }
 
   evaluate(packageName: string): Decision {
