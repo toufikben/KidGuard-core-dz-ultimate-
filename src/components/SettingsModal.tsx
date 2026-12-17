@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { Capacitor } from '@capacitor/core';
+import React, { useState } from 'react';import { Capacitor } from '@capacitor/core';
 import {
   Settings,
   Globe,
@@ -31,6 +30,7 @@ import { PLAY_STORE_URL } from '../config';
 import QRCode from 'qrcode';
 import { hashPin } from '../services/SecurityUtils';
 import { privacyDataService } from '../services/PrivacyDataService';
+import { AlertPolicyManager } from '../services/AlertPolicyManager';
 import { SmsService } from '../services/SmsService';
 import { EmailService } from '../services/EmailService';
 import { shareText } from '../services/NativeShareService';
@@ -125,7 +125,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [maxFollowUpAlerts, setMaxFollowUpAlerts] = useState(
     alertPolicy.maxFollowUpAlerts
   );
-  const [resetOnReturn, setResetOnReturn] = useState(alertPolicy.resetOnReturn);
+  const [resetOnReturn] = useState(alertPolicy.resetOnReturn);
   const [soundAlertEnabled, setSoundAlertEnabled] = useState(
     alertPolicy.soundAlertEnabled
   );
@@ -134,6 +134,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
 
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const savedTimerRef = React.useRef<number | null>(null);
+  React.useEffect(() => () => {
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+  }, []);
   const [privacyStatus, setPrivacyStatus] = useState('');
   const [showSmsRationale, setShowSmsRationale] = useState(false);
 
@@ -215,6 +219,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         return;
       }
     }
+    if (parentPhone.trim() && !AlertPolicyManager.isValidAlgeriaPhone(parentPhone)) {
+      // The manager rejects malformed numbers silently, so the exit alert used
+      // to be dropped with no feedback and the parent believed SMS was armed.
+      window.alert(
+        lang === 'ar'
+          ? 'رقم هاتف الوالد غير صالح. استعمل المنصة الجزائرية مثل +213555123456 أو 0555123456.'
+          : lang === 'fr'
+          ? 'Numéro de parent invalide. Utilisez un numéro mobile algérien, ex. +213555123456.'
+          : 'Invalid parent phone. Use an Algerian mobile number, e.g. +213555123456.',
+      );
+      return;
+    }
+    if (emailEnabled && !emailRecipient.trim()) {
+      // Enabling e-mail hand-off with no recipient stored a config that looks
+      // armed but can never fire; the parent saw "saved" and heard nothing.
+      window.alert(
+        lang === 'ar'
+          ? 'أدخل بريد الوالد أو أوقف خيار الإرسال بالبريد.'
+          : lang === 'fr'
+          ? "Saisissez l'e-mail du parent ou désactivez l'envoi par e-mail."
+          : 'Enter the parent e-mail, or turn e-mail sending off.',
+      );
+      return;
+    }
+    if (emailEnabled && emailRecipient.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailRecipient.trim())) {
+      window.alert(
+        lang === 'ar'
+          ? 'بريد الوالد غير صالح.'
+          : lang === 'fr'
+          ? 'Adresse e-mail du parent invalide.'
+          : 'Invalid parent email address.',
+      );
+      return;
+    }
     onUpdateAlertPolicy({
       parentPhone: parentPhone.trim(),
       childName: childName.trim(),
@@ -242,7 +280,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setConfirmPin('');
     setSavedSuccess(true);
     setPrivacyStatus(lang === 'ar' ? 'تم حفظ الإعدادات محليًا على هذا الجهاز.' : 'Settings saved locally on this device.');
-    setTimeout(() => setSavedSuccess(false), 2500);
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(() => {
+      savedTimerRef.current = null;
+      setSavedSuccess(false);
+    }, 2500);
   };
 
   const handleTestEmail = async () => {
@@ -262,6 +304,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         : (lang === 'ar' ? 'تعذّر فتح تطبيق البريد.' : 'Could not open the mail app.'));
     } catch (error) {
       console.error('Test email error', error);
+      // Without this the button silently did nothing on any thrown error.
+      window.alert(
+        lang === 'ar'
+          ? 'تعذّر فتح تطبيق البريد. تأكد من تثبيت تطبيق بريد على الجهاز.'
+          : lang === 'fr'
+          ? "Impossible d'ouvrir l'application de messagerie. Vérifiez qu'une application e-mail est installée."
+          : 'Could not open the mail app. Make sure a mail app is installed.'
+      );
     } finally {
       setIsTestingEmail(false);
     }
@@ -292,8 +342,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label={lang === 'ar' ? 'إغلاق' : lang === 'fr' ? 'Fermer' : 'Close'}
             className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-all active:scale-95"
-            title="إغلاق"
+            title={lang === 'ar' ? 'إغلاق' : lang === 'fr' ? 'Fermer' : 'Close'}
           >
             <X className="w-5 h-5" />
           </button>
@@ -524,7 +575,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Mail className="w-5 h-5 text-emerald-400" />
                     <div><p className="text-xs font-bold text-emerald-200">{lang === 'ar' ? 'إرسال الموقع بالبريد الإلكتروني' : lang === 'fr' ? 'Envoyer la position par e-mail' : 'Send location by e-mail'}</p><p className="text-[10px] text-emerald-300/80">{lang === 'ar' ? 'إرسال تلقائي عند تأكيد الخروج أو فتح تطبيق البريد يدوياً' : lang === 'fr' ? 'Envoi automatique à la sortie confirmée ou ouverture manuelle du mail' : 'Automatic on confirmed exit, or manual mail-app open'}</p></div>
                   </div>
-                  <div className="flex items-center gap-2"><button type="button" onClick={() => setShowEmailHelp(!showEmailHelp)} title={lang === 'ar' ? 'شرح البريد' : lang === 'fr' ? 'Aide e-mail' : 'Email help'}><HelpCircle className="w-4 h-4 text-cyan-300" /></button><input type="checkbox" checked={emailEnabled} onChange={(e) => setEmailEnabled(e.target.checked)} className="w-5 h-5 rounded text-emerald-600 bg-slate-800" /></div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowEmailHelp(!showEmailHelp)}
+                      aria-label={lang === 'ar' ? 'شرح البريد' : lang === 'fr' ? 'Aide e-mail' : 'Email help'}
+                      aria-expanded={showEmailHelp}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center"
+                      title={lang === 'ar' ? 'شرح البريد' : lang === 'fr' ? 'Aide e-mail' : 'Email help'}
+                    >
+                      <HelpCircle className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+                    </button>
+                    <input
+                      type="checkbox"
+                      checked={emailEnabled}
+                      onChange={(e) => setEmailEnabled(e.target.checked)}
+                      aria-label={lang === 'ar' ? 'إرسال الموقع بالبريد الإلكتروني' : lang === 'fr' ? 'Envoyer la position par e-mail' : 'Send location by e-mail'}
+                      className="w-5 h-5 rounded text-emerald-600 bg-slate-800"
+                    />
+                  </div>
                 </div>
                 {showEmailHelp && <div className="rounded-lg border border-cyan-400/30 bg-cyan-950/30 p-3 text-[11px] leading-5 text-cyan-100">
                   {lang === 'ar' ? 'لا يوجد إرسال تلقائي: يفتح KidGuard تطبيق البريد برسالة جاهزة، وأنت تضغط إرسال.' : lang === 'fr' ? 'Aucun envoi automatique : KidGuard ouvre l’application mail avec un message prêt, et vous appuyez sur Envoyer.' : 'No automatic sending: KidGuard opens the mail app with a ready message; you tap Send.'}
@@ -624,7 +693,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 transition-all active:scale-95 shadow-lg shadow-emerald-950/50"
               >
                 <Save className="w-4 h-4" />
-                <span>حفظ التغييرات</span>
+                <span>{lang === 'ar' ? 'حفظ التغييرات' : lang === 'fr' ? 'Enregistrer' : 'Save changes'}</span>
               </button>
             </div>
           </form>
@@ -767,7 +836,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={onClose}
             className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all"
           >
-            إغلاق
+            {lang === 'ar' ? 'إغلاق' : lang === 'fr' ? 'Fermer' : 'Close'}
           </button>
         </div>
 

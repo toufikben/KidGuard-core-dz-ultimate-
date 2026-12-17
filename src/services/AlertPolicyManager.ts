@@ -159,7 +159,13 @@ export class AlertPolicyManager {
     opts?: { force?: boolean }
   ): Promise<LoggedAlert | null> {
     if (assessment.state === 'SAFE' || assessment.state === 'RETURNED_TO_SAFE_ZONE') {
-      if (this.config.resetOnReturn && this.activeIncidentId) {
+      // The incident is over the moment the child is back in a safe zone, so it
+      // must always be closed. Gating this on `resetOnReturn` left the incident
+      // open forever when the parent turned that option off: follow-ups hit
+      // maxFollowUpAlerts once and then every later exit — for the rest of the
+      // session — returned early with no alert at all. `resetOnReturn` now only
+      // documents that behaviour; safety beats the preference.
+      if (this.activeIncidentId) {
         this.activeIncidentId = null;
         this.firstAlertDone = false;
         this.followUpsSent = 0;
