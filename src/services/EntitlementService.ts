@@ -142,8 +142,17 @@ export class EntitlementService {
   }
 
   public applyBilling(state: EntitlementState, snap: BillingSnapshot, now = Date.now()): EntitlementState {
+    // Only a well-formed snapshot speaks for the family's purchases. The
+    // native bridge emits `{cancelled:true, code}` on purchaseUpdated when the
+    // Play sheet is dismissed or errors; casting that to a snapshot used to
+    // yield ownedSkus=[] and demote a paying subscriber to NONE. Anything
+    // without an ownedSkus array is "no information", never "owns nothing".
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.ownedSkus)) {
+      return state;
+    }
+    if (typeof snap.status !== 'string') return state;
     let plan: Plan = null;
-    const owned = Array.isArray(snap.ownedSkus) ? snap.ownedSkus : [];
+    const owned = snap.ownedSkus;
     if (owned.includes('pro_lifetime')) plan = 'lifetime';
     else if (owned.includes('pro_yearly')) plan = 'yearly';
     else if (owned.includes('pro_monthly')) plan = 'monthly';

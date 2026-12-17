@@ -60,6 +60,26 @@ async function run() {
   assert.equal(svc.isPro({ ...base(), status: 'GRACE', graceUntil: null }, T0 + DAY), false, 'GRACE without deadline must not grant Pro forever');
   assert.equal(svc.remainingTrialDays({ ...base(), lastSeenWallClock: T0 + 10 * DAY }, T0), 11, 'clock rollback must not restore displayed trial days');
 
+  // A dismissed Play sheet arrives as {cancelled:true, code} on the same
+  // listener that carries real snapshots. It must never revoke an ACTIVE plan.
+  const paying = svc.applyBilling(t, active, T0);
+  const garbage = [
+    { cancelled: true, code: 1 },
+    { ownedSkus: null },
+    {},
+    undefined,
+    null,
+  ] as unknown as BillingSnapshot[];
+  for (const bad of garbage) {
+    const after = svc.applyBilling(paying, bad, T0 + DAY);
+    assert.equal(after.status, 'ACTIVE', 'a non-snapshot must not demote an ACTIVE plan');
+    assert.equal(after.plan, 'yearly', 'a non-snapshot must not clear the plan');
+    assert.equal(svc.isPro(after, T0 + 100 * DAY), true, 'a non-snapshot must not revoke Pro');
+  }
+  // An authoritative empty ownership list still demotes once the sub is gone.
+  const empty: BillingSnapshot = { ownedSkus: [], expiresAt: null, graceUntil: null, status: 'NONE' };
+  assert.equal(svc.applyBilling(paying, empty, T0 + DAY).status, 'NONE', 'a real empty snapshot demotes');
+
   console.log('entitlement tests passed');
 }
 run().catch((e) => { console.error(e); process.exit(1); });
