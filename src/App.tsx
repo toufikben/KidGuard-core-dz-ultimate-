@@ -343,12 +343,12 @@ export default function App() {
       if (evaluatingRef.current) return;
       evaluatingRef.current = true;
       try {
-      const freshness = gpsFreshness.accept(currentLoc);
-      if (freshness.accepted === false) {
-        console.warn('[GPS] Ignoring unusable location fix', freshness.reason, freshness.ageMs);
-        return;
-      }
-
+      // Freshness is enforced exactly ONCE, at ingestion (handleLocation).
+      // Gating again here rejected every real fix: accept() records the
+      // timestamp, so the same fix re-checked in the same tick returns
+      // OUT_OF_ORDER and nothing — geofence, risk, incidents, alerts — ever
+      // updated from live GPS. Re-evaluating an already-accepted fix (ping,
+      // zone save, simulation) is legitimate, so this call trusts its caller.
       const currentPolicy = alertPolicyManager.getConfig();
       const geofenceMonitor = GeofenceMonitor.getInstance();
       const geofenceEval = geofenceMonitor.evaluate(
