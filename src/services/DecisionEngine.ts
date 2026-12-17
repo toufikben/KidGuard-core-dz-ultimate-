@@ -122,7 +122,7 @@ export class DecisionEngine {
 
     // 2) Absolute exceptions (hard-coded in the app, not editable by policy).
     if (CORE_ALWAYS_ALLOWED.includes(packageName)) return { kind: 'ALLOW' };
-    if (this.policy.global.allowEmergencyCallsAlways !== false && this.isDialer(packageName)) {
+    if (this.policy.global.allowEmergencyCallsAlways !== false && this.isCustomAlwaysAllowedStrict(packageName)) {
       return { kind: 'ALLOW' };
     }
 
@@ -205,7 +205,13 @@ export class DecisionEngine {
     return Array.isArray(g.alwaysAllowedPackages) && g.alwaysAllowedPackages.includes(pkg);
   }
 
-  private isDialer(pkg: string): boolean {
+  /**
+   * NOTE: despite the historical name this does NOT detect the dialer. It
+   * answers "is this package allowed while the emergency-call exception is
+   * on?" — a core-allowed package or one the parent whitelisted. Kept
+   * behaviour-identical to AppGateService (see the comment there).
+   */
+  private isCustomAlwaysAllowedStrict(pkg: string): boolean {
     // Exact IDs only. Substring matching would let com.foo.phonegame bypass
     // every parent rule through the emergency-call exception.
     return (

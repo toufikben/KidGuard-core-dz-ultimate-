@@ -181,7 +181,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <div className="bg-slate-950/50 rounded-2xl p-3 border border-red-900/60">
               <p className="text-slate-400">{t.incidentReason}</p>
-              <p className="font-bold text-red-100 mt-1">{activeIncident?.reason || 'طلب تحقق'}</p>
+              <p className="font-bold text-red-100 mt-1">{activeIncident?.reason || t.incidentLocFallback}</p>
             </div>
             <div className="bg-slate-950/50 rounded-2xl p-3 border border-red-900/60">
               <p className="text-slate-400">{t.incidentLastLocation}</p>
@@ -336,7 +336,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             }`}
           >
             <Volume2 className="w-4 h-4" />
-            {isSirenActive ? 'إيقاف الصفارة' : t.triggerSiren}
+            {isSirenActive ? t.sirenStop : t.triggerSiren}
           </button>
 
           <button
@@ -347,13 +347,24 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             {t.sendImmediatePing}
           </button>
 
-          <a
-            href={`tel:${alertPolicy.parentPhone}`}
-            className="py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 hover:border-blue-500 text-blue-400 hover:text-white text-xs font-bold flex items-center justify-center gap-2 transition-all"
-          >
-            <PhoneCall className="w-4 h-4" />
-            {t.callParent}
-          </a>
+          {alertPolicy.parentPhone?.trim() ? (
+            <a
+              href={`tel:${alertPolicy.parentPhone.trim()}`}
+              className="py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 hover:border-blue-500 text-blue-400 hover:text-white text-xs font-bold flex items-center justify-center gap-2 transition-all"
+            >
+              <PhoneCall className="w-4 h-4" />
+              {t.callParent}
+            </a>
+          ) : (
+            <span
+              aria-disabled="true"
+              className="py-2.5 px-3 rounded-xl bg-slate-800/50 border border-slate-800 text-slate-500 text-xs font-bold flex items-center justify-center gap-2 cursor-not-allowed"
+              title={t.callParent}
+            >
+              <PhoneCall className="w-4 h-4" />
+              {t.callParent}
+            </span>
+          )}
         </div>
       </div>
         </>
@@ -453,7 +464,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             <div>
               <h2 className="text-lg font-bold">{t.tabSafeZones}</h2>
               <p className="text-xs text-slate-400">
-                إدارة المناطق الجغرافية الآمنة المسجلة لحماية الطفل
+                {t.zonesSubtitle}
               </p>
             </div>
             {safeZones.length >= 3 && !isPro ? (
@@ -503,15 +514,18 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 mt-2">
-                    نصف القطر:{' '}
+                    {t.radius}:{' '}
                     <strong className="text-white">
                       {zone.radius >= 1000
-                        ? `${zone.radius} متر (${(zone.radius / 1000).toFixed(1)} كم)`
-                        : `${zone.radius} متر`}
+                        ? `${zone.radius} ${t.radiusMetersShort} (${(zone.radius / 1000).toFixed(1)} ${t.radiusKmShort})`
+                        : `${zone.radius} ${t.radiusMetersShort}`}
                     </strong>
                   </p>
                   <p className="text-[11px] font-mono text-slate-400 mt-1">
-                    {typeof zone.latitude === 'number' && !isNaN(zone.latitude) ? zone.latitude.toFixed(5) : '36.75380'}, {typeof zone.longitude === 'number' && !isNaN(zone.longitude) ? zone.longitude.toFixed(5) : '3.05880'}
+                    {typeof zone.latitude === 'number' && !isNaN(zone.latitude)
+                      && typeof zone.longitude === 'number' && !isNaN(zone.longitude)
+                      ? `${zone.latitude.toFixed(5)}, ${zone.longitude.toFixed(5)}`
+                      : t.incidentLocNA}
                   </p>
                 </div>
 
@@ -535,13 +549,13 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
           <div className="border-b border-slate-800 pb-4">
             <h2 className="text-lg font-bold">{t.tabAlerts}</h2>
             <p className="text-xs text-slate-400">
-              سجل التنبيهات والأحداث الطارئة السابقة ورسائل SMS المرسلة للوالد
+              {t.alertsSubtitle}
             </p>
           </div>
 
           {alertHistory.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-8">
-              لا توجد تنبيهات مسجلة حتى الآن.
+              {t.alertsEmpty}
             </p>
           ) : (
             <div className="space-y-3">
@@ -559,10 +573,13 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                     </div>
                     <p className="text-slate-300">{alt.message}</p>
                     <div className="flex items-center gap-3 text-[11px] text-slate-400 pt-1">
-                      <span>SMS: {alt.smsSent ? 'تم الإرسال بنجاح' : 'لم يرسل'}</span>
+                      <span>SMS: {alt.smsHandedOff ? t.smsComposerOpened : t.smsNotSent}</span>
                       <span>
-                        الموقع: {typeof alt.location?.latitude === 'number' && !isNaN(alt.location.latitude) ? alt.location.latitude.toFixed(4) : '36.7538'},{' '}
-                        {typeof alt.location?.longitude === 'number' && !isNaN(alt.location.longitude) ? alt.location.longitude.toFixed(4) : '3.0588'}
+                        {t.incidentLastLocation}:{' '}
+                        {typeof alt.location?.latitude === 'number' && !isNaN(alt.location.latitude)
+                          && typeof alt.location?.longitude === 'number' && !isNaN(alt.location.longitude)
+                          ? `${alt.location.latitude.toFixed(4)}, ${alt.location.longitude.toFixed(4)}`
+                          : t.incidentLocNA}
                       </span>
                     </div>
                   </div>
@@ -574,7 +591,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                     className="px-3 py-1.5 bg-emerald-600/30 text-emerald-300 hover:bg-emerald-600 hover:text-white border border-emerald-500/30 rounded-xl font-semibold flex items-center gap-1.5 self-start sm:self-center shrink-0 transition-all"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    عرض على Google Maps
+                    {t.viewOnMaps}
                   </a>
                 </div>
               ))}

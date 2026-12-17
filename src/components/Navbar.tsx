@@ -65,7 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
               }`}
             />
-            <span>{isOnline ? 'متصل' : 'أوفلاين'}</span>
+            <span>{isOnline ? t.online : t.offline}</span>
           </div>
 
           {/* Role Switcher (Parent / Child Toggle) */}
@@ -80,7 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <User className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t.roleParent}</span>
-              <span className="sm:hidden">الوالد</span>
+              <span className="sm:hidden">{t.roleParentShort}</span>
             </button>
             <button
               onClick={() => setRole('CHILD')}
@@ -92,7 +92,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Smartphone className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t.roleChild}</span>
-              <span className="sm:hidden">الطفل</span>
+              <span className="sm:hidden">{t.roleChildShort}</span>
             </button>
           </div>
 

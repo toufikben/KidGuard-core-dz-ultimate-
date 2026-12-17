@@ -31,6 +31,10 @@ export class RiskEngine {
   ): RiskAssessment {
     const factors: string[] = [];
     let score = 0;
+    // Set by the instant-exit branch: a hard minimum derived from exit
+    // confidence. Applied AFTER all factors accumulate so distance/speed/
+    // duration contributions are not discarded.
+    let severityFloor = 0;
 
     // 1. Inside safe zone
     if (geofenceEval.status === 'SAFE_INSIDE') {
@@ -99,7 +103,8 @@ export class RiskEngine {
 
     if (instant1mExitEmergency) {
       // A confident, accurate fix is required before declaring an emergency.
-      score = geofenceEval.confidence >= 80 && location.accuracy <= 120 ? 100 : 70;
+      // Floor, not replacement: other factors still add on top.
+      severityFloor = geofenceEval.confidence >= 80 && location.accuracy <= 120 ? 100 : 70;
       factors.push(
         lang === 'ar'
           ? `خروج فوري بـ 1+ متر عن المنطقة الآمنة (${geofenceEval.nearestZoneName || 'المنطقة'}) - وضع الخطر القسوي المباشر!`
@@ -199,7 +204,7 @@ export class RiskEngine {
       );
     }
 
-    score = Math.min(100, score);
+    score = Math.min(100, Math.max(score, severityFloor));
 
     let riskLevel: RiskLevel = 'MEDIUM';
     let state: KidState = 'OUTSIDE_ZONE';

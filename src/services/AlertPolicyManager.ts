@@ -43,7 +43,11 @@ export class AlertPolicyManager {
   };
 
   private activeIncidentId: string | null = null;
-  private alertSentCount: number = 0;
+  // Two independent counters: the first alert is a distinct event from the
+  // follow-up budget. Sharing one counter made a suppressed first alert
+  // consume a follow-up slot (2 follow-ups instead of maxFollowUpAlerts).
+  private firstAlertDone: boolean = false;
+  private followUpsSent: number = 0;
   private lastAlertTimestamp: number = 0;
   private alertHistory: LoggedAlert[] = [];
   private lastBatteryAlertTimestamp = 0;
@@ -157,7 +161,8 @@ export class AlertPolicyManager {
     if (assessment.state === 'SAFE' || assessment.state === 'RETURNED_TO_SAFE_ZONE') {
       if (this.config.resetOnReturn && this.activeIncidentId) {
         this.activeIncidentId = null;
-        this.alertSentCount = 0;
+        this.firstAlertDone = false;
+        this.followUpsSent = 0;
         this.lastAlertTimestamp = 0;
       }
       return null;
@@ -167,21 +172,21 @@ export class AlertPolicyManager {
 
     if (!this.activeIncidentId) {
       this.activeIncidentId = `inc_${now}_${randomHex(8)}`;
-      this.alertSentCount = 0;
+      this.firstAlertDone = false;
+      this.followUpsSent = 0;
       this.lastAlertTimestamp = 0;
     }
 
-    const isFirstAlert = this.alertSentCount === 0;
-
-    if (isFirstAlert) {
+    if (!this.firstAlertDone) {
       if (!this.config.firstExitAlertEnabled && !opts?.force) {
-        // Record the suppressed first alert so follow-up timing still works.
-        this.alertSentCount = 1;
+        // The first exit alert is disabled: mark it handled so follow-ups can
+        // still fire, but do NOT spend a follow-up slot on it.
+        this.firstAlertDone = true;
         this.lastAlertTimestamp = now;
         return null;
       }
     } else if (!opts?.force) {
-      if (this.alertSentCount >= this.config.maxFollowUpAlerts) return null;
+      if (this.followUpsSent >= this.config.maxFollowUpAlerts) return null;
       const elapsedMinutes = (now - this.lastAlertTimestamp) / (1000 * 60);
       if (elapsedMinutes < this.config.followUpIntervalMinutes) return null;
     }
@@ -201,8 +206,8 @@ export class AlertPolicyManager {
     this.triggerVibration();
     this.triggerSoundAlert();
 
-    let smsSent = false;
-    let emailSent = false;
+    let smsHandedOff = false;
+    let emailHandedOff = false;
 
     if (this.config.emailEnabled && this.config.emailRecipient) {
       const res = await EmailService.getInstance().sendAlert(
@@ -212,13 +217,13 @@ export class AlertPolicyManager {
         location,
         'MAILTO'
       );
-      emailSent = res.success;
+      emailHandedOff = res.handedOff;
       if (!res.success) console.warn('[Alert] Email failed; falling back to SMS composer');
     }
-    if (!emailSent && this.config.smsEnabled && this.config.parentPhone) {
+    if (!emailHandedOff && this.config.smsEnabled && this.config.parentPhone) {
       // SMS remains an explicit composer fallback only; no direct SMS is sent.
       const res = await SmsService.getInstance().sendAlertSms(this.config.parentPhone, this.config.childName, reason, location, 'CONFIRM');
-      smsSent = res.success;
+      smsHandedOff = res.handedOff;
     }
 
     const mapsLink = SmsService.getInstance().generateMapsUrl(
@@ -234,12 +239,16 @@ export class AlertPolicyManager {
       level: assessment.riskLevel,
       location,
       timestamp: now,
-      smsSent,
-      emailSent,
+      smsHandedOff,
+      emailHandedOff,
       mapsLink,
     };
 
-    this.alertSentCount++;
+    if (!this.firstAlertDone) {
+      this.firstAlertDone = true;
+    } else {
+      this.followUpsSent++;
+    }
     this.lastAlertTimestamp = now;
     this.alertHistory.unshift(loggedAlert);
     if (this.alertHistory.length > 100) this.alertHistory.pop();

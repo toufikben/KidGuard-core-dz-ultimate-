@@ -110,8 +110,13 @@ export interface LoggedAlert {
   level: RiskLevel;
   location: LocationPoint;
   timestamp: number;
-  smsSent: boolean;
-  emailSent?: boolean;
+  /**
+   * True when the SMS composer was opened with the alert pre-filled. The
+   * parent still taps Send, so this is a handoff state, never "delivered".
+   */
+  smsHandedOff: boolean;
+  /** True when the mail composer was opened with the alert pre-filled. */
+  emailHandedOff?: boolean;
   mapsLink: string;
 }
 

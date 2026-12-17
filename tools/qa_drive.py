@@ -108,9 +108,47 @@ def ui_dump():
     return adb('shell', 'cat', REMOTE_XML)
 
 
+# The CI emulator's Pixel Launcher occasionally throws its own ANR dialog on
+# top of whatever is focused. It is not a KidGuard bug, but it covers the UI and
+# makes every text assertion below it fail (TC-42/55/56/57/58/60 in run
+# 49126477147). Dismiss it defensively before dumping the hierarchy.
+_ANR_MARKERS = ("isn't responding", "is not responding", "لا يستجيب", "anr")
+_ANR_BUTTONS = ("Wait", "Close app", "انتظار", "إغلاق التطبيق", "OK", "متابعة")
+
+
+def _dismiss_anr(xml):
+    low = xml.lower()
+    if not any(m in low for m in _ANR_MARKERS):
+        return False
+    for btn in _ANR_BUTTONS:
+        m = re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(btn), xml)
+        if m:
+            x1, y1, x2, y2 = (int(v) for v in m.groups())
+            adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+            time.sleep(0.6)
+            print('  [anr] dismissed system dialog with %r' % btn, flush=True)
+            return True
+    # No recognisable button: back out of the dialog.
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(0.5)
+    print('  [anr] dismissed system dialog with BACK', flush=True)
+    return True
+
+
+def ui_dump_stable():
+    """uiautomator dump that survives a launcher ANR dialog on top."""
+    xml = ui_dump()
+    for _ in range(2):
+        if _dismiss_anr(xml):
+            xml = ui_dump()
+        else:
+            break
+    return xml
+
+
 def tap_android_text(text):
     """Tap the center of the native element whose text matches exactly."""
-    xml = ui_dump()
+    xml = ui_dump_stable()
     m = re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(text), xml)
     if not m:
         m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"[^>]*text="%s"' % re.escape(text), xml)
@@ -125,7 +163,7 @@ def wait_android_text(needle, timeout=25):
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            if needle in ui_dump():
+            if needle in ui_dump_stable():
                 return True
         except Exception:
             pass
@@ -620,7 +658,7 @@ async def run_all(qa):
 
     def dump_contains(s):
         try:
-            return s in ui_dump()
+            return s in ui_dump_stable()
         except Exception:
             return False
 

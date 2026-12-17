@@ -2,7 +2,16 @@ import { LocationPoint } from '../types';
 import { randomHex } from './SecurityUtils';
 
 export interface SmsDispatchResult {
+  /**
+   * True only when the system SMS composer was opened with the message
+   * pre-filled. It does NOT mean the message was sent — the parent still has
+   * to tap Send — so it must never be rendered as "sent successfully".
+   */
   success: boolean;
+  /** True when the system composer was actually opened (handoff happened). */
+  handedOff: boolean;
+  /** Always false: this app cannot observe SMS delivery. */
+  delivered: false;
   messageId: string;
   phoneNumber: string;
   body: string;
@@ -90,6 +99,8 @@ export class SmsService {
         document.body.removeChild(link);
         return this.remember({
           success: true,
+          handedOff: true,
+          delivered: false,
           messageId,
           phoneNumber,
           body,
@@ -103,6 +114,8 @@ export class SmsService {
 
     return this.remember({
       success: false,
+      handedOff: false,
+      delivered: false,
       messageId,
       phoneNumber,
       body,
@@ -126,6 +139,8 @@ export class SmsService {
     if (!cleanPhone) {
       return {
         success: false,
+        handedOff: false,
+        delivered: false,
         messageId,
         phoneNumber,
         body,
@@ -137,6 +152,8 @@ export class SmsService {
     if (!/^\+?\d{7,15}$/.test(cleanPhone)) {
       return {
         success: false,
+        handedOff: false,
+        delivered: false,
         messageId,
         phoneNumber,
         body,

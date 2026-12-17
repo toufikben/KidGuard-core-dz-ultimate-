@@ -975,8 +975,9 @@ export default function App() {
               autoFocus
               type="password"
               inputMode="numeric"
+              maxLength={12}
               value={pinDraft}
-              onChange={(e) => { setPinDraft(e.target.value); setPinError(''); }}
+              onChange={(e) => { setPinDraft(e.target.value.slice(0, 12)); setPinError(''); }}
               onKeyDown={(e) => { if (e.key === 'Enter') void submitPinRequest(); }}
               aria-label={lang === 'ar' ? 'رمز PIN' : 'PIN'}
               className={`${inputClass} mt-4 text-center text-lg tracking-[0.4em] dark:bg-slate-800 dark:text-slate-100`}

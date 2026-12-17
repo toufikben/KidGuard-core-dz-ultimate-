@@ -351,7 +351,7 @@ interface Props {
   lang: Lang;
   onPinChange?: (hash: string) => void;
   pinHash?: string;
-  onVpnToggle?: (enabled: boolean) => Promise<boolean> | void;
+  onVpnToggle?: (enabled: boolean) => Promise<boolean> | boolean;
   onAccessibilityCheck?: () => boolean | null | Promise<boolean | null>;
   blockEvents?: BlockEvent[];
 }
@@ -489,29 +489,29 @@ export const ProtectionCenter: React.FC<Props> = ({
     store.load().then(setPolicy).catch(() => undefined);
     let alive = true;
     const checkGate = () => {
-      Promise.resolve(onAccessibilityCheck?.())
+      Promise.resolve(handlersRef.current.checkGate())
         .then((v) => { if (alive) setNativeGate(v ?? null); })
         .catch(() => { if (alive) setNativeGate(null); });
     };
     checkGate();
-    refreshUsage();
-    refreshWatch();
-    refreshAdmin();
-    void refreshInstalled();
+    handlersRef.current.refreshUsage();
+    handlersRef.current.refreshWatch();
+    handlersRef.current.refreshAdmin();
+    void handlersRef.current.refreshInstalled();
     // Pick up newly installed apps when the parent returns to the app or while
     // the panel stays open. Local bridge only — no network call.
     const onVisible = () => {
       if (alive && document.visibilityState === 'visible') {
-        void refreshInstalled();
+        void handlersRef.current.refreshInstalled();
         checkGate();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
     const timer = window.setInterval(() => {
       if (!alive) return;
-      refreshWatch();
-      refreshAdmin();
-      void refreshInstalled();
+      handlersRef.current.refreshWatch();
+      handlersRef.current.refreshAdmin();
+      void handlersRef.current.refreshInstalled();
       checkGate();
     }, 15_000);
     return () => {
@@ -519,7 +519,7 @@ export const ProtectionCenter: React.FC<Props> = ({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const commit = (next: PolicyBundle) => {
     policyRef.current = next;
@@ -588,6 +588,13 @@ export const ProtectionCenter: React.FC<Props> = ({
       setInstalledLoading(false);
     }
   };
+
+  // The polling effect below mounts once and used to close over the first
+  // render's handler copies (empty dep array + eslint-disable). refreshInstalled
+  // reads policyRef so policy writes were safe, but bridge/gate handlers would
+  // go stale after a prop change. The live ref always calls the current ones.
+  const handlersRef = useRef({ checkGate: () => onAccessibilityCheck?.(), refreshUsage, refreshWatch, refreshAdmin, refreshInstalled });
+  handlersRef.current = { checkGate: () => onAccessibilityCheck?.(), refreshUsage, refreshWatch, refreshAdmin, refreshInstalled };
 
   /** Only apps that carry a limit or an allowed window need an advanced card. */
   const limitedApps = useMemo(
@@ -1101,7 +1108,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                   }
                   if (onVpnToggle) {
                     const ok = await onVpnToggle(v);
-                    if (!ok) {
+                    if (ok !== true) {
                       // Tunnel did not actually start: keep the toggle off
                       // and surface the failure instead of claiming filtering.
                       setSaveError(true);
@@ -1663,7 +1670,9 @@ export const ProtectionCenter: React.FC<Props> = ({
                     let ok = true;
                     if (onVpnToggle) {
                       const res = await onVpnToggle(true);
-                      ok = res !== false;
+                      // Only an explicit `true` means the tunnel is up. A void or
+                      // non-boolean handler must not mark filtering as enabled.
+                      ok = res === true;
                     }
                     if (!ok) {
                       setSaveError(true);

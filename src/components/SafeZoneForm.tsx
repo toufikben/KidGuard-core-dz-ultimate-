@@ -37,13 +37,6 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
   const [active, setActive] = useState(true);
   const [coordError, setCoordError] = useState(false);
 
-  const formatRadiusDisplay = (r: number) => {
-    if (r >= 1000) {
-      return `${r} متر (${(r / 1000).toFixed(1)} كم)`;
-    }
-    return `${r} متر`;
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -104,7 +97,7 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="مثال: المنزل، الروضة، النادي"
+              placeholder={t.zoneName}
               className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
             />
           </div>
@@ -162,18 +155,23 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
             <div className="flex justify-between items-center text-xs font-semibold text-slate-300">
               <span>{t.radiusMeters}</span>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-400">إدخال مباشر:</span>
+                <span className="text-[11px] text-slate-400">{t.directInput}</span>
                 <input
                   type="number"
                   min="50"
                   max="100000"
                   step="50"
                   value={radius}
-                  onChange={(e) => setRadius(Math.max(50, parseInt(e.target.value || '50', 10)))}
+                  onChange={(e) => {
+                    // Clamp both ends: the max attribute alone is advisory and
+                    // a typed 999999 would store a 999 km geofence verbatim.
+                    const n = parseInt(e.target.value || '50', 10);
+                    setRadius(Number.isFinite(n) ? Math.min(100000, Math.max(50, n)) : 50);
+                  }}
                   className="w-24 bg-slate-800 border border-emerald-500/40 rounded-lg px-2 py-0.5 text-emerald-400 font-bold text-center text-xs font-mono focus:outline-none focus:border-emerald-400"
                 />
                 <span className="text-emerald-400 font-bold text-xs font-mono">
-                  ({(radius / 1000).toFixed(1)} كم)
+                  ({(radius / 1000).toFixed(1)} {t.radiusKmShort})
                 </span>
               </div>
             </div>
@@ -181,14 +179,14 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
             {/* Quick Presets */}
             <div className="flex flex-wrap gap-1.5">
               {[
-                { label: '250م', value: 250 },
-                { label: '500م', value: 500 },
-                { label: '1 كم', value: 1000 },
-                { label: '2 كم', value: 2000 },
-                { label: '5 كم', value: 5000 },
-                { label: '10 كم', value: 10000 },
-                { label: '20 كم', value: 20000 },
-                { label: '50 كم', value: 50000 },
+                { label: `250${t.radiusMetersShort}`, value: 250 },
+                { label: `500${t.radiusMetersShort}`, value: 500 },
+                { label: `1 ${t.radiusKmShort}`, value: 1000 },
+                { label: `2 ${t.radiusKmShort}`, value: 2000 },
+                { label: `5 ${t.radiusKmShort}`, value: 5000 },
+                { label: `10 ${t.radiusKmShort}`, value: 10000 },
+                { label: `20 ${t.radiusKmShort}`, value: 20000 },
+                { label: `50 ${t.radiusKmShort}`, value: 50000 },
               ].map((preset) => (
                 <button
                   key={preset.value}
@@ -215,10 +213,10 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
               className="w-full accent-emerald-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
             />
             <div className="flex justify-between text-[10px] text-slate-500">
-              <span>50 متر</span>
-              <span>5,000 متر (5 كم)</span>
-              <span>25,000 متر (25 كم)</span>
-              <span>50,000 متر (50 كم)</span>
+              <span>50 {t.radiusMetersShort}</span>
+              <span>5,000 {t.radiusMetersShort} (5 {t.radiusKmShort})</span>
+              <span>25,000 {t.radiusMetersShort} (25 {t.radiusKmShort})</span>
+              <span>50,000 {t.radiusMetersShort} (50 {t.radiusKmShort})</span>
             </div>
           </div>
 

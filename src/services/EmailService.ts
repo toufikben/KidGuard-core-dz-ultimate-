@@ -8,7 +8,15 @@ import { randomHex } from './SecurityUtils';
  */
 export type EmailMode = 'MAILTO';
 export interface EmailDispatchResult {
+  /**
+   * True only when the system mail client was opened with the message
+   * pre-filled. Not a delivery confirmation — the parent must still press Send.
+   */
   success: boolean;
+  /** True when the mail composer was actually opened. */
+  handedOff: boolean;
+  /** Always false: this app cannot observe email delivery. */
+  delivered: false;
   messageId: string;
   recipient: string;
   body: string;
@@ -71,7 +79,8 @@ export class EmailService {
     const subject = `🚨 KidGuard: خروج ${childName} من المنطقة الآمنة`;
     const success = await this.sendEmail(recipient, subject, body);
     return this.remember({
-      success, messageId, recipient, body, timestamp: Date.now(), method: 'mailto',
+      success, handedOff: success, delivered: false,
+      messageId, recipient, body, timestamp: Date.now(), method: 'mailto',
       ...(success ? {} : { error: 'تعذّر فتح تطبيق البريد' }),
     });
   }
