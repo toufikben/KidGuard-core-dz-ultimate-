@@ -390,11 +390,13 @@ public class KidGuardVpnService extends VpnService {
                     if (dstPort == 853) { if (blockDoh) continue; }
                     else if ((srcPort == 443 || dstPort == 443) && blockQuic) continue;
                 }
-                // DNS-over-TCP/53 must not bypass the sinkhole.
+                // DNS-over-TCP/53 must not bypass the sinkhole: the parser only
+                // inspects UDP queries, so unfiltered TCP resolution would let
+                // every blocked domain through. This is not a parent toggle.
                 if (raw.length >= 28 && (raw[9] & 0xff) == 6) {
                     int ihl0 = (raw[0] & 0x0f) * 4;
                     int dstPort0 = ((raw[ihl0 + 2] & 0xff) << 8) | (raw[ihl0 + 3] & 0xff);
-                    if (dstPort0 == 53 && blockDoh) continue;
+                    if (dstPort0 == 53) continue;
                 }
                 // All other packets: pass through untouched (no interception, no logging).
                 synchronized (outLock) { out.write(raw); }
