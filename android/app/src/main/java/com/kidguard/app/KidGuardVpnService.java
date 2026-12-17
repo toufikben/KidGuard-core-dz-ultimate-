@@ -289,7 +289,17 @@ public class KidGuardVpnService extends VpnService {
                 packet.clear();
                 int len;
                 try { len = in.read(packet.array()); } catch (Exception e) { break; }
-                if (len <= 0) continue;
+                // EOF (-1) means the tun fd was closed underneath us (consent
+                // revoked, another VPN took over, stop in flight). Treating it
+                // like a short read spun this loop at 100% CPU forever while
+                // the notification still claimed filtering was active. Stop the
+                // service instead of returning with a dead tunnel.
+                if (len < 0) {
+                    android.util.Log.i("KidGuardVpn", "tun EOF; stopping tunnel");
+                    stopVpn();
+                    return;
+                }
+                if (len == 0) continue;
                 byte[] raw = Arrays.copyOf(packet.array(), len);
 
                 // Periodic re-evaluation regardless of current state, so a
