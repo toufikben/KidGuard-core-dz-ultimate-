@@ -616,17 +616,28 @@ export default function App() {
     const bridge = KidGuardVpn;
     if (!bridge) return;
     let disposed = false;
-    let wasBlocking = false;
     let appStateHandleRef: { remove: () => void } | null = null;
 
     const sync = async () => {
       if (disposed) return;
       const policy = await PolicyStore.getInstance().load();
-      const blocking = policy.webFilter.enabled || isInternetBlockingSchedule(policy, new Date());
-      if (blocking === wasBlocking) return;
-      wasBlocking = blocking;
+      const desired = policy.webFilter.enabled || isInternetBlockingSchedule(policy, new Date());
+      // Ask the native tunnel for its real state instead of remembering what
+      // this JS layer last sent. The user can stop protection from the
+      // notification (native stops the service), and reopening the app is the
+      // documented resume — a cached `wasBlocking` flag made that resume a
+      // silent no-op, so web filtering stayed off until a full restart.
+      let actual = false;
       try {
-        await (blocking ? bridge.start() : bridge.stop());
+        actual = (await bridge.isEnabled()).enabled === true;
+      } catch {
+        // Bridge unavailable: fall back to the desired state rather than
+        // issuing a blind start.
+        return;
+      }
+      if (desired === actual) return;
+      try {
+        await (desired ? bridge.start() : bridge.stop());
       } catch (error) {
         console.warn('[VPN] schedule sync failed', error);
       }
