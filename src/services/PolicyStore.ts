@@ -110,6 +110,8 @@ export class PolicyStore {
 
   async isExpired(): Promise<boolean> {
     const p = await this.load();
+    // 0/null is the native "never expires" sentinel, not an epoch timestamp.
+    if (!p.expiresAt) return false;
     return p.expiresAt < Date.now();
   }
 

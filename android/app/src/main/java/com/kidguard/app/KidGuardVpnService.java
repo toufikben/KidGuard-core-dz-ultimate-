@@ -56,6 +56,10 @@ public class KidGuardVpnService extends VpnService {
     private Thread worker;
     private volatile boolean running = false;
     private volatile boolean blockAllInternet = false;
+    // Mirror the dashboard toggles. They were previously always-on in the
+    // tunnel: turning "block QUIC" off changed nothing and the UI lied.
+    private volatile boolean blockQuic = true;
+    private volatile boolean blockDoh = true;
     private ParcelFileDescriptor tun;
     private SharedPreferences prefs;
 
@@ -261,6 +265,8 @@ public class KidGuardVpnService extends VpnService {
             if (wf != null) {
                 safeSearchEnabled = wf.optBoolean("safeSearch", false);
                 safeSearchMode = wf.optString("mode", "OFF");
+                blockDoh = wf.optBoolean("blockDoh", true);
+                blockQuic = wf.optBoolean("blockQuic", true);
             }
         }
         InetAddress upstream = resolveUpstreamDns();
@@ -319,6 +325,8 @@ public class KidGuardVpnService extends VpnService {
                                 if (wf != null) {
                                     safeSearchEnabled = wf.optBoolean("safeSearch", false);
                                     safeSearchMode = wf.optString("mode", "OFF");
+                                    blockDoh = wf.optBoolean("blockDoh", true);
+                                    blockQuic = wf.optBoolean("blockQuic", true);
                                 }
                             }
                         }
@@ -377,14 +385,16 @@ public class KidGuardVpnService extends VpnService {
                         }
                         continue;
                     }
-                    // Block DNS-over-TLS (853) and QUIC (UDP/443) explicitly.
-                    if (dstPort == 853 || (srcPort == 443 || dstPort == 443)) continue;
+                    // Block DNS-over-TLS (853) and QUIC (UDP/443) when the
+                    // parent left those toggles on; both default on.
+                    if (dstPort == 853) { if (blockDoh) continue; }
+                    else if ((srcPort == 443 || dstPort == 443) && blockQuic) continue;
                 }
                 // DNS-over-TCP/53 must not bypass the sinkhole.
                 if (raw.length >= 28 && (raw[9] & 0xff) == 6) {
                     int ihl0 = (raw[0] & 0x0f) * 4;
                     int dstPort0 = ((raw[ihl0 + 2] & 0xff) << 8) | (raw[ihl0 + 3] & 0xff);
-                    if (dstPort0 == 53) continue;
+                    if (dstPort0 == 53 && blockDoh) continue;
                 }
                 // All other packets: pass through untouched (no interception, no logging).
                 synchronized (outLock) { out.write(raw); }
@@ -432,7 +442,8 @@ public class KidGuardVpnService extends VpnService {
         int total = 12 + questionLen;
         ByteBuffer b = ByteBuffer.allocate(total);
         b.put(query, 0, 2);                 // ID
-        b.put(new byte[]{ (byte)0x81, (byte)0x83 }); // QR=1, RD=1, RA=1, RCODE=3 (NXDOMAIN)
+        // flags: QR=1, Opcode=0, AA=0, TC=0, RD=1 | RA=1, Z=0, RCODE=3 (NXDOMAIN)
+        b.put(new byte[]{ (byte)0x81, (byte)0x83 });
         b.put(new byte[]{0, 1});            // QDCOUNT = 1
         b.put(new byte[]{0, 0});            // ANCOUNT = 0
         b.put(new byte[]{0, 0});            // NSCOUNT = 0
@@ -643,13 +654,13 @@ public class KidGuardVpnService extends VpnService {
     private Set<String> loadBlockedDomains() {
         Set<String> set = new HashSet<>();
         // Baseline always-blocked: adult content + DNS-over-HTTPS endpoints.
+        // Baseline entries stay filtered even with the web filter switch off
+        // (the app's stated contract), but the per-policy entries below only
+        // apply while it is on.
         String[] base = {
             "pornhub.com", "xvideos.com", "xnxx.com", "redtube.com", "youporn.com",
             "xhamster.com", "tube8.com", "spankbang.com", "brazzers.com", "porn.com",
             "sex.com", "adult.com", "livejasmin.com", "chaturbate.com", "eporner.com",
-            "dns.google", "cloudflare-dns.com", "mozilla.cloudflare-dns.com",
-            "doh.opendns.com", "dns.quad9.net", "doh.cleanbrowsing.org",
-            "dns.adguard.com", "doh.libredns.gr"
         };
         for (String s : base) set.add(s.trim().toLowerCase(Locale.ROOT));
 
@@ -658,6 +669,14 @@ public class KidGuardVpnService extends VpnService {
             if (policy == null) return set;
             JSONObject wf = policy.optJSONObject("webFilter");
             if (wf == null || !wf.optBoolean("enabled", false)) return set;
+            if (wf.optBoolean("blockDoh", true)) {
+                String[] doh = {
+                    "dns.google", "cloudflare-dns.com", "mozilla.cloudflare-dns.com",
+                    "doh.opendns.com", "dns.quad9.net", "doh.cleanbrowsing.org",
+                    "dns.adguard.com", "doh.libredns.gr"
+                };
+                for (String s : doh) set.add(s);
+            }
             JSONArray custom = wf.optJSONArray("customBlockedDomains");
             if (custom != null) {
                 for (int i = 0; i < custom.length(); i++) {

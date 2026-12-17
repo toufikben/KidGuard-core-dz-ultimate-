@@ -1113,7 +1113,14 @@ export default function App() {
                         return false;
                       }
                       await KidGuardVpn.stop();
-                      return true;
+                      // stopService is asynchronous too: report the real end
+                      // state instead of a blind success.
+                      for (let i = 0; i < 6; i++) {
+                        const s = await KidGuardVpn.isEnabled();
+                        if (s.enabled === false) return true;
+                        await new Promise((r) => setTimeout(r, 500));
+                      }
+                      return false;
                     } catch (error) {
                       console.warn('[VPN] toggle failed', error);
                       return false;

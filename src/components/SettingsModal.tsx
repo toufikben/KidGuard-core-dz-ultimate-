@@ -202,13 +202,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPin || confirmPin) {
-      if (!/^\d{4,8}$/.test(newPin) || newPin !== confirmPin) {
+      // hashPin/checkPinGate accept 4–12 digits; capping the UI at 8 silently
+      // truncated longer PINs instead of rejecting them.
+      if (!/^\d{4,12}$/.test(newPin) || newPin !== confirmPin) {
         window.alert(
           lang === 'ar'
-            ? 'يجب أن يكون PIN من 4 إلى 8 أرقام وأن يتطابق الحقلان.'
+            ? 'يجب أن يكون PIN من 4 إلى 12 رقماً وأن يتطابق الحقلان.'
             : lang === 'fr'
-            ? 'Le PIN doit comporter 4 à 8 chiffres et les deux champs doivent correspondre.'
-            : 'PIN must be 4–8 digits and both fields must match.',
+            ? 'Le PIN doit comporter 4 à 12 chiffres et les deux champs doivent correspondre.'
+            : 'PIN must be 4–12 digits and both fields must match.',
         );
         return;
       }
@@ -447,11 +449,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">{lang === 'ar' ? 'PIN الوالد الجديد (اختياري)' : lang === 'fr' ? 'Nouveau PIN parent (optionnel)' : 'New parent PIN (optional)'}</label>
-                <input type="password" inputMode="numeric" autoComplete="new-password" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\\D/g, '').slice(0, 8))} placeholder={lang === 'ar' ? '4-8 أرقام' : lang === 'fr' ? '4-8 chiffres' : '4-8 digits'} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
+                <input type="password" inputMode="numeric" autoComplete="new-password" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 12))} placeholder={lang === 'ar' ? '4-12 رقماً' : lang === 'fr' ? '4-12 chiffres' : '4-12 digits'} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">{lang === 'ar' ? 'تأكيد PIN الوالد' : lang === 'fr' ? 'Confirmer le PIN parent' : 'Confirm parent PIN'}</label>
-                <input type="password" inputMode="numeric" autoComplete="new-password" value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\\D/g, '').slice(0, 8))} placeholder={lang === 'ar' ? 'أعد الإدخال' : lang === 'fr' ? 'Ressaisissez' : 'Re-enter'} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
+                <input type="password" inputMode="numeric" autoComplete="new-password" value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 12))} placeholder={lang === 'ar' ? 'أعد الإدخال' : lang === 'fr' ? 'Ressaisissez' : 'Re-enter'} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-mono text-center text-sm focus:outline-none focus:border-amber-500" />
               </div>
             </div>
 

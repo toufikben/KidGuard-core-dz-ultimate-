@@ -95,7 +95,9 @@ export class BatteryEngine {
     return this.currentLevel !== null;
   }
 
-  /** Test hook only — never called from the release decision path. */
+  /**
+   * Test hook only — never called from the release decision path.
+   */
   public setMockBatteryLevel(level: number): void {
     this.currentLevel = Math.max(0, Math.min(100, level));
   }

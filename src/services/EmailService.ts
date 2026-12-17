@@ -38,10 +38,28 @@ export class EmailService {
   }
 
   public async sendEmail(recipient: string, subject: string, body: string, _mode?: EmailMode): Promise<boolean> {
+    const to = recipient.trim();
+    if (!to) return false;
+    const href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     try {
-      const href = `mailto:${encodeURIComponent(recipient.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      window.location.href = href;
-      return true;
+      // An anchor click hands the intent to the system mail client; assigning
+      // window.location.href would navigate the Capacitor WebView itself and
+      // leave the parent looking at ERR_UNKNOWN_URL_SCHEME.
+      if (typeof document !== 'undefined' && document.body) {
+        const link = document.createElement('a');
+        link.href = href;
+        link.rel = 'noopener';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return true;
+      }
+      if (typeof window !== 'undefined') {
+        window.open(href, '_blank', 'noopener');
+        return true;
+      }
+      return false;
     } catch {
       return false;
     }

@@ -192,9 +192,7 @@ export const MapView: React.FC<MapViewProps> = ({
         childMarkerRef.current.setIcon(customChildIcon);
       }
 
-      const speedKmH = location?.speed
-        ? Math.round(location.speed > 50 ? location.speed : location.speed * 3.6)
-        : 0;
+      const speedKmH = location?.speed ? Math.round(location.speed * 3.6) : 0;
 
       const popupHtml = `
         <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: right; direction: rtl; padding: 6px; min-width: 210px; box-sizing: border-box;">

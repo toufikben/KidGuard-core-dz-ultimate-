@@ -162,7 +162,7 @@ const L = {
     lockout: 'محاولات كثيرة — انتظر قليلاً', events: 'محاولات الحجب',
     noEvents: 'لا توجد محاولات حجب مسجّلة',
     disclosureTitle: 'إفصاح شفاف', disclosure: 'يستخدم KidGuard إمكانية الوصول لمنع فتح التطبيقات المحجوبة بناءً على إعداداتك، واتصال VPN محلي لفلترة المواقع على الجهاز. لا تتم قراءة محتوى الشاشة ولا إرسال سجل التصفح.',
-    policyExpiry: 'صلاحية السياسة', renew: 'تجديد 30 يوماً',
+    policyExpiry: 'صلاحية السياسة', renew: 'تجديد 30 يوماً', noExpiry: 'بلا انتهاء',
     mode: 'الوضع', category: 'الفئة', label: 'الاسم',
     usage: 'وقت الاستخدام اليوم', usagePermission: 'الوصول إلى إحصائيات الاستخدام',
     usagePermissionHint: 'يسمح للوالد بتطبيق الحد اليومي على التطبيقات. يُقرأ إجمالي الوقت فقط — لا تُقرأ محتويات الشاشة.',
@@ -233,7 +233,7 @@ const L = {
     lockout: 'Trop de tentatives — patientez', events: 'Tentatives de blocage',
     noEvents: 'Aucune tentative enregistrée',
     disclosureTitle: 'Transparence', disclosure: 'KidGuard utilise l’accessibilité pour bloquer les applications selon vos réglages, et un VPN local pour filtrer les sites sur l’appareil. Aucun contenu d’écran n’est lu et aucun historique n’est envoyé.',
-    policyExpiry: 'Expiration de la politique', renew: 'Renouveler 30 jours',
+    policyExpiry: 'Expiration de la politique', renew: 'Renouveler 30 jours', noExpiry: 'Sans expiration',
     mode: 'Mode', category: 'Catégorie', label: 'Nom',
     usage: 'Temps d’écran aujourd’hui', usagePermission: 'Accès aux statistiques d’utilisation',
     usagePermissionHint: 'Nécessaire pour appliquer la limite quotidienne. Seule la durée totale est lue — aucun contenu d’écran.',
@@ -304,7 +304,7 @@ const L = {
     lockout: 'Too many attempts — wait', events: 'Block attempts',
     noEvents: 'No block attempts recorded',
     disclosureTitle: 'Transparency', disclosure: 'KidGuard uses accessibility to block apps per your settings, and a local VPN to filter sites on the device. No screen content is read and no browsing history is sent.',
-    policyExpiry: 'Policy expiry', renew: 'Renew 30 days',
+    policyExpiry: 'Policy expiry', renew: 'Renew 30 days', noExpiry: 'No expiry',
     mode: 'Mode', category: 'Category', label: 'Name',
     usage: 'Screen time today', usagePermission: 'Usage access',
     usagePermissionHint: 'Needed to apply daily limits. Only total duration is read — no screen content.',
@@ -722,8 +722,10 @@ export const ProtectionCenter: React.FC<Props> = ({
               {t.saveFailed}
             </span>
           )}
-          <Badge tone={policy.expiresAt > Date.now() ? 'success' : 'danger'}>
-            {new Date(policy.expiresAt).toLocaleDateString()}
+          {/* 0 is the native "never expires" sentinel — printing an epoch date
+              here contradicted PolicyStore.isExpired() and showed 1970. */}
+          <Badge tone={!policy.expiresAt || policy.expiresAt > Date.now() ? 'success' : 'danger'}>
+            {policy.expiresAt ? new Date(policy.expiresAt).toLocaleDateString() : t.noExpiry}
           </Badge>
           <button
             type="button"
@@ -731,7 +733,7 @@ export const ProtectionCenter: React.FC<Props> = ({
               void store
                 .renew()
                 .then((p) => {
-                  setPolicy(p);
+                  commit(p);
                   setSaveError(false);
                 })
                 .catch(() => setSaveError(true));
@@ -1383,7 +1385,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                   type="password"
                   inputMode="numeric"
                   value={pinDraft}
-                  onChange={(e) => { setPinDraft(e.target.value); setPinStatus('idle'); }}
+                  onChange={(e) => { setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 12)); setPinStatus('idle'); }}
                   placeholder="4–12"
                   aria-label={t.pin}
                   className={inputClass}
