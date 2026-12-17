@@ -78,7 +78,12 @@ public class GateStatusPlugin extends Plugin {
     public void openSettings(PluginCall call) {
         Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(intent);
+        try {
+            getContext().startActivity(intent);
+        } catch (Exception e) {
+            call.reject("cannot open accessibility settings");
+            return;
+        }
         call.resolve();
     }
 }

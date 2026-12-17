@@ -157,7 +157,17 @@ public class KidGuardWatchPlugin extends Plugin {
 
         boolean approved = approve;
         try {
-            JSONArray arr = new JSONArray(p.getString("kidguard.bonus.requests.v1", "[]"));
+            JSONArray arr;
+            try {
+                arr = new JSONArray(p.getString("kidguard.bonus.requests.v1", "[]"));
+            } catch (Exception corrupt) {
+                // A truncated/corrupt array used to throw on every resolve,
+                // permanently blocking approvals. Reset to empty and let the
+                // caller re-request; no grant is fabricated.
+                p.edit().putString("kidguard.bonus.requests.v1", "[]").commit();
+                call.reject("request store was corrupt and has been reset");
+                return;
+            }
             JSONObject entry = null;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject e = arr.getJSONObject(i);

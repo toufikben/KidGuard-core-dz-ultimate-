@@ -44,7 +44,15 @@ public class KidGuardBillingPlugin extends Plugin {
     // completions never reached JS and unacknowledged purchases were never
     // acknowledged on that path.
     private final PurchasesUpdatedListener forwardingListener = (billingResult, purchases) -> {
-        if (billingResult.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) {
+        int code = billingResult.getResponseCode();
+        if (code != BillingClient.BillingResponseCode.OK || purchases == null) {
+            // A cancel / error used to be swallowed here, so JS kept polling
+            // restore for 12s and the purchase sheet looked hung. Tell JS
+            // explicitly that the flow ended without a purchase.
+            JSObject out = new JSObject();
+            out.put("cancelled", true);
+            out.put("code", code);
+            notifyListeners("purchaseUpdated", out);
             return;
         }
         acknowledgeAll(purchases);
@@ -109,13 +117,28 @@ public class KidGuardBillingPlugin extends Plugin {
         String status = "NONE";
         for (Purchase p : purchases) {
             if (p.getPurchaseState() != Purchase.PurchaseState.PURCHASED) continue;
+            // Acknowledged-once purchases keep autoRenewing=false. Lapsed subs
+            // still arrive as PURCHASED with an expired time, so the local
+            // entitlement must learn the real expiry from Play instead of
+            // staying ACTIVE forever.
+            if (p.isAcknowledged() && !(p.isAutoRenewing())) {
+                try {
+                    org.json.JSONObject o = new org.json.JSONObject(p.getOriginalJson());
+                    long exp = o.optLong("expiryTime", 0L);
+                    if (exp > 0 && exp < System.currentTimeMillis()) continue;
+                } catch (Exception ignored) { }
+            }
             for (String sku : p.getProducts()) {
                 skus.put(sku);
                 if (sku.equals(MONTHLY) || sku.equals(YEARLY)) {
                     try {
-                        expiresAt = Math.max(expiresAt,
-                                new org.json.JSONObject(p.getOriginalJson()).optLong("expiryTime", 0L));
-                    } catch (Exception ignored) { /* no expiry field: treat as active until Play says otherwise */ }
+                        org.json.JSONObject o = new org.json.JSONObject(p.getOriginalJson());
+                        // The local entitlement needs the real Play expiry,
+                        // otherwise an ACTIVE subscription never demotes.
+                        long exp = o.optLong("expiryTime", 0L);
+                        if (exp <= 0) exp = o.optLong("expiresAt", 0L);
+                        expiresAt = Math.max(expiresAt, exp);
+                    } catch (Exception ignored) { /* no expiry field: active until Play removes it */ }
                 }
                 status = "ACTIVE";
             }
@@ -310,5 +333,17 @@ public class KidGuardBillingPlugin extends Plugin {
     @PluginMethod
     public void getEntitlement(PluginCall call) {
         queryOwned(call);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        // Ending the connection releases the Play service binder; without this
+        // every Activity recreate leaked a connection and Play's own reconnect
+        // logic accumulated listeners.
+        try {
+            if (client != null) client.endConnection();
+        } catch (Throwable ignored) { }
+        client = null;
+        super.handleOnDestroy();
     }
 }

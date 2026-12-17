@@ -46,10 +46,22 @@ public class KidGuardAdminPlugin extends Plugin {
         intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin());
         intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
                 "يُستخدم فقط لقفل الشاشة عند طلب الوالد. لا يمسح البيانات ولا يغيّر كلمة المرور.");
-        // No FLAG_ACTIVITY_NEW_TASK: DeviceAdminAdd refuses/aborts new-task
-        // launches ("Cannot start ADD_DEVICE_ADMIN as a new task" on the
-        // emulator), which silently killed the activation dialog in QA.
-        getContext().startActivity(intent);
+        // Launch from the Activity when one is attached, so Android does not
+        // require NEW_TASK and the system DeviceAdminAdd dialog stays in this
+        // task. Falling back to the plugin context would otherwise throw
+        // AndroidRuntimeException on devices without an active activity.
+        try {
+            android.app.Activity activity = getActivity();
+            if (activity != null) {
+                activity.startActivity(intent, null);
+            } else {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            }
+        } catch (Exception e) {
+            call.reject("cannot open device admin dialog");
+            return;
+        }
         call.resolve();
     }
 

@@ -38,7 +38,12 @@ public class KidGuardUsagePlugin extends Plugin {
     public void openSettings(PluginCall call) {
         Intent intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(intent);
+        try {
+            getContext().startActivity(intent);
+        } catch (Exception e) {
+            call.reject("cannot open usage access settings");
+            return;
+        }
         call.resolve();
     }
 
@@ -77,10 +82,27 @@ public class KidGuardUsagePlugin extends Plugin {
             call.resolve(r);
             return;
         }
+        // INTERVAL_DAILY returns one aggregated bucket per package that may span
+        // the whole 24h interval, not "from start". The native gate compares
+        // whole minutes for today, so both sides must clip to today's start or
+        // the dashboard shows more screen time than the gate counts.
+        long dayStart = start.getTimeInMillis();
         for (UsageStats s : stats) {
             long ms = s.getTotalTimeInForeground();
             if (ms <= 0) continue;
-            r.put(s.getPackageName(), ms / 60_000.0);
+            long begin = Math.max(s.getFirstTimeStamp(), dayStart);
+            long end = s.getLastTimeStamp();
+            if (end > 0 && begin > 0) {
+                // Scale the aggregate to the part that falls inside today.
+                long span = end - s.getFirstTimeStamp();
+                if (span > 0) {
+                    long overlap = Math.max(0L, Math.min(end, System.currentTimeMillis()) - begin);
+                    ms = (long) (ms * (overlap / (double) span));
+                }
+            }
+            long minutes = ms / 60_000L;
+            if (minutes <= 0) continue;
+            r.put(s.getPackageName(), minutes);
         }
         call.resolve(r);
     }

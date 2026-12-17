@@ -137,7 +137,9 @@ public class KidGuardForegroundService extends Service {
                 : (vpnConsented ? "فلترة المواقع متوقفة" : "فلترة المواقع غير مفعّلة");
 
         if (!gate && !vpnRunning) return "الحماية متوقفة — افتح التطبيق لتفعيلها";
-        if (!gate) return gateText + " · " + webText;
+        // Only the gate may be off here (the both-off case returned above), so
+        // do not claim "protection missing" while the tunnel carries web
+        // filtering — say exactly which half is down.
         return gateText + " · " + webText;
     }
 
