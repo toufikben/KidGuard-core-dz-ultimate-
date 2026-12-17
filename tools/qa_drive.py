@@ -882,7 +882,7 @@ async def run_all(qa):
     try:
         await qa.require_alive()
         async def blocked_count():
-            return await qa.ev("(function(){var s=document.querySelector('section[aria-label=\"محجوبة\"]');if(!s)return -1;var h=s.querySelector('header');var m=h?h.innerText.match(/\d+/):null;return m?parseInt(m[0],10):-1;})()")
+            return await qa.ev(r"""(function(){var s=document.querySelector('section[aria-label="محجوبة"]');if(!s)return -1;var h=s.querySelector('header');var m=h?h.innerText.match(/([0-9]+)/):null;return m?parseInt(m[1],10):-1;})()""")
         b0 = await blocked_count()
         await qa.click_text('الكل محجوب')
         await asyncio.sleep(2.0)

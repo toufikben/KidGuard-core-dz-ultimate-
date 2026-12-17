@@ -85,6 +85,17 @@ public class KidGuardVpnService extends VpnService {
             stopVpn();
             return START_NOT_STICKY;
         }
+        // A start must never override an explicit user stop (the notification's
+        // "stop protection" action). Before this guard the JS schedule effect
+        // re-ran every 60s and resurrected the tunnel the user had just turned
+        // off — protection returning against a stated command, invisibly.
+        // Only ACTION_START_PROTECTION (opening the app) clears the flag.
+        if (getSharedPreferences("kidguard_protection", MODE_PRIVATE)
+                .getBoolean("stopped_by_user", false)) {
+            android.util.Log.i("KidGuardVpn", "user stopped protection; refusing scheduled start");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (running) {
             blockAllInternet = shouldBlockAllInternet();
             return START_STICKY;
