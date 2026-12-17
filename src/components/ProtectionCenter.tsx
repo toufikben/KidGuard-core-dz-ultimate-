@@ -143,7 +143,7 @@ const L = {
     bonusTitle: 'طلبات وقت إضافي', bonusHint: 'طلبات واردة من شاشة الحجب على هذا الجهاز.',
     bonusApprove: 'موافقة', bonusDeny: 'رفض', bonusGranted: 'تم منح الوقت', bonusEmpty: 'لا توجد طلبات معلّقة',
     webTitle: 'فلترة المواقع', webHint: 'تحدث محلياً على الجهاز — لا يُرسل أي سجل تصفّح إلينا.',
-    domain: 'نطاق', addDomain: 'إضافة نطاق', blockedDomains: 'نطاقات محجوبة',
+    domain: 'نطاق', addDomain: 'إضافة نطاق', removeDomain: 'حذف النطاق', blockedDomains: 'نطاقات محجوبة',
     allowedDomains: 'نطاقات مسموحة (استثناء)', safeSearch: 'فرض البحث الآمن',
     blockDoh: 'حجب DNS المشفّر (DoH)', blockQuic: 'حجب QUIC لمنع الالتفاف',
     sensitive: 'حسّاس — لا يُطفأ', scheduleTitle: 'الجداول الزمنية',
@@ -214,7 +214,7 @@ const L = {
     bonusTitle: 'Demandes de temps bonus', bonusHint: 'Demandes venant de l’écran de blocage de cet appareil.',
     bonusApprove: 'Accepter', bonusDeny: 'Refuser', bonusGranted: 'Temps accordé', bonusEmpty: 'Aucune demande en attente',
     webTitle: 'Filtrage web', webHint: 'Filtrage local — aucun historique n’est envoyé.',
-    domain: 'Domaine', addDomain: 'Ajouter un domaine', blockedDomains: 'Domaines bloqués',
+    domain: 'Domaine', addDomain: 'Ajouter un domaine', removeDomain: 'Supprimer le domaine', blockedDomains: 'Domaines bloqués',
     allowedDomains: 'Domaines autorisés (exception)', safeSearch: 'Recherche sécurisée',
     blockDoh: 'Bloquer DNS chiffré (DoH)', blockQuic: 'Bloquer QUIC',
     sensitive: 'Sensible — ne pas désactiver', scheduleTitle: 'Plannings',
@@ -285,7 +285,7 @@ const L = {
     bonusTitle: 'Extra-time requests', bonusHint: 'Requests coming from the block screen on this device.',
     bonusApprove: 'Approve', bonusDeny: 'Deny', bonusGranted: 'Time granted', bonusEmpty: 'No pending requests',
     webTitle: 'Web filtering', webHint: 'On-device only — no browsing history is sent.',
-    domain: 'Domain', addDomain: 'Add domain', blockedDomains: 'Blocked domains',
+    domain: 'Domain', addDomain: 'Add domain', removeDomain: 'Remove domain', blockedDomains: 'Blocked domains',
     allowedDomains: 'Allowed domains (exceptions)', safeSearch: 'Enforce SafeSearch',
     blockDoh: 'Block encrypted DNS (DoH)', blockQuic: 'Block QUIC bypass',
     sensitive: 'Sensitive — do not disable', scheduleTitle: 'Schedules',
@@ -545,10 +545,14 @@ export const ProtectionCenter: React.FC<Props> = ({
       });
   };
 
+  /** Reads the live policy, never the render closure: a 15 s background
+   *  refresh or a fast second keystroke would otherwise persist an older
+   *  snapshot and silently drop the edit that just happened. */
   const patchApp = (pkg: string, changes: Partial<AppRule>) => {
+    const base = policyRef.current;
     const next = {
-      ...policy,
-      apps: policy.apps.map((a) => (a.packageName === pkg ? { ...a, ...changes } : a)),
+      ...base,
+      apps: base.apps.map((a) => (a.packageName === pkg ? { ...a, ...changes } : a)),
     };
     persist(next);
   };
@@ -620,7 +624,8 @@ export const ProtectionCenter: React.FC<Props> = ({
     setLimitPicker('');
     if (!pkg) return;
     const known = installed.find((i) => i.packageName === pkg);
-    const existing = policy.apps.find((a) => a.packageName === pkg);
+    const base = policyRef.current;
+    const existing = base.apps.find((a) => a.packageName === pkg);
     if (existing) {
       patchApp(pkg, { dailyLimitMinutes: existing.dailyLimitMinutes ?? 60 });
       return;
@@ -636,7 +641,7 @@ export const ProtectionCenter: React.FC<Props> = ({
       category: guessCategory(pkg, known?.label),
       addedAt: Date.now(),
     };
-    persist({ ...policy, apps: [...policy.apps, rule] });
+    persist({ ...base, apps: [...base.apps, rule] });
   };
 
   /** Removing the limit keeps the block rule — it stays under Allowed/Blocked. */
@@ -660,15 +665,16 @@ export const ProtectionCenter: React.FC<Props> = ({
       return false;
     }
     setDomainError(false);
-    if (policy.webFilter.customBlockedDomains.includes(domain)) {
+    const base = policyRef.current;
+    if (base.webFilter.customBlockedDomains.includes(domain)) {
       setNewDomain('');
       return true;
     }
     persist({
-      ...policy,
+      ...base,
       webFilter: {
-        ...policy.webFilter,
-        customBlockedDomains: [...policy.webFilter.customBlockedDomains, domain],
+        ...base.webFilter,
+        customBlockedDomains: [...base.webFilter.customBlockedDomains, domain],
       },
     });
     setNewDomain('');
@@ -682,15 +688,16 @@ export const ProtectionCenter: React.FC<Props> = ({
       return false;
     }
     setDomainError(false);
-    if (policy.webFilter.customAllowedDomains.includes(domain)) {
+    const base = policyRef.current;
+    if (base.webFilter.customAllowedDomains.includes(domain)) {
       setNewAllowedDomain('');
       return true;
     }
     persist({
-      ...policy,
+      ...base,
       webFilter: {
-        ...policy.webFilter,
-        customAllowedDomains: [...policy.webFilter.customAllowedDomains, domain],
+        ...base.webFilter,
+        customAllowedDomains: [...base.webFilter.customAllowedDomains, domain],
       },
     });
     setNewAllowedDomain('');
@@ -935,7 +942,16 @@ export const ProtectionCenter: React.FC<Props> = ({
                         <button
                           type="button"
                           aria-label={`${t.removeLimit}: ${app.label}`}
-                          onClick={() => removeLimit(app.packageName)}
+                          onClick={() => {
+                            const msg =
+                              lang === 'ar'
+                                ? `إزالة حدّ الاستخدام لـ«${app.label}»؟ سيُفتح التطبيق بلا حد يومي.`
+                                : lang === 'fr'
+                                ? `Retirer la limite de « ${app.label} » ? L'application s'ouvrira sans limite quotidienne.`
+                                : `Remove the daily limit for “${app.label}”? The app will open without a daily limit.`;
+                            if (!window.confirm(msg)) return;
+                            removeLimit(app.packageName);
+                          }}
                           className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -1115,7 +1131,8 @@ export const ProtectionCenter: React.FC<Props> = ({
                       return;
                     }
                   }
-                  const next = { ...policy, webFilter: { ...policy.webFilter, enabled: v } };
+                  const base = policyRef.current;
+                  const next = { ...base, webFilter: { ...base.webFilter, enabled: v } };
                   persist(next);
                 }}
                 label={t.webTitle}
@@ -1132,8 +1149,9 @@ export const ProtectionCenter: React.FC<Props> = ({
                   <Toggle
                     checked={policy.webFilter.categories[cat]}
                     onChange={(v) => {
-                      const wf = { ...policy.webFilter, categories: { ...policy.webFilter.categories, [cat]: v } };
-                      persist({ ...policy, webFilter: wf });
+                      const base = policyRef.current;
+                      const wf = { ...base.webFilter, categories: { ...base.webFilter.categories, [cat]: v } };
+                      persist({ ...base, webFilter: wf });
                     }}
                     label={FILTER_LABELS[lang][cat]}
                     description={
@@ -1148,17 +1166,26 @@ export const ProtectionCenter: React.FC<Props> = ({
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Toggle
                 checked={policy.webFilter.safeSearch}
-                onChange={(v) => persist({ ...policy, webFilter: { ...policy.webFilter, safeSearch: v } })}
+                onChange={(v) => {
+                  const base = policyRef.current;
+                  persist({ ...base, webFilter: { ...base.webFilter, safeSearch: v } });
+                }}
                 label={t.safeSearch}
               />
               <Toggle
                 checked={policy.webFilter.blockDoh}
-                onChange={(v) => persist({ ...policy, webFilter: { ...policy.webFilter, blockDoh: v } })}
+                onChange={(v) => {
+                  const base = policyRef.current;
+                  persist({ ...base, webFilter: { ...base.webFilter, blockDoh: v } });
+                }}
                 label={t.blockDoh}
               />
               <Toggle
                 checked={policy.webFilter.blockQuic}
-                onChange={(v) => persist({ ...policy, webFilter: { ...policy.webFilter, blockQuic: v } })}
+                onChange={(v) => {
+                  const base = policyRef.current;
+                  persist({ ...base, webFilter: { ...base.webFilter, blockQuic: v } });
+                }}
                 label={t.blockQuic}
               />
             </div>
@@ -1195,19 +1222,20 @@ export const ProtectionCenter: React.FC<Props> = ({
                     <span className="font-mono text-slate-700 dark:text-slate-300">{d}</span>
                     <button
                       type="button"
-                      aria-label={`delete ${d}`}
-                      onClick={() =>
+                      aria-label={`${t.removeDomain} ${d}`}
+                      onClick={() => {
+                        const base = policyRef.current;
                         persist({
-                          ...policy,
+                          ...base,
                           webFilter: {
-                            ...policy.webFilter,
-                            customBlockedDomains: policy.webFilter.customBlockedDomains.filter((x) => x !== d),
+                            ...base.webFilter,
+                            customBlockedDomains: base.webFilter.customBlockedDomains.filter((x) => x !== d),
                           },
-                        })
-                      }
-                      className="text-red-500"
+                        });
+                      }}
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center text-red-500"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -1244,19 +1272,20 @@ export const ProtectionCenter: React.FC<Props> = ({
                     <span className="font-mono text-emerald-800 dark:text-emerald-300">{d}</span>
                     <button
                       type="button"
-                      aria-label={`delete ${d}`}
-                      onClick={() =>
+                      aria-label={`${t.removeDomain} ${d}`}
+                      onClick={() => {
+                        const base = policyRef.current;
                         persist({
-                          ...policy,
+                          ...base,
                           webFilter: {
-                            ...policy.webFilter,
-                            customAllowedDomains: policy.webFilter.customAllowedDomains.filter((x) => x !== d),
+                            ...base.webFilter,
+                            customAllowedDomains: base.webFilter.customAllowedDomains.filter((x) => x !== d),
                           },
-                        })
-                      }
-                      className="text-red-500"
+                        });
+                      }}
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center text-red-500"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -1281,6 +1310,7 @@ export const ProtectionCenter: React.FC<Props> = ({
             <Button
               variant="secondary"
               onClick={() => {
+                const base = policyRef.current;
                 const s: Schedule = {
                   id: `sch_${Date.now()}`,
                   name: t.bed,
@@ -1289,7 +1319,7 @@ export const ProtectionCenter: React.FC<Props> = ({
                   enabled: true,
                   exceptPackages: ['com.kidguard.app'],
                 };
-                persist({ ...policy, schedules: [...policy.schedules, s] });
+                persist({ ...base, schedules: [...base.schedules, s] });
               }}
             >
               <Plus className="h-4 w-4" /> {t.addSchedule}
@@ -1306,12 +1336,13 @@ export const ProtectionCenter: React.FC<Props> = ({
                     <input
                       value={s.name}
                       aria-label={t.name}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const base = policyRef.current;
                         persist({
-                          ...policy,
-                          schedules: policy.schedules.map((x) => x.id === s.id ? { ...x, name: e.target.value } : x),
-                        })
-                      }
+                          ...base,
+                          schedules: base.schedules.map((x) => x.id === s.id ? { ...x, name: e.target.value } : x),
+                        });
+                      }}
                       className="min-h-[44px] w-40 rounded-lg border border-slate-300 bg-white px-2 text-sm font-bold dark:border-slate-600 dark:bg-slate-800"
                     />
                     <Badge tone={s.enabled ? 'success' : 'neutral'}>
@@ -1322,14 +1353,15 @@ export const ProtectionCenter: React.FC<Props> = ({
                     <select
                       value={s.behavior}
                       aria-label={t.behavior}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const base = policyRef.current;
                         persist({
-                          ...policy,
-                          schedules: policy.schedules.map((x) =>
+                          ...base,
+                          schedules: base.schedules.map((x) =>
                             x.id === s.id ? { ...x, behavior: e.target.value as Schedule['behavior'] } : x
                           ),
-                        })
-                      }
+                        });
+                      }}
                       className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800"
                     >
                       <option value="BLOCK_ALL">{t.blockAll}</option>
@@ -1339,24 +1371,33 @@ export const ProtectionCenter: React.FC<Props> = ({
                     </select>
                     <Toggle
                       checked={s.enabled}
-                      onChange={(v) =>
+                      onChange={(v) => {
+                        const base = policyRef.current;
                         persist({
-                          ...policy,
-                          schedules: policy.schedules.map((x) => x.id === s.id ? { ...x, enabled: v } : x),
-                        })
-                      }
+                          ...base,
+                          schedules: base.schedules.map((x) => x.id === s.id ? { ...x, enabled: v } : x),
+                        });
+                      }}
                       label={s.name}
                       ariaLabel={`${s.enabled ? t.pauseSchedule : t.resumeSchedule} · ${s.name}`}
                     />
                     <button
                       type="button"
                       aria-label={`${t.deleteSchedule} ${s.name}`}
-                      onClick={() =>
-                        persist({ ...policy, schedules: policy.schedules.filter((x) => x.id !== s.id) })
-                      }
+                      onClick={() => {
+                        const msg =
+                          lang === 'ar'
+                            ? `حذف الجدولة «${s.name}»؟ لا يمكن التراجع.`
+                            : lang === 'fr'
+                            ? `Supprimer la planification « ${s.name} » ? Action irréversible.`
+                            : `Delete the schedule “${s.name}”? This cannot be undone.`;
+                        if (!window.confirm(msg)) return;
+                        const base = policyRef.current;
+                        persist({ ...base, schedules: base.schedules.filter((x) => x.id !== s.id) });
+                      }}
                       className="flex min-h-[44px] min-w-[44px] items-center justify-center text-red-500 hover:text-red-700"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
