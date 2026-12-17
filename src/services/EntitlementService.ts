@@ -143,9 +143,10 @@ export class EntitlementService {
 
   public applyBilling(state: EntitlementState, snap: BillingSnapshot, now = Date.now()): EntitlementState {
     let plan: Plan = null;
-    if (snap.ownedSkus.includes('pro_lifetime')) plan = 'lifetime';
-    else if (snap.ownedSkus.includes('pro_yearly')) plan = 'yearly';
-    else if (snap.ownedSkus.includes('pro_monthly')) plan = 'monthly';
+    const owned = Array.isArray(snap.ownedSkus) ? snap.ownedSkus : [];
+    if (owned.includes('pro_lifetime')) plan = 'lifetime';
+    else if (owned.includes('pro_yearly')) plan = 'yearly';
+    else if (owned.includes('pro_monthly')) plan = 'monthly';
 
     // Consistency rules (fail closed on contradictions):
     // - lifetime ownership always means ACTIVE (native snapshot agrees).
@@ -160,6 +161,13 @@ export class EntitlementService {
         : snap.status;
     } else {
       status = state.status === 'TRIAL' ? 'TRIAL' : 'NONE';
+    }
+    // A paid entitlement is only demoted when Play returned an authoritative
+    // "owns nothing" answer. An unrecognised/empty snapshot must not revoke a
+    // subscription the family still holds.
+    if ((state.status === 'ACTIVE' || state.status === 'GRACE') && plan === null
+        && owned.length > 0) {
+      return state;
     }
 
     const samePlan = plan !== null && plan === state.plan;

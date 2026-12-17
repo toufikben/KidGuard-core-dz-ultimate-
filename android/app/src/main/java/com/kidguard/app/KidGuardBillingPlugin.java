@@ -134,8 +134,17 @@ public class KidGuardBillingPlugin extends Plugin {
             List<Purchase> all = new ArrayList<>();
             AtomicInteger remaining = new AtomicInteger(2);
             AtomicBoolean resolved = new AtomicBoolean(false);
+            // A failed query is NOT "owns nothing". Reporting status NONE on a
+            // transient Play error made the JS layer demote a paying family to
+            // EXPIRED until the next successful query, so any hard failure
+            // rejects the call and leaves the stored entitlement untouched.
+            AtomicBoolean failed = new AtomicBoolean(false);
             Runnable finish = () -> {
                 if (resolved.compareAndSet(false, true)) {
+                    if (failed.get()) {
+                        call.reject("Billing query failed");
+                        return;
+                    }
                     List<Purchase> copy;
                     synchronized (all) { copy = new ArrayList<>(all); }
                     // Acknowledge here too: pending/cash purchases that complete
@@ -146,16 +155,24 @@ public class KidGuardBillingPlugin extends Plugin {
                 }
             };
             Handler timeout = new Handler(Looper.getMainLooper());
-            timeout.postDelayed(finish, 6000);
+            timeout.postDelayed(() -> {
+                if (resolved.compareAndSet(false, true)) {
+                    // Play never answered: never fabricate an empty ownership.
+                    call.reject("Billing query timed out");
+                }
+            }, 6000);
             for (String type : Arrays.asList(BillingClient.ProductType.SUBS, BillingClient.ProductType.INAPP)) {
                 QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
                         .setProductType(type).build();
                 c.queryPurchasesAsync(params, (billingResult, list) -> {
-                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && list != null) {
+                    int code = billingResult.getResponseCode();
+                    if (code == BillingClient.BillingResponseCode.OK && list != null) {
                         synchronized (all) { all.addAll(list); }
+                    } else if (code != BillingClient.BillingResponseCode.OK) {
+                        failed.set(true);
                     }
                     if (remaining.decrementAndGet() <= 0) {
-                        timeout.removeCallbacks(finish);
+                        timeout.removeCallbacksAndMessages(null);
                         finish.run();
                     }
                 });
