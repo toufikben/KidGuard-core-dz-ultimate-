@@ -103,8 +103,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onOpenSettings}
               className="h-11 w-11 sm:h-10 sm:w-10 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 hover:border-amber-400 flex items-center justify-center transition-all active:scale-95 shadow-md group shrink-0"
-              title={t.tabSettings || 'الإعدادات'}
-              aria-label={t.tabSettings || 'الإعدادات'}
+              title={t.tabSettings || 'Settings'}
+              aria-label={t.tabSettings || 'Settings'}
             >
               <Settings className="w-4 h-4 text-amber-400 group-hover:rotate-90 transition-transform duration-300" />
             </button>

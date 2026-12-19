@@ -18,6 +18,78 @@ interface HealthDiagnosticsModalProps {
   activeIncident?: ProtectionIncident | null;
 }
 
+/** Local trilingual copy — this panel is diagnostics-only and has no
+ *  translations-table entries, so every string is provided here instead of
+ *  leaking Arabic into the French and English builds. */
+const COPY = {
+  ar: {
+    subtitle: 'تشخيص خدمات الحماية على هذا الجهاز فقط',
+    protectionOn: 'الحماية مفعّلة',
+    protectionOff: 'الحماية غير مفعّلة',
+    incidentOpen: 'حادثة قيد المتابعة محليًا',
+    incidentNone: 'لا توجد حادثة نشطة',
+    lastKnownSuffix: (m: number) => `آخر موقع قبل ${m} دقيقة`,
+    staleSuffix: ' · قديم',
+    noLastKnown: 'لا يوجد آخر موقع محفوظ',
+    active: 'مفعّلة',
+    inactive: 'غير مفعّلة',
+    allowed: 'مسموح',
+    notAllowed: 'غير مسموح',
+    networkLocal: 'غير مطلوب (محلي)',
+    batteryUnavailable: 'غير متاح بعد',
+    lastTrusted: 'آخر موقع موثوق',
+    notAvailable: 'غير متوفر',
+    source: 'المصدر',
+    accuracy: 'الدقة',
+    fresh: 'موثوق حديث',
+    needsCheck: 'يتطلب تحقق',
+  },
+  fr: {
+    subtitle: 'État des services de protection sur cet appareil uniquement',
+    protectionOn: 'Protection active',
+    protectionOff: 'Protection inactive',
+    incidentOpen: 'Incident suivi localement',
+    incidentNone: 'Aucun incident actif',
+    lastKnownSuffix: (m: number) => `Dernière position il y a ${m} min`,
+    staleSuffix: ' · obsolète',
+    noLastKnown: 'Aucune dernière position enregistrée',
+    active: 'Active',
+    inactive: 'Inactive',
+    allowed: 'Autorisé',
+    notAllowed: 'Non autorisé',
+    networkLocal: 'Non requis (local)',
+    batteryUnavailable: 'Pas encore disponible',
+    lastTrusted: 'Dernière position fiable',
+    notAvailable: 'Non disponible',
+    source: 'Source',
+    accuracy: 'Précision',
+    fresh: 'Fiable récent',
+    needsCheck: 'À vérifier',
+  },
+  en: {
+    subtitle: 'On-device protection diagnostics only',
+    protectionOn: 'Protection active',
+    protectionOff: 'Protection inactive',
+    incidentOpen: 'Incident tracked locally',
+    incidentNone: 'No active incident',
+    lastKnownSuffix: (m: number) => `Last position ${m} min ago`,
+    staleSuffix: ' · stale',
+    noLastKnown: 'No saved last position',
+    active: 'Active',
+    inactive: 'Inactive',
+    allowed: 'Allowed',
+    notAllowed: 'Not allowed',
+    networkLocal: 'Not required (local)',
+    batteryUnavailable: 'Not available yet',
+    lastTrusted: 'Last trusted position',
+    notAvailable: 'Not available',
+    source: 'Source',
+    accuracy: 'Accuracy',
+    fresh: 'Recently trusted',
+    needsCheck: 'Needs verification',
+  },
+} as const;
+
 export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
   health,
   lang,
@@ -25,6 +97,10 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
   activeIncident = null,
 }) => {
   const t = translations[lang];
+  const c = COPY[lang] ?? COPY.ar;
+  const minutesAgo = lastKnownLocation
+    ? Math.max(0, Math.round((Date.now() - lastKnownLocation.capturedAt) / 60000))
+    : 0;
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-white space-y-6">
@@ -35,18 +111,20 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
           </div>
           <div>
             <h2 className="text-lg font-bold">{t.systemHealth}</h2>
-            <p className="text-xs text-slate-400">
-              {lang === 'ar' ? 'تشخيص خدمات الحماية على هذا الجهاز فقط' : lang === 'fr' ? 'État des services de protection sur cet appareil uniquement' : 'On-device protection diagnostics only'}
-            </p>
+            <p className="text-xs text-slate-400">{c.subtitle}</p>
           </div>
         </div>
         <div className={`flex items-center gap-1.5 px-3 py-1 border border-emerald-500/20 rounded-full text-xs font-semibold ${health.protectionActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
           <ShieldCheck className="w-4 h-4" />
-          <span>{health.protectionActive ? (lang === 'ar' ? 'الحماية مفعّلة' : lang === 'fr' ? 'Protection active' : 'Protection active') : (lang === 'ar' ? 'الحماية غير مفعّلة' : lang === 'fr' ? 'Protection inactive' : 'Protection inactive')}</span>
+          <span>{health.protectionActive ? c.protectionOn : c.protectionOff}</span>
         </div>
         <div className="text-left sm:text-right text-[11px] text-slate-400">
-          <p>{activeIncident && activeIncident.status !== 'RESOLVED' ? 'حادثة قيد المتابعة محليًا' : 'لا توجد حادثة نشطة'}</p>
-          <p className="mt-1">{lastKnownLocation ? `آخر موقع قبل ${Math.max(0, Math.round((Date.now() - lastKnownLocation.capturedAt) / 60000))} دقيقة${lastKnownLocation.isStale ? ' · قديم' : ''}` : 'لا يوجد آخر موقع محفوظ'}</p>
+          <p>{activeIncident && activeIncident.status !== 'RESOLVED' ? c.incidentOpen : c.incidentNone}</p>
+          <p className="mt-1">
+            {lastKnownLocation
+              ? `${c.lastKnownSuffix(minutesAgo)}${lastKnownLocation.isStale ? c.staleSuffix : ''}`
+              : c.noLastKnown}
+          </p>
         </div>
       </div>
 
@@ -71,7 +149,7 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             </div>
             <div>
               <p className="text-xs text-slate-400">{t.protectionActive}</p>
-              <p className={`text-sm font-bold ${health.protectionActive ? 'text-emerald-400' : 'text-amber-400'}`}>{health.protectionActive ? (lang === 'ar' ? 'مفعّلة' : lang === 'fr' ? 'Active' : 'Active') : (lang === 'ar' ? 'غير مفعّلة' : lang === 'fr' ? 'Inactive' : 'Inactive')}</p>
+              <p className={`text-sm font-bold ${health.protectionActive ? 'text-emerald-400' : 'text-amber-400'}`}>{health.protectionActive ? c.active : c.inactive}</p>
             </div>
           </div>
           <span className={`w-2.5 h-2.5 rounded-full ${health.protectionActive ? 'bg-emerald-400' : 'bg-amber-400'}`} />
@@ -86,7 +164,7 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             <div>
               <p className="text-xs text-slate-400">{t.gpsStatus}</p>
               <p className={`text-sm font-bold ${health.gpsActive ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {health.gpsActive ? (lang === 'ar' ? 'مسموح' : lang === 'fr' ? 'Autorisé' : 'Allowed') : (lang === 'ar' ? 'غير مسموح' : lang === 'fr' ? 'Non autorisé' : 'Not allowed')}
+                {health.gpsActive ? c.allowed : c.notAllowed}
               </p>
             </div>
           </div>
@@ -101,9 +179,7 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             </div>
             <div>
               <p className="text-xs text-slate-400">{t.networkStatus}</p>
-              <p className="text-sm font-bold text-slate-300">
-                {lang === 'ar' ? 'غير مطلوب (محلي)' : lang === 'fr' ? 'Non requis (local)' : 'Not required (local)'}
-              </p>
+              <p className="text-sm font-bold text-slate-300">{c.networkLocal}</p>
             </div>
           </div>
           <span className={`w-2.5 h-2.5 rounded-full ${health.networkConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
@@ -118,7 +194,7 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
             <div>
               <p className="text-xs text-slate-400">{t.batteryOptimization}</p>
               <p className="text-sm font-bold text-white">
-                {health.batteryKnown ? `${health.batteryLevel}% (${health.batteryState})` : (lang === 'ar' ? 'غير متاح بعد' : lang === 'fr' ? 'Pas encore disponible' : 'Not available yet')}
+                {health.batteryKnown ? `${health.batteryLevel}% (${health.batteryState})` : c.batteryUnavailable}
               </p>
             </div>
           </div>
@@ -127,11 +203,17 @@ export const HealthDiagnosticsModal: React.FC<HealthDiagnosticsModalProps> = ({
         {/* Trusted last-known location */}
         <div className="p-4 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between col-span-1 sm:col-span-2">
           <div>
-            <p className="text-xs text-slate-400">آخر موقع موثوق</p>
-            <p className="text-sm font-bold text-slate-200 mt-1">{lastKnownLocation ? `${lastKnownLocation.point.latitude.toFixed(5)}, ${lastKnownLocation.point.longitude.toFixed(5)}` : 'غير متوفر'}</p>
-            {lastKnownLocation && <p className="text-[10px] text-slate-500 mt-1">المصدر: {lastKnownLocation.source} · الدقة ±{Math.round(lastKnownLocation.point.accuracy)}م</p>}
+            <p className="text-xs text-slate-400">{c.lastTrusted}</p>
+            <p className="text-sm font-bold text-slate-200 mt-1">{lastKnownLocation ? `${lastKnownLocation.point.latitude.toFixed(5)}, ${lastKnownLocation.point.longitude.toFixed(5)}` : c.notAvailable}</p>
+            {lastKnownLocation && (
+              <p className="text-[10px] text-slate-500 mt-1">
+                {`${c.source}: ${lastKnownLocation.source} · ${c.accuracy} ±${Math.round(lastKnownLocation.point.accuracy)}m`}
+              </p>
+            )}
           </div>
-          <span className={`px-2 py-1 rounded-lg text-[10px] font-bold ${lastKnownLocation && !lastKnownLocation.isStale ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{lastKnownLocation && !lastKnownLocation.isStale ? 'موثوق حديث' : 'يتطلب تحقق'}</span>
+          <span className={`px-2 py-1 rounded-lg text-[10px] font-bold ${lastKnownLocation && !lastKnownLocation.isStale ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
+            {lastKnownLocation && !lastKnownLocation.isStale ? c.fresh : c.needsCheck}
+          </span>
         </div>
 
         {/* Local-only notice — no network, no remote queue */}

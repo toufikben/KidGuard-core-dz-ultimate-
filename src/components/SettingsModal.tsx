@@ -1,4 +1,5 @@
-import React, { useState } from 'react';import { Capacitor } from '@capacitor/core';
+import React, { useState } from 'react'
+import { Capacitor } from '@capacitor/core';
 import {
   Settings,
   Globe,
@@ -63,6 +64,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onReplayOnboarding,
 }) => {
   const t = translations[lang];
+  /** Local ar/fr/en selector — this modal has many strings that are not in
+   *  the shared translations table, so they are resolved here.
+   */
+  const tr = (ar: string, fr: string, en: string) =>
+    lang === 'fr' ? fr : lang === 'en' ? en : ar;
   const [qrDataUrl, setQrDataUrl] = React.useState('');
   const [copyStatus, setCopyStatus] = React.useState('');
 
@@ -168,7 +174,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     anchor.download = filename;
     anchor.click();
     URL.revokeObjectURL(url);
-    setPrivacyStatus(lang === 'ar' ? 'تم تجهيز ملف التصدير المنقّح وحفظه على جهازك.' : 'The redacted export was prepared and saved on this device.');
+    setPrivacyStatus(tr('تم تجهيز ملف التصدير المنقّح وحفظه على جهازك.', 'L’export expurgé a été préparé et enregistré sur cet appareil.', 'The redacted export was prepared and saved on this device.'));
     } catch {
       setPrivacyStatus(
         lang === 'ar'
@@ -199,7 +205,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       );
       return;
     }
-    window.alert(lang === 'ar' ? 'تم حذف البيانات المحلية. سيُعاد تشغيل التطبيق.' : 'Local data deleted. The app will reload.');
+    window.alert(tr('تم حذف البيانات المحلية. سيُعاد تشغيل التطبيق.', 'Données locales supprimées. L’application va se recharger.', 'Local data deleted. The app will reload.'));
     window.location.reload();
   };
 
@@ -279,7 +285,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setNewPin('');
     setConfirmPin('');
     setSavedSuccess(true);
-    setPrivacyStatus(lang === 'ar' ? 'تم حفظ الإعدادات محليًا على هذا الجهاز.' : 'Settings saved locally on this device.');
+    setPrivacyStatus(tr('تم حفظ الإعدادات محليًا على هذا الجهاز.', 'Paramètres enregistrés localement sur cet appareil.', 'Settings saved locally on this device.'));
     if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
     savedTimerRef.current = window.setTimeout(() => {
       savedTimerRef.current = null;
@@ -289,19 +295,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleTestEmail = async () => {
     if (!emailRecipient) {
-      window.alert(lang === 'ar' ? 'يرجى إدخال بريد الوالد أولاً.' : 'Please enter parent email first.');
+      window.alert(tr('يرجى إدخال بريد الوالد أولاً.', 'Saisissez d’abord l’e-mail du parent.', 'Please enter parent email first.'));
       return;
     }
     setIsTestingEmail(true);
     try {
       const success = await EmailService.getInstance().sendEmail(
         emailRecipient,
-        lang === 'ar' ? 'رسالة تجربة KidGuard' : 'KidGuard Test Message',
-        lang === 'ar' ? 'رسالة تجريبية للتأكد من إعدادات البريد.' : 'Test message to verify email settings.'
+        tr('رسالة تجربة KidGuard', 'Message de test KidGuard', 'KidGuard Test Message'),
+        tr('رسالة تجريبية للتأكد من إعدادات البريد.', 'Message de test pour vérifier la configuration e-mail.', 'Test message to verify email settings.')
       );
       window.alert(success
-        ? (lang === 'ar' ? 'تم فتح تطبيق البريد. اضغط إرسال هناك لإتمام التجربة.' : 'Mail app opened. Tap Send there to complete the test.')
-        : (lang === 'ar' ? 'تعذّر فتح تطبيق البريد.' : 'Could not open the mail app.'));
+        ? tr('تم فتح تطبيق البريد. اضغط إرسال هناك لإتمام التجربة.', 'Application e-mail ouverte. Touchez Envoyer pour terminer le test.', 'Mail app opened. Tap Send there to complete the test.')
+        : tr('تعذّر فتح تطبيق البريد.', 'Impossible d’ouvrir l’application e-mail.', 'Could not open the mail app.'));
     } catch (error) {
       console.error('Test email error', error);
       // Without this the button silently did nothing on any thrown error.
@@ -357,13 +363,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 sm:p-5 space-y-4">
             <h3 className="text-sm font-bold text-emerald-400 flex items-center gap-2 border-b border-slate-700/60 pb-2.5">
               <Globe className="w-4 h-4 text-emerald-400" />
-              <span>{lang === 'ar' ? 'تخصيص اللغة والمظهر' : 'Language & Appearance'}</span>
+              <span>{tr('تخصيص اللغة والمظهر', 'Langue et apparence', 'Language & Appearance')}</span>
             </h3>
 
             {/* Language Selection */}
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-2">
-                {lang === 'ar' ? 'اختر لغة واجهة التطبيق:' : 'Select Display Language:'}
+                {tr('اختر لغة واجهة التطبيق:', 'Choisissez la langue d’affichage :', 'Select Display Language:')}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 <button
@@ -413,7 +419,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Theme Selection */}
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-2">
-                {lang === 'ar' ? 'اختر مظهر التطبيق (الثيم):' : 'Select Theme:'}
+                {tr('اختر مظهر التطبيق (الثيم):', 'Choisissez le thème :', 'Select Theme:')}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 <button
@@ -426,7 +432,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }`}
                 >
                   <Moon className="w-4 h-4 text-emerald-300" />
-                  <span>{lang === 'ar' ? 'داكن' : 'Dark'}</span>
+                  <span>{tr('داكن', 'Sombre', 'Dark')}</span>
                 </button>
 
                 <button
@@ -439,7 +445,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }`}
                 >
                   <Sun className="w-4 h-4 text-amber-400" />
-                  <span>{lang === 'ar' ? 'فاتح' : 'Light'}</span>
+                  <span>{tr('فاتح', 'Clair', 'Light')}</span>
                 </button>
 
                 <button
@@ -452,7 +458,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }`}
                 >
                   <Monitor className="w-4 h-4 text-blue-400" />
-                  <span>{lang === 'ar' ? 'تلقائي' : 'System'}</span>
+                  <span>{tr('تلقائي', 'Système', 'System')}</span>
                 </button>
               </div>
             </div>
@@ -600,7 +606,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>}
                 {emailEnabled && <>
                   <div className="space-y-2">
-                    <input type="email" value={emailRecipient} onChange={(e) => setEmailRecipient(e.target.value)} placeholder={lang === 'ar' ? 'بريد الوالد المستلم' : 'Recipient Email'} aria-label={lang === 'ar' ? 'بريد الوالد' : 'Parent email'} className="min-h-[44px] w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+                    <input type="email" value={emailRecipient} onChange={(e) => setEmailRecipient(e.target.value)} placeholder={tr('بريد الوالد المستلم', 'E-mail du parent', 'Recipient Email')} aria-label={tr('بريد الوالد', 'E-mail du parent', 'Parent email')} className="min-h-[44px] w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
                   </div>
 
                   <button
@@ -614,7 +620,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ) : (
                       <Send className="w-3.5 h-3.5" />
                     )}
-                    {lang === 'ar' ? 'تجربة إرسال رسالة تحقق' : 'Send Test Verification Email'}
+                    {tr('إرسال رسالة تجريبية للتحقق', 'Envoyer un e-mail de test', 'Send Test Verification Email')}
                   </button>
                 </>}
               </div>
@@ -725,7 +731,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </h3>
             <div className="flex flex-col sm:flex-row items-center gap-4">
               {qrDataUrl ? (
-                <img src={qrDataUrl} alt={lang === 'ar' ? 'رمز QR لرابط التطبيق' : 'QR code for the app link'} className="h-32 w-32 rounded-lg bg-white p-1.5" />
+                <img src={qrDataUrl} alt={tr('رمز QR لرابط التطبيق', 'Code QR du lien de l’application', 'QR code for the app link')} className="h-32 w-32 rounded-lg bg-white p-1.5" />
               ) : (
                 <div className="h-32 w-32 rounded-lg bg-white/10" aria-hidden="true" />
               )}
@@ -752,7 +758,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* SECTION 4: Privacy & data controls */}
           <section className="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 sm:p-5 space-y-3">
             <h3 className="text-sm font-bold text-sky-400 border-b border-slate-700/60 pb-2.5">
-              {lang === 'ar' ? 'الخصوصية وإدارة البيانات' : 'Privacy & Data Controls'}
+              {tr('الخصوصية والتحكم بالبيانات', 'Confidentialité et données', 'Privacy & Data Controls')}
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
               {lang === 'ar'
@@ -764,10 +770,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {privacyStatus && <p className="text-xs text-emerald-200 bg-emerald-950/40 border border-emerald-800/60 rounded-xl p-3">{privacyStatus}</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button type="button" onClick={handleExportData} className="py-2.5 rounded-xl bg-sky-600/20 border border-sky-500/40 text-sky-200 text-xs font-bold hover:bg-sky-600/30">
-                {lang === 'ar' ? 'تصدير بيانات منقّحة' : 'Export redacted data'}
+                {tr('تصدير بيانات منقّحة', 'Exporter des données expurgées', 'Export redacted data')}
               </button>
               <button type="button" onClick={handleDeleteLocalData} className="py-2.5 rounded-xl bg-red-600/20 border border-red-500/40 text-red-200 text-xs font-bold hover:bg-red-600/30">
-                {lang === 'ar' ? 'حذف كل البيانات المحلية' : 'Delete all local data'}
+                {tr('حذف كل البيانات المحلية', 'Supprimer toutes les données locales', 'Delete all local data')}
               </button>
             </div>
           </section>

@@ -1,6 +1,7 @@
 import { LocationPoint } from '../types';
 import { randomHex } from './SecurityUtils';
 import { hasNative, isNative, KidGuardShare } from './nativeBridge';
+import { localeFor, pickLang, readStoredLanguage } from './uiLanguage';
 
 /**
  * Local-only email hand-off. The app never sends mail itself: it opens the
@@ -39,11 +40,20 @@ export class EmailService {
   }
 
   public createBody(childName: string, reason: string, location: LocationPoint): string {
-    const time = new Date(location?.timestamp || Date.now()).toLocaleString('ar-DZ');
+    const lang = readStoredLanguage();
+    const time = new Date(location?.timestamp || Date.now()).toLocaleString(localeFor(lang));
     const lat = Number.isFinite(location?.latitude) ? location.latitude : 0;
     const lng = Number.isFinite(location?.longitude) ? location.longitude : 0;
     const acc = Number.isFinite(location?.accuracy) ? Math.round(location.accuracy) : 0;
-    return `تنبيه KidGuard\nاسم الطفل: ${childName}\nالسبب: ${reason}\nالوقت: ${time}\nالموقع: ${lat.toFixed(6)}, ${lng.toFixed(6)}\nدقة GPS: ±${acc}م\nرابط الخريطة: ${this.mapsUrl(lat, lng)}`;
+    const coords = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    const maps = this.mapsUrl(lat, lng);
+    if (lang === 'fr') {
+      return `Alerte KidGuard\nEnfant : ${childName}\nMotif : ${reason}\nHeure : ${time}\nPosition : ${coords}\nPrécision GPS : ±${acc} m\nCarte : ${maps}`;
+    }
+    if (lang === 'en') {
+      return `KidGuard alert\nChild: ${childName}\nReason: ${reason}\nTime: ${time}\nLocation: ${coords}\nGPS accuracy: ±${acc} m\nMap: ${maps}`;
+    }
+    return `تنبيه KidGuard\nاسم الطفل: ${childName}\nالسبب: ${reason}\nالوقت: ${time}\nالموقع: ${coords}\nدقة GPS: ±${acc}م\nرابط الخريطة: ${maps}`;
   }
 
   public async sendEmail(recipient: string, subject: string, body: string, _mode?: EmailMode): Promise<boolean> {
@@ -90,12 +100,16 @@ export class EmailService {
   public async sendAlert(recipient: string, childName: string, reason: string, location: LocationPoint, _mode?: EmailMode): Promise<EmailDispatchResult> {
     const messageId = `email_${Date.now()}_${randomHex(8)}`;
     const body = this.createBody(childName, reason, location);
-    const subject = `🚨 KidGuard: خروج ${childName} من المنطقة الآمنة`;
+    const subject = pickLang(
+      `🚨 KidGuard: خروج ${childName} من المنطقة الآمنة`,
+      `🚨 KidGuard : sortie de ${childName} de la zone sûre`,
+      `🚨 KidGuard: ${childName} left the safe zone`
+    );
     const success = await this.sendEmail(recipient, subject, body);
     return this.remember({
       success, handedOff: success, delivered: false,
       messageId, recipient, body, timestamp: Date.now(), method: 'mailto',
-      ...(success ? {} : { error: 'تعذّر فتح تطبيق البريد' }),
+      ...(success ? {} : { error: 'Could not open the mail app' }),
     });
   }
 

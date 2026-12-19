@@ -1,6 +1,7 @@
 import { LocationPoint } from '../types';
 import { randomHex } from './SecurityUtils';
 import { hasNative, isNative, KidGuardShare } from './nativeBridge';
+import { localeFor, pickLang, readStoredLanguage } from './uiLanguage';
 
 export interface SmsDispatchResult {
   /**
@@ -45,17 +46,38 @@ export class SmsService {
     reason: string,
     location: LocationPoint
   ): string {
+    const lang = readStoredLanguage();
     const mapsLink = this.generateMapsUrl(location.latitude, location.longitude);
     const acc = Math.round(location.accuracy);
     const latStr = location.latitude.toFixed(6);
     const lngStr = location.longitude.toFixed(6);
-    const timeStr = new Date().toLocaleString('ar-DZ', {
+    const timeStr = new Date().toLocaleString(localeFor(lang), {
       hour: '2-digit',
       minute: '2-digit',
       day: '2-digit',
       month: '2-digit',
     });
 
+    if (lang === 'fr') {
+      return `🚨 [KidGuard DZ] Alerte position enfant
+Nom : ${childName}
+Motif : ${reason}
+⏰ Heure : ${timeStr}
+📍 Latitude : ${latStr}
+📍 Longitude : ${lngStr}
+🎯 Précision : ±${acc} m
+🔗 Carte : ${mapsLink}`;
+    }
+    if (lang === 'en') {
+      return `🚨 [KidGuard DZ] Child location alert
+Name: ${childName}
+Reason: ${reason}
+⏰ Time: ${timeStr}
+📍 Latitude: ${latStr}
+📍 Longitude: ${lngStr}
+🎯 Accuracy: ±${acc} m
+🔗 Map: ${mapsLink}`;
+    }
     return `🚨 [KidGuard DZ] تنبيه موقع الطفل
 الاسم: ${childName}
 السبب: ${reason}
@@ -151,7 +173,11 @@ export class SmsService {
       phoneNumber,
       body,
       timestamp: Date.now(),
-      error: 'تعذر فتح تطبيق الرسائل على هذا الجهاز',
+      error: pickLang(
+        'تعذر فتح تطبيق الرسائل على هذا الجهاز',
+        'Impossible d’ouvrir l’application de messagerie sur cet appareil',
+        'Could not open the messaging app on this device'
+      ),
       method: 'simulated',
     });
   }

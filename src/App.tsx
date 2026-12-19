@@ -35,6 +35,7 @@ import { ProtectionStateService } from './services/ProtectionStateService';
 import { ProtectionCenter } from './components/ProtectionCenter';
 import { migrateLegacyStorage, secureGet, secureSet } from './services/SecureStore';
 import { PolicyStore } from './services/PolicyStore';
+import { setCurrentLanguage } from './services/uiLanguage';
 import { isInternetBlockingSchedule } from './services/DecisionEngine';
 import { BlockEvent } from './types/protection';
 import {
@@ -123,6 +124,10 @@ export default function App() {
   });
 
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
+  // Inline ar/fr/en selector for strings that live outside the shared
+  // translations table (alerts, prompts, manual SOS reason).
+  const tr = (ar: string, fr: string, en: string) =>
+    lang === 'fr' ? fr : lang === 'en' ? en : ar;
   // Persist effects stay gated until secure hydration finishes, so launch
   // defaults can never overwrite stored role/lang/theme.
   const [prefsReady, setPrefsReady] = useState(false);
@@ -327,6 +332,12 @@ export default function App() {
     if (!prefsReady) return;
     void secureSet(THEME_KEY, theme).catch(() => undefined);
   }, [theme, prefsReady]);
+
+  // Service-layer text (SMS/email bodies, native alerts) is built outside
+  // React, so it needs the live language pushed to it synchronously.
+  useEffect(() => {
+    setCurrentLanguage(lang);
+  }, [lang]);
 
   const systemDark =
     typeof window !== 'undefined' &&
@@ -848,18 +859,31 @@ export default function App() {
   const handleSendManualSms = async () => {
     const phone = alertPolicy.parentPhone.trim();
     if (!phone) {
-      window.alert(lang === 'ar' ? 'أضف رقم الوالد أولاً من الإعدادات.' : 'Add the parent phone number first in Settings.');
+      window.alert(
+        tr(
+          'أضف رقم الوالد أولاً من الإعدادات.',
+          'Ajoutez d’abord le numéro du parent dans les paramètres.',
+          'Add the parent phone number first in Settings.'
+        )
+      );
       return;
     }
     const result = await SmsService.getInstance().sendAlertSms(
       phone,
       alertPolicy.childName,
-      'تنبيه يدوي من الطفل / Manual SOS',
+      tr(
+        'تنبيه يدوي من الطفل',
+        'Alerte manuelle de l’enfant',
+        'Manual alert from the child'
+      ),
       { ...location, timestamp: Date.now() },
       'CONFIRM'
     );
     if (!result.success) {
-      window.alert(result.error || (lang === 'ar' ? 'تعذر فتح تطبيق الرسائل.' : 'Could not open the SMS app.'));
+      window.alert(
+        result.error ||
+          tr('تعذر فتح تطبيق الرسائل.', 'Impossible d’ouvrir l’application SMS.', 'Could not open the SMS app.')
+      );
     }
   };
 

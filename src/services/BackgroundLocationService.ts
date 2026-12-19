@@ -9,6 +9,7 @@ import type { BackgroundGeolocationPlugin } from '@capacitor-community/backgroun
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { LocationPoint } from '../types';
 import { BatteryEngine } from './BatteryEngine';
+import { pickLang } from './uiLanguage';
 
 const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>(
   'BackgroundGeolocation'
@@ -112,10 +113,17 @@ export class BackgroundLocationService {
     try {
       const id = await BackgroundGeolocation.addWatcher(
         {
-          // Arabic notification text for Algeria users
-          backgroundTitle: 'كيدغارد – حماية الطفل نشطة',
-          backgroundMessage:
+          // The persistent notification must match the app language (ar/fr/en).
+          backgroundTitle: pickLang(
+            'كيدغارد – حماية الطفل نشطة',
+            'KidGuard – protection de l’enfant active',
+            'KidGuard – child protection active'
+          ),
+          backgroundMessage: pickLang(
             'جاري تتبع موقع الطفل في الخلفية لحماية سلامته. اضغط للعودة للتطبيق.',
+            'La position de l’enfant est suivie en arrière-plan pour sa sécurité. Touchez pour revenir à l’application.',
+            'The child’s location is tracked in the background for their safety. Tap to return to the app.'
+          ),
           requestPermissions: true,
           stale: false,
           distanceFilter,

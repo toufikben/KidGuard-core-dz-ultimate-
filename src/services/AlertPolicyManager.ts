@@ -4,6 +4,7 @@ import { EmailService } from './EmailService';
 import { AudioService } from './AudioService';
 import { randomHex } from './SecurityUtils';
 import { secureGet, secureSet } from './SecureStore';
+import { pickLang } from './uiLanguage';
 
 const ALERT_POLICY_KEY = 'kidguard_alert_policy';
 const BATTERY_ALERT_KEY = 'kidguard.battery.alert.v1';
@@ -200,13 +201,13 @@ export class AlertPolicyManager {
     const incidentId = this.activeIncidentId;
     const title = `[${assessment.riskLevel}] ${
       assessment.state === 'EMERGENCY'
-        ? 'تنبيه طوارئ قسوى!'
-        : 'تنبيه خروج من المنطقة الآمنة'
+        ? pickLang('تنبيه طوارئ قسوى!', 'Alerte d’urgence critique !', 'Critical emergency alert!')
+        : pickLang('تنبيه خروج من المنطقة الآمنة', 'Alerte : sortie de la zone sûre', 'Safe-zone exit alert')
     }`;
     const reason =
       assessment.riskFactors.length > 0
         ? assessment.riskFactors[0]
-        : 'خروج من المنطقة الآمنة';
+        : pickLang('خروج من المنطقة الآمنة', 'Sortie de la zone sûre', 'Left the safe zone');
     const message = `${this.config.childName}: ${reason}`;
 
     this.triggerVibration();

@@ -30,6 +30,7 @@ public class KidGuardForegroundService extends Service {
     public static final String ACTION_REFRESH = "com.kidguard.app.ACTION_REFRESH_NOTIFICATION";
 
     private static final long REFRESH_MS = 30_000L;
+    private static final String LANG_KEY = "kidguard_lang";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refreshTask = new Runnable() {
@@ -132,15 +133,62 @@ public class KidGuardForegroundService extends Service {
             vpnConsented = VpnService.prepare(this) == null;
         } catch (Throwable ignored) { }
 
-        String gateText = gate ? "حجب التطبيقات يعمل" : "حجب التطبيقات متوقف";
-        String webText = vpnRunning ? "فلترة المواقع مفعّلة"
-                : (vpnConsented ? "فلترة المواقع متوقفة" : "فلترة المواقع غير مفعّلة");
+        String gateText = gate
+                ? tr("حجب التطبيقات يعمل", "Le blocage d'applications est actif", "App blocking is on")
+                : tr("حجب التطبيقات متوقف", "Le blocage d'applications est arrêté", "App blocking is off");
+        String webText;
+        if (vpnRunning) {
+            webText = tr("فلترة المواقع مفعّلة", "Le filtrage web est actif", "Web filtering is on");
+        } else if (vpnConsented) {
+            webText = tr("فلترة المواقع متوقفة", "Le filtrage web est arrêté", "Web filtering is off");
+        } else {
+            webText = tr("فلترة المواقع غير مفعّلة", "Le filtrage web n'est pas activé", "Web filtering is not enabled");
+        }
 
-        if (!gate && !vpnRunning) return "الحماية متوقفة — افتح التطبيق لتفعيلها";
+        if (!gate && !vpnRunning) {
+            return tr("الحماية متوقفة — افتح التطبيق لتفعيلها",
+                    "Protection arrêtée — ouvrez l'application pour l'activer",
+                    "Protection is off — open the app to turn it on");
+        }
         // Only the gate may be off here (the both-off case returned above), so
         // do not claim "protection missing" while the tunnel carries web
         // filtering — say exactly which half is down.
         return gateText + " · " + webText;
+    }
+
+    /** The one place the user language is read for this service. */
+    private String userLang() {
+        try {
+            android.content.SharedPreferences secure = kidguardSecure();
+            if (secure != null) {
+                String v = secure.getString(LANG_KEY, null);
+                if ("ar".equals(v) || "fr".equals(v) || "en".equals(v)) return v;
+            }
+        } catch (Throwable ignored) { }
+        return "ar";
+    }
+
+    private String tr(String ar, String fr, String en) {
+        String l = userLang();
+        if ("fr".equals(l)) return fr;
+        if ("en".equals(l)) return en;
+        return ar;
+    }
+
+    /** Encrypted store shared with the web layer; null when unavailable. */
+    private android.content.SharedPreferences kidguardSecure() {
+        try {
+            androidx.security.crypto.MasterKey key =
+                    new androidx.security.crypto.MasterKey.Builder(this)
+                            .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM)
+                            .build();
+            return androidx.security.crypto.EncryptedSharedPreferences.create(
+                    this, "kidguard_secure", key,
+                    androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private void showNotification() {
@@ -156,18 +204,32 @@ public class KidGuardForegroundService extends Service {
         boolean gate = KidGuardWatchPlugin.accessibilityEnabled(this);
         boolean healthy = gate && KidGuardVpnService.isRunning();
 
+        String body = statusLine();
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(healthy ? android.R.drawable.ic_lock_lock
                         : android.R.drawable.ic_dialog_alert)
-                .setContentTitle(healthy ? "KidGuard يحمي هذا الجهاز" : "KidGuard — الحماية ناقصة")
-                .setContentText(statusLine())
+                .setContentTitle(healthy
+                        ? tr("KidGuard يحمي هذا الجهاز",
+                             "KidGuard protège cet appareil",
+                             "KidGuard protects this device")
+                        : tr("KidGuard — الحماية ناقصة",
+                             "KidGuard — protection incomplète",
+                             "KidGuard — protection incomplete"))
+                .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle()
-                        .bigText(statusLine()
-                                + "\nالموقع: يُستخدم لتنبيهات المناطق الآمنة فقط."
-                                + "\nزر «إيقاف الحماية» يوقف المراقبة وفلترة المواقع؛ حجب التطبيقات يُعطَّل من إعدادات إمكانية الوصول في النظام."
-                                + "\nلا تُقرأ الشاشة ولا تُرسل بيانات التصفّح."))
+                        .bigText(body
+                                + "\n" + tr("الموقع: يُستخدم لتنبيهات المناطق الآمنة فقط.",
+                                            "Localisation : utilisée uniquement pour les alertes de zones sûres.",
+                                            "Location: used only for safe-zone alerts.")
+                                + "\n" + tr("زر «إيقاف الحماية» يوقف المراقبة وفلترة المواقع؛ حجب التطبيقات يُعطَّل من إعدادات إمكانية الوصول في النظام.",
+                                            "Le bouton « Arrêter la protection » coupe la surveillance et le filtrage web ; le blocage d'applications se désactive dans les réglages d'accessibilité du système.",
+                                            "The \u201cStop protection\u201d button stops monitoring and web filtering; app blocking is turned off in the system accessibility settings.")
+                                + "\n" + tr("لا تُقرأ الشاشة ولا تُرسل بيانات التصفّح.",
+                                            "L'écran n'est pas lu et aucune donnée de navigation n'est envoyée.",
+                                            "The screen is not read and no browsing data is sent.")))
                 .setContentIntent(openPi)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف الحماية", stopPi)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel,
+                        tr("إيقاف الحماية", "Arrêter la protection", "Stop protection"), stopPi)
                 .setOngoing(true)
                 .setShowWhen(false)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -184,13 +246,23 @@ public class KidGuardForegroundService extends Service {
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "حماية KidGuard المستمرة",
-                    NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("إشعار دائم يُظهر أن KidGuard يحمي الجهاز. لا يمكن إخفاؤه.");
-            ch.setShowBadge(false);
             NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) manager.createNotificationChannel(ch);
+            if (manager == null) return;
+            // Channel name/description are fixed at first creation and cannot be
+            // rewritten on an installed build, so create once with the current
+            // language and never fight the user's stored channel settings.
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return;
+            NotificationChannel ch = new NotificationChannel(
+                    CHANNEL_ID,
+                    tr("حماية KidGuard المستمرة",
+                       "Protection KidGuard continue",
+                       "KidGuard continuous protection"),
+                    NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription(tr("إشعار دائم يُظهر أن KidGuard يحمي الجهاز. لا يمكن إخفاؤه.",
+                                 "Notification permanente indiquant que KidGuard protège l'appareil. Elle ne peut pas être masquée.",
+                                 "Permanent notice showing that KidGuard protects the device. It cannot be hidden."));
+            ch.setShowBadge(false);
+            manager.createNotificationChannel(ch);
         }
     }
 }
