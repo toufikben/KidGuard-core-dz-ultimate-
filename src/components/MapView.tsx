@@ -94,7 +94,7 @@ export const MapView: React.FC<MapViewProps> = ({
       const map = L.map(mapContainerRef.current, {
         center: [initLat, initLng],
         zoom: 16,
-        zoomControl: true,
+        zoomControl: false,
       });
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -154,7 +154,7 @@ export const MapView: React.FC<MapViewProps> = ({
       const pulseBg = isViolated ? 'rgba(239, 68, 68, 0.45)' : 'rgba(16, 185, 129, 0.45)';
 
       const childPinHtml = `
-        <div style="position: relative; width: 68px; height: 72px; display: flex; flex-direction: column; align-items: center; cursor: grab;">
+        <div style="position: relative; width: 68px; height: 72px; display: flex; flex-direction: column; align-items: center; cursor: pointer;">
           <div style="position: absolute; bottom: -2px; width: 48px; height: 18px; border-radius: 50%; background: ${pulseBg}; animation: ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite; z-index: 1;"></div>
           <div style="position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center;">
             <div style="background: ${pinBg}; color: white; border: 2px solid #ffffff; box-shadow: 0 4px 14px rgba(0,0,0,0.5); padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 900; white-space: nowrap; font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; gap: 4px; line-height: 1;">
@@ -194,29 +194,43 @@ export const MapView: React.FC<MapViewProps> = ({
 
       const speedKmH = location?.speed ? Math.round(location.speed * 3.6) : 0;
 
+      const statusLabel = isViolated
+        ? lang === 'ar' ? 'خارج المنطقة' : lang === 'fr' ? 'Hors zone' : 'Outside zone'
+        : lang === 'ar' ? 'داخل المنطقة الآمنة' : lang === 'fr' ? 'Dans la zone sûre' : 'Inside safe zone';
+      const labelLocation = lang === 'ar' ? 'الموقع' : lang === 'fr' ? 'Position' : 'Location';
+      const labelAccuracy = lang === 'ar' ? 'دقة GPS' : lang === 'fr' ? 'Précision GPS' : 'GPS accuracy';
+      const labelSpeed = lang === 'ar' ? 'السرعة' : lang === 'fr' ? 'Vitesse' : 'Speed';
+      const unitMeters = lang === 'ar' ? 'متر' : lang === 'fr' ? 'm' : 'm';
+      const unitKmh = lang === 'ar' ? 'كم/س' : 'km/h';
+      const isRtl = lang === 'ar';
+
       const popupHtml = `
-        <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: right; direction: rtl; padding: 6px; min-width: 210px; box-sizing: border-box;">
+        <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: ${isRtl ? 'right' : 'left'}; direction: ${isRtl ? 'rtl' : 'ltr'}; padding: 6px; min-width: 210px; box-sizing: border-box;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-bottom: 8px;">
             <strong style="font-size: 14px; color: #0f172a; line-height: 1.3;">🚸 ${childName}</strong>
             <span style="font-size: 10px; padding: 3px 8px; border-radius: 8px; background: ${isViolated ? '#fee2e2' : '#d1fae5'}; color: ${isViolated ? '#991b1b' : '#065f46'}; font-weight: 800; white-space: nowrap;">
-              ${isViolated ? 'خارج المنطقة' : 'داخل المنطقة الآمنة'}
+              ${statusLabel}
             </span>
           </div>
           <div style="font-size: 12px; color: #334155; line-height: 1.6;">
             <div style="display: flex; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
-              <span style="color: #64748b;">📍 الموقع:</span>
+              <span style="color: #64748b;">📍 ${labelLocation}:</span>
               <strong style="font-family: monospace; direction: ltr;">${childLat.toFixed(5)}, ${childLng.toFixed(5)}</strong>
             </div>
             <div style="display: flex; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
-              <span style="color: #64748b;">🎯 دقة GPS:</span>
-              <strong>±${Math.round(childAccuracy)} متر</strong>
+              <span style="color: #64748b;">🎯 ${labelAccuracy}:</span>
+              <strong>±${Math.round(childAccuracy)} ${unitMeters}</strong>
             </div>
             <div style="display: flex; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
-              <span style="color: #64748b;">⚡ السرعة:</span>
-              <strong>${speedKmH} كم/س</strong>
+              <span style="color: #64748b;">⚡ ${labelSpeed}:</span>
+              <strong>${speedKmH} ${unitKmh}</strong>
             </div>
             <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 11px; color: #0284c7; line-height: 1.4;">
-              💡 يمكنك سحب هذا الدبوس بالماوس أو الإصبع لنقل مكان الطفل.
+              ${lang === 'ar'
+                ? 'المسافة محسوبة من آخر قراءة GPS موثوقة.'
+                : lang === 'fr'
+                ? 'Distance calculée depuis la dernière position GPS fiable.'
+                : 'Distance is measured from the last reliable GPS fix.'}
             </div>
           </div>
         </div>
@@ -303,12 +317,22 @@ export const MapView: React.FC<MapViewProps> = ({
           icon: zoneIcon,
         }).addTo(map);
 
+        const zoneRtl = lang === 'ar';
+        const zoneTitleLabel = lang === 'ar' ? 'المنطقة الآمنة' : lang === 'fr' ? 'Zone sûre' : 'Safe zone';
+        const zoneRadiusLabel = lang === 'ar' ? 'نصف القطر' : lang === 'fr' ? 'Rayon' : 'Radius';
+        const zoneInsideLabel = lang === 'ar' ? 'الطفل متواجد بالداخل' : lang === 'fr' ? "L'enfant est à l'intérieur" : 'Child is inside';
+        const zoneOutsideLabel = lang === 'ar'
+          ? `الطفل يبعد ${dist} متر عن المركز`
+          : lang === 'fr'
+          ? `L'enfant est à ${dist} m du centre`
+          : `Child is ${dist} m from center`;
+
         zoneMarker.bindPopup(`
-          <div style="font-family: system-ui, sans-serif; text-align: right; direction: rtl; padding: 2px;">
-            <strong style="color: #047857;">🏰 المنطقة الآمنة: ${zone.name}</strong><br/>
-            <span style="font-size: 11px; color: #475569;">نصف القطر: ${zRadius} متر</span><br/>
+          <div style="font-family: system-ui, sans-serif; text-align: ${zoneRtl ? 'right' : 'left'}; direction: ${zoneRtl ? 'rtl' : 'ltr'}; padding: 2px;">
+            <strong style="color: #047857;">🏰 ${zoneTitleLabel}: ${zone.name}</strong><br/>
+            <span style="font-size: 11px; color: #475569;">${zoneRadiusLabel}: ${zRadius} ${lang === 'ar' ? 'متر' : 'm'}</span><br/>
             <span style="font-size: 10px; color: #059669; font-weight: 600;">
-              ${dist <= zRadius ? 'الطفل متواجد بالداخل' : `الطفل يبعد ${dist} متر عن المركز`}
+              ${dist <= zRadius ? zoneInsideLabel : zoneOutsideLabel}
             </span>
           </div>
         `);
@@ -367,6 +391,12 @@ export const MapView: React.FC<MapViewProps> = ({
         } else {
           historyPolylineRef.current.setLatLngs(latLngs);
         }
+      } else if (historyPolylineRef.current) {
+        // Stale trail must disappear instead of showing a path we no longer have.
+        if (map.hasLayer(historyPolylineRef.current)) {
+          map.removeLayer(historyPolylineRef.current);
+        }
+        historyPolylineRef.current = null;
       }
 
       // Auto-Follow child only if explicitly enabled by parent
@@ -379,7 +409,7 @@ export const MapView: React.FC<MapViewProps> = ({
     } catch (err) {
       console.warn('Leaflet map update caught transient error:', err);
     }
-  }, [location, safeZones, kidState, childName, locationHistory, isAutoFollow]);
+  }, [location, safeZones, kidState, childName, locationHistory, isAutoFollow, lang]);
 
   const handleRecenterOnChild = () => {
     if (mapRef.current) {
@@ -561,8 +591,8 @@ export const MapView: React.FC<MapViewProps> = ({
         )}
       </div>
 
-      {/* Floating Coordinates Status Bar */}
-      <div className="absolute bottom-3 right-3 rtl:right-auto rtl:left-3 z-10 bg-slate-900/90 backdrop-blur-md text-white px-3 py-1.5 rounded-xl border border-slate-700/50 shadow-lg text-[11px]">
+      {/* Floating Coordinates Status Bar (bottom-left: Leaflet attribution owns bottom-right) */}
+      <div className="absolute bottom-3 left-3 rtl:left-3 z-10 bg-slate-900/90 backdrop-blur-md text-white px-3 py-1.5 rounded-xl border border-slate-700/50 shadow-lg text-[11px]">
         <div className="flex items-center gap-1.5 font-mono">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
           <span>GPS: {safeLat(location?.latitude).toFixed(4)}, {safeLng(location?.longitude).toFixed(4)}</span>
