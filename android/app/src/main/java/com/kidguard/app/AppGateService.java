@@ -44,6 +44,7 @@ public class AppGateService extends AccessibilityService {
     private static final String PREFS = "kidguard_secure";
     private static final String POLICY_KEY = "kidguard.policy.v1";
     private static final String REQUESTS_KEY = "kidguard.bonus.requests.v1";
+    private static final String LANG_KEY = "kidguard_lang";
     private static final long DEDUP_MS = 400L;
 
     // Block-screen copy, mirrored from BlockActivity (single source of the
@@ -67,6 +68,38 @@ public class AppGateService extends AccessibilityService {
             "يمكنك طلب وقت إضافي من والدك الآن.",
             "سيعود التطبيق للعمل تلقائياً بعد انتهاء الجدول.",
             "اطلب من والدك تجديد الصلاحية من مركز الحماية."
+    };
+    private static final String[] LABELS_EN = {
+            "This app is not allowed by your parent",
+            "Your parent blocked this app",
+            "Outside this app's allowed hours",
+            "Today's time allowance for this app is used up",
+            "Protection schedule is active now (sleep/school)",
+            "Protection settings expired — your parent must renew them"
+    };
+    private static final String[] HINTS_EN = {
+            "Ask your parent to allow it from the protection centre.",
+            "Ask your parent to unblock it from the protection centre.",
+            "Come back during the allowed hours, or ask your parent to change them.",
+            "You can ask your parent for extra time right now.",
+            "The app will work again automatically when the schedule ends.",
+            "Ask your parent to renew the settings from the protection centre."
+    };
+    private static final String[] LABELS_FR = {
+            "Cette application n'est pas autorisée par votre parent",
+            "Votre parent a bloqué cette application",
+            "En dehors des horaires autorisés de cette application",
+            "Le temps autorisé aujourd'hui pour cette application est épuisé",
+            "La plage de protection est active (sommeil/école)",
+            "Les réglages de protection ont expiré — votre parent doit les renouveler"
+    };
+    private static final String[] HINTS_FR = {
+            "Demandez à votre parent de l'autoriser depuis le centre de protection.",
+            "Demandez à votre parent de la débloquer depuis le centre de protection.",
+            "Revenez pendant les horaires autorisés, ou demandez à votre parent de les modifier.",
+            "Vous pouvez demander du temps supplémentaire à votre parent maintenant.",
+            "L'application refonctionnera automatiquement à la fin de la plage.",
+            "Demandez à votre parent de renouveler les réglages depuis le centre de protection."
     };
 
     private SharedPreferences prefs;
@@ -279,6 +312,8 @@ public class AppGateService extends AccessibilityService {
             }
 
             if (rule != null && !matchesWindows(rule.optJSONArray("windows"), nowMs)) {
+                // The rule's windows narrow when it applies, for both modes:
+                // outside them the app is not available.
                 return "OUTSIDE_WINDOW";
             }
             // Daily limit comes from aggregate foreground time (UsageStats).
@@ -479,13 +514,31 @@ public class AppGateService extends AccessibilityService {
             start.set(java.util.Calendar.MINUTE, 0);
             start.set(java.util.Calendar.SECOND, 0);
             start.set(java.util.Calendar.MILLISECOND, 0);
+            long dayStart = start.getTimeInMillis();
             java.util.List<UsageStats> stats = usm.queryUsageStats(
                     UsageStatsManager.INTERVAL_DAILY,
-                    start.getTimeInMillis(),
+                    dayStart,
                     System.currentTimeMillis());
             if (stats == null) return 0;
             for (UsageStats s : stats) {
-                if (pkg.equals(s.getPackageName())) return s.getTotalTimeInForeground() / 60_000L;
+                if (!pkg.equals(s.getPackageName())) continue;
+                long ms = s.getTotalTimeInForeground();
+                // INTERVAL_DAILY hands back one bucket per package that can span
+                // several days. Counting it whole made the gate fire
+                // LIMIT_REACHED while the dashboard still showed time left, so
+                // clip to today exactly like KidGuardUsagePlugin does.
+                long first = s.getFirstTimeStamp();
+                long last = s.getLastTimeStamp();
+                if (last > 0 && first > 0) {
+                    long span = last - first;
+                    if (span > 0) {
+                        long begin = Math.max(first, dayStart);
+                        long overlap = Math.max(0L,
+                                Math.min(last, System.currentTimeMillis()) - begin);
+                        ms = (long) (ms * (overlap / (double) span));
+                    }
+                }
+                return ms / 60_000L;
             }
         } catch (Throwable ignored) { }
         return 0;
@@ -542,6 +595,39 @@ public class AppGateService extends AccessibilityService {
         return 1;
     }
 
+    /** Block-screen language = the language the parent chose in KidGuard
+     *  (kidguard_lang). The child must read the reason in their own tongue. */
+    private String currentLang() {
+        try {
+            if (prefs != null) {
+                String v = prefs.getString(LANG_KEY, null);
+                if ("ar".equals(v) || "fr".equals(v) || "en".equals(v)) return v;
+            }
+        } catch (Exception ignored) { }
+        return "ar";
+    }
+
+    private String reasonLabel(int idx) {
+        String l = currentLang();
+        if ("fr".equals(l)) return LABELS_FR[idx];
+        if ("en".equals(l)) return LABELS_EN[idx];
+        return LABELS_AR[idx];
+    }
+
+    private String hintLabel(int idx) {
+        String l = currentLang();
+        if ("fr".equals(l)) return HINTS_FR[idx];
+        if ("en".equals(l)) return HINTS_EN[idx];
+        return HINTS_AR[idx];
+    }
+
+    private String tr(String ar, String fr, String en) {
+        String l = currentLang();
+        if ("fr".equals(l)) return fr;
+        if ("en".equals(l)) return en;
+        return ar;
+    }
+
     private String resolveLabel(String p) {
         try {
             return String.valueOf(getPackageManager().getApplicationLabel(
@@ -590,6 +676,10 @@ public class AppGateService extends AccessibilityService {
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(Color.rgb(2, 6, 23));
         root.setPadding(28 * dp, 40 * dp, 28 * dp, 32 * dp);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            root.setLayoutDirection("ar".equals(currentLang())
+                    ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        }
 
         LinearLayout tile = new LinearLayout(winCtx);
         tile.setGravity(Gravity.CENTER);
@@ -610,7 +700,9 @@ public class AppGateService extends AccessibilityService {
         } catch (Exception ignored) { }
         root.addView(tile);
 
-        TextView title = overlayText(winCtx, "هذا التطبيق غير متاح الآن", 22, Color.rgb(248, 250, 252), true);
+        TextView title = overlayText(winCtx, tr("هذا التطبيق غير متاح الآن",
+                "Cette application n'est pas disponible",
+                "This app is not available right now"), 22, Color.rgb(248, 250, 252), true);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         titleLp.topMargin = 22 * dp;
@@ -619,7 +711,7 @@ public class AppGateService extends AccessibilityService {
 
         root.addView(overlayText(winCtx, resolveLabel(pkg), 17, Color.rgb(96, 165, 250), true));
 
-        TextView chip = overlayText(winCtx, LABELS_AR[reasonIdx], 13, Color.rgb(253, 230, 138), false);
+        TextView chip = overlayText(winCtx, reasonLabel(reasonIdx), 13, Color.rgb(253, 230, 138), false);
         GradientDrawable chipBg = new GradientDrawable();
         chipBg.setColor(Color.rgb(69, 26, 3));
         chipBg.setCornerRadius(20 * dp);
@@ -631,7 +723,7 @@ public class AppGateService extends AccessibilityService {
         chip.setLayoutParams(chipLp);
         root.addView(chip);
 
-        TextView hint = overlayText(winCtx, HINTS_AR[reasonIdx], 13, Color.rgb(148, 163, 184), false);
+        TextView hint = overlayText(winCtx, hintLabel(reasonIdx), 13, Color.rgb(148, 163, 184), false);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         hintLp.topMargin = 18 * dp;
@@ -640,7 +732,9 @@ public class AppGateService extends AccessibilityService {
 
         if ("LIMIT_REACHED".equals(REASONS[reasonIdx])) {
             Button ask = new Button(winCtx);
-            ask.setText("طلب وقت إضافي من الوالد");
+            ask.setText(tr("طلب وقت إضافي من الوالد",
+                    "Demander du temps supplémentaire",
+                    "Ask parent for extra time"));
             ask.setAllCaps(false);
             ask.setTextSize(15);
             ask.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -653,14 +747,18 @@ public class AppGateService extends AccessibilityService {
             ask.setOnClickListener(v -> {
                 if (requestExtraTimeOverlay(pkg)) {
                     try {
-                        Toast.makeText(this, "أُرسل الطلب. سيظهر لوالدك في مركز الحماية.",
+                        Toast.makeText(this, tr("أُرسل الطلب. سيظهر لوالدك في مركز الحماية.",
+                                        "Demande envoyée. Votre parent la verra dans le centre de protection.",
+                                        "Request sent. Your parent will see it in the protection centre."),
                                 Toast.LENGTH_LONG).show();
                     } catch (Throwable ignored) { }
                     ask.setEnabled(false);
-                    ask.setText("تم إرسال الطلب");
+                    ask.setText(tr("تم إرسال الطلب", "Demande envoyée", "Request sent"));
                 } else {
                     try {
-                        Toast.makeText(this, "تعذّر إرسال الطلب. حاول مرة أخرى.",
+                        Toast.makeText(this, tr("تعذّر إرسال الطلب. حاول مرة أخرى.",
+                                        "Envoi impossible. Réessayez.",
+                                        "Could not send the request. Try again."),
                                 Toast.LENGTH_SHORT).show();
                     } catch (Throwable ignored) { }
                 }
@@ -673,7 +771,9 @@ public class AppGateService extends AccessibilityService {
         }
 
         TextView disclosure = overlayText(winCtx,
-                "KidGuard يحمي هذا الجهاز بموافقة والدك، ويظهر دائماً في الإشعارات.",
+                tr("KidGuard يحمي هذا الجهاز بموافقة والدك، ويظهر دائماً في الإشعارات.",
+                        "KidGuard protège cet appareil avec l'accord de votre parent et reste toujours visible dans les notifications.",
+                        "KidGuard protects this device with your parent's consent and is always visible in the notifications."),
                 11, Color.rgb(100, 116, 139), false);
         LinearLayout.LayoutParams discLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -682,7 +782,9 @@ public class AppGateService extends AccessibilityService {
         root.addView(disclosure);
 
         Button home = new Button(winCtx);
-        home.setText("العودة إلى الشاشة الرئيسية");
+        home.setText(tr("العودة إلى الشاشة الرئيسية",
+                "Retour à l'écran d'accueil",
+                "Back to home screen"));
         home.setAllCaps(false);
         home.setTextSize(15);
         home.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);

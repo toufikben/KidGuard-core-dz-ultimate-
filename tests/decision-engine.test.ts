@@ -295,4 +295,49 @@ console.log('DecisionEngine tests');
   assert.equal(eng(p, MON).evaluate('com.android.settings').kind, 'ALLOW', 'core apps stay allowed regardless');
 }
 
-console.log('All 23 DecisionEngine tests passed.');
+// A rule's windows narrow every mode, not just ALLOWLIST. A blocked app is
+// blocked wherever it is (its own window never re-opens it), and an allowed app
+// outside its window reports OUTSIDE_WINDOW - the same reason the native gate
+// emits, which is what the block screen explains to the child.
+{
+  const noonWindow: TimeWindow = {
+    startMinuteOfDay: 8 * 60, endMinuteOfDay: 12 * 60, daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+  };
+  const blockedRule = policy({
+    apps: [{
+      packageName: 'com.game.timed', label: 'Timed', blocked: true, windows: [noonWindow],
+      bonusMinutesToday: 0, category: 'GAME', addedAt: 0,
+    }],
+  });
+  const after = eng(blockedRule, new Date(2026, 10, 23, 13, 0)).evaluate('com.game.timed');
+  assert.equal(after.kind, 'BLOCK', 'a blocked app with an ended window stays blocked');
+  if (after.kind === 'BLOCK') {
+    assert.equal(after.reason, 'BLOCKED_BY_PARENT', 'the block stays the parent rule, not a window excuse');
+  }
+  const inside = eng(blockedRule, new Date(2026, 10, 23, 9, 0)).evaluate('com.game.timed');
+  assert.equal(inside.kind, 'BLOCK', 'being inside its window never unblocks a blocked app');
+  assert.equal(
+    eng(blockedRule, new Date(2026, 10, 23, 13, 0)).evaluate('com.other.app').kind,
+    'ALLOW',
+    'a window on one rule must not touch other apps'
+  );
+
+  const allowRule = policy({
+    apps: [{
+      packageName: 'com.game.allowed', label: 'Allowed', blocked: false, windows: [noonWindow],
+      bonusMinutesToday: 0, category: 'GAME', addedAt: 0,
+    }],
+  });
+  const late = eng(allowRule, new Date(2026, 10, 23, 13, 0)).evaluate('com.game.allowed');
+  assert.equal(late.kind, 'BLOCK', 'an allow rule must not extend past its window');
+  if (late.kind === 'BLOCK') {
+    assert.equal(late.reason, 'OUTSIDE_WINDOW', 'an allowed app outside its hours reports the window');
+  }
+  assert.equal(
+    eng(allowRule, new Date(2026, 10, 23, 9, 0)).evaluate('com.game.allowed').kind,
+    'ALLOW',
+    'an allow rule is exactly ALLOW inside its window'
+  );
+}
+
+console.log('All 24 DecisionEngine tests passed.');

@@ -36,6 +36,7 @@ public class BlockActivity extends Activity {
 
     static final String REQUESTS_KEY = "kidguard.bonus.requests.v1";
     static final String PREFS = "kidguard_secure";
+    private static final String LANG_KEY = "kidguard_lang";
 
     private static final String[] REASONS = {
             "NOT_ALLOWED", "BLOCKED_BY_PARENT", "OUTSIDE_WINDOW",
@@ -57,9 +58,42 @@ public class BlockActivity extends Activity {
             "سيعود التطبيق للعمل تلقائياً بعد انتهاء الجدول.",
             "اطلب من والدك تجديد الصلاحية من مركز الحماية."
     };
+    private static final String[] LABELS_EN = {
+            "This app is not allowed by your parent",
+            "Your parent blocked this app",
+            "Outside this app's allowed hours",
+            "Today's time allowance for this app is used up",
+            "Protection schedule is active now (sleep/school)",
+            "Protection settings expired — your parent must renew them"
+    };
+    private static final String[] HINTS_EN = {
+            "Ask your parent to allow it from the protection centre.",
+            "Ask your parent to unblock it from the protection centre.",
+            "Come back during the allowed hours, or ask your parent to change them.",
+            "You can ask your parent for extra time right now.",
+            "The app will work again automatically when the schedule ends.",
+            "Ask your parent to renew the settings from the protection centre."
+    };
+    private static final String[] LABELS_FR = {
+            "Cette application n'est pas autorisée par votre parent",
+            "Votre parent a bloqué cette application",
+            "En dehors des horaires autorisés de cette application",
+            "Le temps autorisé aujourd'hui pour cette application est épuisé",
+            "La plage de protection est active (sommeil/école)",
+            "Les réglages de protection ont expiré — votre parent doit les renouveler"
+    };
+    private static final String[] HINTS_FR = {
+            "Demandez à votre parent de l'autoriser depuis le centre de protection.",
+            "Demandez à votre parent de la débloquer depuis le centre de protection.",
+            "Revenez pendant les horaires autorisés, ou demandez à votre parent de les modifier.",
+            "Vous pouvez demander du temps supplémentaire à votre parent maintenant.",
+            "L'application refonctionnera automatiquement à la fin de la plage.",
+            "Demandez à votre parent de renouveler les réglages depuis le centre de protection."
+    };
 
     private String pkg = "";
     private int reasonIdx = 1;
+    private String lang = "ar";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,6 +107,7 @@ public class BlockActivity extends Activity {
         String reason = getIntent().getStringExtra("reason") != null
                 ? getIntent().getStringExtra("reason") : "BLOCKED_BY_PARENT";
         reasonIdx = reasonIndex(reason);
+        lang = readLang();
         String label = resolveLabel(pkg);
 
         int dp = (int) getResources().getDisplayMetrics().density;
@@ -82,6 +117,11 @@ public class BlockActivity extends Activity {
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(Color.rgb(2, 6, 23));
         root.setPadding(28 * dp, 40 * dp, 28 * dp, 32 * dp);
+        // RTL locales must lay the Arabic block screen out right-to-left.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            root.setLayoutDirection("ar".equals(lang)
+                    ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
@@ -115,7 +155,9 @@ public class BlockActivity extends Activity {
         root.addView(tile);
 
         TextView title = new TextView(this);
-        title.setText("هذا التطبيق غير متاح الآن");
+        title.setText(tr("هذا التطبيق غير متاح الآن",
+                "Cette application n'est pas disponible",
+                "This app is not available right now"));
         title.setTextColor(Color.rgb(248, 250, 252));
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -158,7 +200,9 @@ public class BlockActivity extends Activity {
         // Only a daily-limit block can be solved with more time.
         if ("LIMIT_REACHED".equals(REASONS[reasonIdx])) {
             Button ask = new Button(this);
-            ask.setText("طلب وقت إضافي من الوالد");
+            ask.setText(tr("طلب وقت إضافي من الوالد",
+                    "Demander du temps supplémentaire",
+                    "Ask parent for extra time"));
             ask.setAllCaps(false);
             ask.setTextSize(15);
             ask.setTypeface(Typeface.DEFAULT_BOLD);
@@ -170,12 +214,16 @@ public class BlockActivity extends Activity {
             ask.setMinHeight(52 * dp);
             ask.setOnClickListener(v -> {
                 if (requestExtraTime()) {
-                    Toast.makeText(this, "أُرسل الطلب. سيظهر لوالدك في مركز الحماية.",
+                    Toast.makeText(this, tr("أُرسل الطلب. سيظهر لوالدك في مركز الحماية.",
+                                    "Demande envoyée. Votre parent la verra dans le centre de protection.",
+                                    "Request sent. Your parent will see it in the protection centre."),
                             Toast.LENGTH_LONG).show();
                     ask.setEnabled(false);
-                    ask.setText("تم إرسال الطلب");
+                    ask.setText(tr("تم إرسال الطلب", "Demande envoyée", "Request sent"));
                 } else {
-                    Toast.makeText(this, "تعذّر إرسال الطلب. حاول مرة أخرى.",
+                    Toast.makeText(this, tr("تعذّر إرسال الطلب. حاول مرة أخرى.",
+                                    "Envoi impossible. Réessayez.",
+                                    "Could not send the request. Try again."),
                             Toast.LENGTH_SHORT).show();
                 }
             });
@@ -186,7 +234,9 @@ public class BlockActivity extends Activity {
         }
 
         TextView disclosure = new TextView(this);
-        disclosure.setText("KidGuard يحمي هذا الجهاز بموافقة والدك، ويظهر دائماً في الإشعارات.");
+        disclosure.setText(tr("KidGuard يحمي هذا الجهاز بموافقة والدك، ويظهر دائماً في الإشعارات.",
+                "KidGuard protège cet appareil avec l'accord de votre parent et reste toujours visible dans les notifications.",
+                "KidGuard protects this device with your parent's consent and is always visible in the notifications."));
         disclosure.setTextColor(Color.rgb(100, 116, 139));
         disclosure.setTextSize(11);
         disclosure.setGravity(Gravity.CENTER);
@@ -195,7 +245,9 @@ public class BlockActivity extends Activity {
         root.addView(disclosure);
 
         Button home = new Button(this);
-        home.setText("العودة إلى الشاشة الرئيسية");
+        home.setText(tr("العودة إلى الشاشة الرئيسية",
+                "Retour à l'écran d'accueil",
+                "Back to home screen"));
         home.setAllCaps(false);
         home.setTextSize(15);
         home.setTypeface(Typeface.DEFAULT_BOLD);
@@ -275,11 +327,37 @@ public class BlockActivity extends Activity {
     }
 
     private String reasonLabel() {
-        return LABELS_AR[Math.max(0, Math.min(reasonIdx, LABELS_AR.length - 1))];
+        int i = Math.max(0, Math.min(reasonIdx, LABELS_AR.length - 1));
+        if ("fr".equals(lang)) return LABELS_FR[i];
+        if ("en".equals(lang)) return LABELS_EN[i];
+        return LABELS_AR[i];
     }
 
     private String hintLabel() {
-        return HINTS_AR[Math.max(0, Math.min(reasonIdx, HINTS_AR.length - 1))];
+        int i = Math.max(0, Math.min(reasonIdx, HINTS_AR.length - 1));
+        if ("fr".equals(lang)) return HINTS_FR[i];
+        if ("en".equals(lang)) return HINTS_EN[i];
+        return HINTS_AR[i];
+    }
+
+    private String tr(String ar, String fr, String en) {
+        if ("fr".equals(lang)) return fr;
+        if ("en".equals(lang)) return en;
+        return ar;
+    }
+
+    /** Block-screen language = the language the parent set in KidGuard. */
+    private String readLang() {
+        try {
+            MasterKey key = new MasterKey.Builder(this)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+            SharedPreferences p = EncryptedSharedPreferences.create(this, PREFS, key,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            String v = p.getString(LANG_KEY, null);
+            if ("ar".equals(v) || "fr".equals(v) || "en".equals(v)) return v;
+        } catch (Throwable ignored) { }
+        return "ar";
     }
 
     private String resolveLabel(String p) {
