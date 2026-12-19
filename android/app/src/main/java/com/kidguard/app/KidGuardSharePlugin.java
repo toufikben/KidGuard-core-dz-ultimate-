@@ -65,6 +65,40 @@ public class KidGuardSharePlugin extends Plugin {
         }
     }
 
+    /**
+     * Opens an external URI (sms:, mailto:, tel:) and reports whether a handler
+     * actually exists. A WebView anchor click resolves to nothing when no app
+     * handles the scheme, yet the old code returned success and the UI told the
+     * parent the composer had opened.
+     */
+    @PluginMethod
+    public void openUri(PluginCall call) {
+        String uri = call.getString("uri");
+        JSObject out = new JSObject();
+        if (uri == null || uri.trim().isEmpty()) {
+            out.put("opened", false);
+            call.resolve(out);
+            return;
+        }
+        try {
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
+            view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            android.content.pm.ResolveInfo ri = getContext().getPackageManager()
+                    .resolveActivity(view, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri == null) {
+                out.put("opened", false);
+                call.resolve(out);
+                return;
+            }
+            getContext().startActivity(view);
+            out.put("opened", true);
+            call.resolve(out);
+        } catch (Exception e) {
+            out.put("opened", false);
+            call.resolve(out);
+        }
+    }
+
     private Uri writeExport(String filename, String text) throws Exception {
         // file_paths.xml exposes only cache/exports/, so the name is reduced to
         // a basename to prevent path traversal into other cache directories.

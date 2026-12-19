@@ -1,5 +1,6 @@
 import { LocationPoint } from '../types';
 import { randomHex } from './SecurityUtils';
+import { hasNative, isNative, KidGuardShare } from './nativeBridge';
 
 /**
  * Local-only email hand-off. The app never sends mail itself: it opens the
@@ -49,6 +50,19 @@ export class EmailService {
     const to = recipient.trim();
     if (!to) return false;
     const href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+    // On device, resolve the scheme natively first: a WebView anchor click on
+    // `mailto:` quietly does nothing when no mail client is installed, which
+    // used to surface as a false "composer opened" confirmation.
+    if (isNative() && hasNative('KidGuardShare')) {
+      try {
+        const { opened } = await KidGuardShare.openUri({ uri: href });
+        return opened;
+      } catch (err) {
+        console.warn('[EmailService] native mail handoff failed', err);
+      }
+    }
+
     try {
       // An anchor click hands the intent to the system mail client; assigning
       // window.location.href would navigate the Capacitor WebView itself and

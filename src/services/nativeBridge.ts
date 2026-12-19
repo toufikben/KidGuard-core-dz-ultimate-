@@ -75,6 +75,7 @@ export interface KidGuardBillingPlugin {
 
 export interface KidGuardSharePlugin {
   shareText(o: { title: string; text: string; filename: string }): Promise<{ ok: boolean }>;
+  openUri(o: { uri: string }): Promise<{ opened: boolean }>;
 }
 
 export const KidGuardSecure = registerPlugin<KidGuardSecurePlugin>('KidGuardSecure');

@@ -105,10 +105,11 @@ export function Toggle({
           checked ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'
         }`}
       >
+        {/* Position only via `left`: a translate class here stacked on top of
+            the inline left and pushed the knob outside the 48px track (-12px
+            when off, 50px when on). Keep the geometry in one place. */}
         <span
-          className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-            checked ? 'translate-x-1' : '-translate-x-4 rtl:translate-x-4'
-          }`}
+          className="absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-[left] duration-200"
           style={{ left: checked ? '26px' : '4px' }}
         />
       </button>

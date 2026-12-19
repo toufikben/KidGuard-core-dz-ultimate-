@@ -69,10 +69,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Role Switcher (Parent / Child Toggle) */}
-          <div className="bg-slate-800/90 p-0.5 rounded-lg flex items-center border border-slate-700/80 h-8 sm:h-9 shrink-0">
+          <div className="bg-slate-800/90 p-0.5 rounded-lg flex items-center border border-slate-700/80 h-10 shrink-0">
             <button
               onClick={() => setRole('PARENT')}
-              className={`h-7 sm:h-8 flex items-center gap-1 px-2.5 sm:px-3 rounded-md text-xs font-bold transition-all ${
+              aria-pressed={role === 'PARENT'}
+              className={`h-full min-w-[44px] flex items-center justify-center gap-1 px-2.5 sm:px-3 rounded-md text-xs font-bold transition-all ${
                 role === 'PARENT'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
@@ -84,7 +85,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
             <button
               onClick={() => setRole('CHILD')}
-              className={`h-7 sm:h-8 flex items-center gap-1 px-2.5 sm:px-3 rounded-md text-xs font-bold transition-all ${
+              aria-pressed={role === 'CHILD'}
+              className={`h-full min-w-[44px] flex items-center justify-center gap-1 px-2.5 sm:px-3 rounded-md text-xs font-bold transition-all ${
                 role === 'CHILD'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
@@ -100,7 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {onOpenSettings && (
             <button
               onClick={onOpenSettings}
-              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 hover:border-amber-400 flex items-center justify-center transition-all active:scale-95 shadow-md group shrink-0"
+              className="h-11 w-11 sm:h-10 sm:w-10 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 hover:border-amber-400 flex items-center justify-center transition-all active:scale-95 shadow-md group shrink-0"
               title={t.tabSettings || 'الإعدادات'}
               aria-label={t.tabSettings || 'الإعدادات'}
             >

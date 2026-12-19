@@ -1,5 +1,6 @@
 import { LocationPoint } from '../types';
 import { randomHex } from './SecurityUtils';
+import { hasNative, isNative, KidGuardShare } from './nativeBridge';
 
 export interface SmsDispatchResult {
   /**
@@ -83,14 +84,44 @@ export class SmsService {
     return result;
   }
 
-  private openSmsComposer(
+  /**
+   * Hands the message to the system SMS composer.
+   *
+   * On device we go through the native plugin: a WebView anchor click to `sms:`
+   * resolves to nothing when the ROM ships no SMS handler, yet the old code
+   * still reported "composer opened". The native side resolves the intent
+   * first, so `handedOff` reflects reality. In a browser preview there is no
+   * way to resolve the scheme, so the anchor click is the best handoff we can
+   * make and it stays opt-in by platform.
+   */
+  private async openSmsComposer(
     phoneNumber: string,
     body: string,
     messageId: string
-  ): SmsDispatchResult {
+  ): Promise<SmsDispatchResult> {
+    const smsUri = `sms:${phoneNumber}?body=${encodeURIComponent(body)}`;
+
+    if (isNative() && hasNative('KidGuardShare')) {
+      try {
+        const { opened } = await KidGuardShare.openUri({ uri: smsUri });
+        return this.remember({
+          success: opened,
+          handedOff: opened,
+          delivered: false,
+          messageId,
+          phoneNumber,
+          body,
+          timestamp: Date.now(),
+          method: 'sms_link',
+          ...(opened ? {} : { error: 'لا يوجد تطبيق رسائل على هذا الجهاز' }),
+        });
+      } catch (err) {
+        console.warn('[SmsService] native SMS handoff failed', err);
+      }
+    }
+
     try {
-      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-        const smsUri = `sms:${phoneNumber}?body=${encodeURIComponent(body)}`;
+      if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.body) {
         const link = document.createElement('a');
         link.href = smsUri;
         link.style.display = 'none';
