@@ -367,7 +367,8 @@ export default function App() {
         zones,
         currentPolicy.instant1mExitEmergency ?? false,
         currentPolicy.exitConfirmationsRequired,
-        currentPolicy.exitConfirmationDelayMinutes
+        currentPolicy.exitConfirmationDelayMinutes,
+        lang
       );
 
       const riskEngine = RiskEngine.getInstance();
@@ -450,7 +451,7 @@ export default function App() {
   const [riskAssessment, setRiskAssessment] = useState(() =>
     RiskEngine.getInstance().assessRisk(
       location,
-      GeofenceMonitor.getInstance().evaluate(location, safeZones),
+      GeofenceMonitor.getInstance().evaluate(location, safeZones, false, undefined, undefined, lang),
       100,
       false,
       false,

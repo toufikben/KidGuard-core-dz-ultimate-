@@ -83,8 +83,15 @@ export class GeofenceMonitor {
     activeZones: SafeZone[],
     instant1mExitEmergency: boolean = false,
     exitConfirmationsRequired?: number,
-    exitConfirmationDelayMinutes?: number
+    exitConfirmationDelayMinutes?: number,
+    lang: 'ar' | 'fr' | 'en' = 'ar'
   ): GeofenceEvaluation {
+    // Placeholder label shown when no zone is configured. It ends up inside
+    // risk-factor text on the dashboard, so it must follow the UI language
+    // instead of always rendering the Arabic word "افتراضي".
+    const defaultZoneLabel =
+      lang === 'fr' ? 'Par défaut' : lang === 'en' ? 'Default' : 'افتراضي';
+    const noZoneNames = [`${defaultZoneLabel} / Default`];
     if (!activeZones || activeZones.length === 0) {
       return {
         status: 'SAFE_INSIDE',
@@ -93,7 +100,7 @@ export class GeofenceMonitor {
         nearestZoneName: null,
         consecutiveOutsideCount: 0,
         confidence: 100,
-        insideZoneNames: ['افتراضي / Default'],
+        insideZoneNames: noZoneNames,
       };
     }
 
@@ -156,7 +163,7 @@ export class GeofenceMonitor {
         nearestZoneName: null,
         consecutiveOutsideCount: 0,
         confidence: 100,
-        insideZoneNames: ['افتراضي / Default'],
+        insideZoneNames: noZoneNames,
       };
     }
 
