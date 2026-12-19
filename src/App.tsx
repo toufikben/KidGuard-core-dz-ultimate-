@@ -707,7 +707,26 @@ export default function App() {
   }, [location, alertPolicy.batteryAlertThreshold, alertPolicy.batterySmsEnabled, alertPolicy.smsMode]);
 
   const handleSaveSafeZone = (zoneData: Omit<SafeZone, 'id' | 'createdAt'>) => {
-    // Pro cap enforced at the save boundary too — the map-click path opens
+    // Defense in depth: a zone with non-finite or out-of-range coordinates
+    // would make every distance Infinity and pin the child "outside" forever.
+    const lat = Number(zoneData.latitude);
+    const lng = Number(zoneData.longitude);
+    const radius = Number(zoneData.radius);
+    const coordOk =
+      Number.isFinite(lat) && lat >= -90 && lat <= 90 &&
+      Number.isFinite(lng) && lng >= -180 && lng <= 180;
+    const radiusOk = Number.isFinite(radius) && radius >= 50 && radius <= 100000;
+    if (!coordOk || !radiusOk || !zoneData.name.trim()) {
+      window.alert(
+        lang === 'ar'
+          ? 'بيانات الموقع غير صالحة. حدّد النقطة من الخريطة أو استخدم موقعك الحالي.'
+          : lang === 'fr'
+          ? 'Coordonnées invalides. Sélectionnez un point sur la carte ou utilisez votre position.'
+          : 'Invalid location data. Pick a point on the map or use your current location.'
+      );
+      return;
+    }
+    // Pro cap enforced at the save boundary too - the map-click path opens
     // the form directly and must not bypass the ParentDashboard gate.
     const isProNow = proState ? entitlementRef.current.isPro(proState) : false;
     if (safeZones.length >= 3 && !isProNow) {

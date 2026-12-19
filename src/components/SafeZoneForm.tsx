@@ -22,17 +22,26 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
 }) => {
   const t = translations[lang];
 
+  const hasFix = hasRealFix !== false || !!selectedCoords;
+
   const [name, setName] = useState('المدرسة / School');
-  const [latStr, setLatStr] = useState<string>(
-    selectedCoords
-      ? String(selectedCoords.lat)
-      : String(currentLocation?.latitude ?? 36.7538)
-  );
-  const [lngStr, setLngStr] = useState<string>(
-    selectedCoords
-      ? String(selectedCoords.lng)
-      : String(currentLocation?.longitude ?? 3.0588)
-  );
+  // Never pre-fill a fabricated city centre: a zone saved at 36.75/3.05 while
+  // the phone has no fix silently protects the wrong place. Empty inputs force
+  // the parent to pick from the map or wait for a real fix.
+  const [latStr, setLatStr] = useState<string>(() => {
+    if (selectedCoords) return String(selectedCoords.lat);
+    if (hasRealFix !== false && Number.isFinite(currentLocation?.latitude)) {
+      return String(currentLocation.latitude);
+    }
+    return '';
+  });
+  const [lngStr, setLngStr] = useState<string>(() => {
+    if (selectedCoords) return String(selectedCoords.lng);
+    if (hasRealFix !== false && Number.isFinite(currentLocation?.longitude)) {
+      return String(currentLocation.longitude);
+    }
+    return '';
+  });
   const [radius, setRadius] = useState(250); // Default 250m
   const [active, setActive] = useState(true);
   const [coordError, setCoordError] = useState(false);
@@ -64,8 +73,11 @@ export const SafeZoneForm: React.FC<SafeZoneFormProps> = ({
   };
 
   const handleUseCurrentLocation = () => {
-    const safeLat = currentLocation?.latitude ?? 36.7538;
-    const safeLng = currentLocation?.longitude ?? 3.0588;
+    const safeLat = currentLocation?.latitude;
+    const safeLng = currentLocation?.longitude;
+    // With no real fix this button stays disabled; if it is somehow reached,
+    // do nothing rather than write a placeholder city centre.
+    if (!Number.isFinite(safeLat) || !Number.isFinite(safeLng)) return;
     setLatStr(String(safeLat));
     setLngStr(String(safeLng));
   };
