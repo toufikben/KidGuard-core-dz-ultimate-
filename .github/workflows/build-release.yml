@@ -92,7 +92,20 @@ jobs:
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
         cd android
-        ./gradlew assembleRelease bundleRelease --no-daemon
+        # Registry rate limits (HTTP 429 from repo.maven.apache.org) are
+        # transient and unrelated to this commit; retry the whole invocation
+        # instead of turning a throttled minute into a failed release.
+        for attempt in 1 2 3; do
+          echo "Gradle build attempt $attempt"
+          if ./gradlew assembleRelease bundleRelease --no-daemon; then
+            exit 0
+          fi
+          if [ "$attempt" -eq 3 ]; then
+            echo "Gradle build failed after 3 attempts" >&2
+            exit 1
+          fi
+          sleep $((attempt * 30))
+        done
 
     - name: Upload Web Build Artifacts
       uses: actions/upload-artifact@v7

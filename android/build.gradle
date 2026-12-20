@@ -3,10 +3,14 @@
 buildscript {
     
     repositories {
-        google()
-        mavenCentral()
+        // Mirrors first: repo.maven.apache.org throttles CI IPs with HTTP 429
+        // and a single 429 aborts ':classpath' resolution. Aliyun serves the
+        // same coordinates, so trying it first avoids the throttle entirely;
+        // google()/mavenCentral() stay as the correctness fallback.
         maven { url 'https://maven.aliyun.com/repository/public' }
         maven { url 'https://maven.aliyun.com/repository/google' }
+        google()
+        mavenCentral()
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.7.3'
@@ -21,10 +25,10 @@ apply from: "variables.gradle"
 
 allprojects {
     repositories {
-        google()
-        mavenCentral()
         maven { url 'https://maven.aliyun.com/repository/public' }
         maven { url 'https://maven.aliyun.com/repository/google' }
+        google()
+        mavenCentral()
     }
     configurations.all {
         exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk8"
