@@ -170,3 +170,12 @@ Installed over 2.9 (`versionCode 17`). Confirmed working:
 ### Round verdict
 
 No open defects. Game-plan forbidden claims re-checked across `src/`, `strings.xml` and `README.md`: the only matches are the negations inside `Onboarding.tsx` ("No remote monitoring, no spying…") and the README's "No stealth, no Device Owner…", both of which are the policy required disclosure, not violations. The Java sources contain no hardcoded Arabic literals outside the `tr(ar, fr, en)` pattern. The codebase is at zero known defects for the fourth consecutive closing sweep.
+
+## Release 3.0 (Dec 20) — production submission
+
+- `versionCode 18` / `versionName "3.0"` in `android/app/build.gradle`; `package.json` bumped to `3.0.0`. Commit `7c5c88a`.
+- CI run `50583313744` — Build & Release Pipeline success; `pages` success.
+- Artifact verification: `aapt dump badging` on the CI APK reports `versionCode='18' versionName='3.0'`; `jarsigner -verify` on the CI AAB reports `jar verified` signed by `CN=KidGuard Developer, O=KidGuard, C=DZ` (SHA256withRSA 2048).
+- Play Console: created production release 18 (3.0), full rollout 100%, all targeted countries, no device support lost (12,485 phones / 4,539 tablets / 2 TV / 29 car / 1 XR).
+- Release notes published in en-US, ar and fr-FR only (Play placeholder blocks for the other 20 locales removed).
+- Pre-submit automated checks completed, then the change was submitted for review. Managed publishing is off, so the release auto-publishes once Google approves.
