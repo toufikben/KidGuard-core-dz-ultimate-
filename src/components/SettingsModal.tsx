@@ -794,37 +794,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="absolute inset-1 rounded-[1.35rem] border border-white/5 pointer-events-none" />
             <div className="absolute -top-16 -left-12 w-44 h-44 rounded-full bg-amber-300/15 blur-3xl" />
             <div className="absolute -bottom-20 -right-12 w-48 h-48 rounded-full bg-emerald-300/15 blur-3xl" />
-            <div className="relative space-y-4" dir="rtl">
+            <div className="relative space-y-4" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
               <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-[10px] font-bold tracking-wide text-amber-100">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-sm shadow-emerald-300" />
-                مساحة تقدير ودعم اختيارية
+                {tr('مساحة تقدير ودعم اختيارية', 'Espace de remerciement et soutien facultatif', 'Optional appreciation & support space')}
               </div>
               <div className="mx-auto flex w-14 h-14 items-center justify-center rounded-2xl border border-amber-200/50 bg-gradient-to-br from-amber-300/25 to-amber-500/5 shadow-lg shadow-amber-950/50 rotate-3">
                 <Heart className="w-7 h-7 text-amber-200 -rotate-3" fill="currentColor" />
               </div>
               <div>
-                <h3 className="text-lg font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-l from-amber-100 via-yellow-200 to-emerald-200">حول KidGuard</h3>
+                <h3 className="text-lg font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-l from-amber-100 via-yellow-200 to-emerald-200">{tr('حول KidGuard', 'À propos de KidGuard', 'About KidGuard')}</h3>
                 <p className="mt-1 text-[11px] leading-5 text-slate-300">{lang === 'ar' ? 'حماية أساسية مجانية دائماً، وميزات Pro اختيارية. بلا إعلانات.' : lang === 'fr' ? 'Protection de base toujours gratuite, fonctions Pro en option. Sans publicité.' : 'Core protection always free, optional Pro extras. No ads.'}</p>
               </div>
 
               <div className="mx-auto max-w-lg rounded-2xl border border-amber-200/25 bg-gradient-to-br from-amber-400/10 to-slate-950/40 px-4 py-4 space-y-2 text-sm leading-7 text-slate-100 shadow-inner shadow-amber-950/30">
                 <div className="flex items-center justify-center gap-2 text-amber-200">
                   <span className="h-px w-10 bg-gradient-to-l from-transparent to-amber-300/60" />
-                  <p className="font-bold">إهداء</p>
+                  <p className="font-bold">{tr('إهداء', 'Dédicace', 'Dedication')}</p>
                   <span className="h-px w-10 bg-gradient-to-r from-transparent to-amber-300/60" />
                 </div>
-                <p className="text-slate-200">إلى أمي وإخوتي، وأصدقائي، وجميع المسلمين الموحّدين على نهج السلف الصالح.</p>
+                <p className="text-slate-200">{tr('إلى أمي وإخوتي، وأصدقائي، وجميع المسلمين الموحّدين على نهج السلف الصالح.', 'À ma mère, à mes frères et sœurs, à mes amis, et à tous les musulmans unis sur la voie des pieux prédécesseurs.', 'To my mother, my siblings, my friends, and all Muslims united on the path of the righteous predecessors.')}</p>
               </div>
 
-              <div className="mx-auto max-w-lg rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/10 to-slate-950/40 px-4 py-4 text-right space-y-2 shadow-inner shadow-emerald-950/25">
-                <p className="text-xs font-bold text-emerald-200">رسالة مساعدة</p>
+              <div className="mx-auto max-w-lg rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/10 to-slate-950/40 px-4 py-4 text-start space-y-2 shadow-inner shadow-emerald-950/25">
+                <p className="text-xs font-bold text-emerald-200">{tr('رسالة مساعدة', 'Message d’aide', 'Support message')}</p>
                 <p className="text-[11px] leading-6 text-slate-300">
-                  من أراد دعم تطوير التطبيق أو تقديم مساعدة مالية اختيارية، يمكنه التواصل مباشرة مع المصمم. المساعدة ليست شرطاً لاستخدام التطبيق.
+                  {tr('من أراد دعم تطوير التطبيق أو تقديم مساعدة مالية اختيارية، يمكنه التواصل مباشرة مع المصمم. المساعدة ليست شرطاً لاستخدام التطبيق.', 'Qui souhaite soutenir le développement de l’application ou apporter une aide financière facultative peut contacter directement le concepteur. Cette aide n’est pas une condition d’utilisation.', 'Anyone who wishes to support the app’s development or offer optional financial help can contact the designer directly. Supporting is not a condition for using the app.')}
                 </p>
-                <p className="text-[11px] font-bold text-amber-200 pt-1">المصمم: بن جداه توفيق</p>
+                <p className="text-[11px] font-bold text-amber-200 pt-1">{tr('المصمم: بن جداه توفيق', 'Concepteur : Ben Djeddah Toufik', 'Designer: Ben Djeddah Toufik')}</p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left border-t border-white/10 pt-1" dir="ltr">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-start border-t border-white/10 pt-1" dir="ltr">
                 <a
                   href="mailto:toufik.bendjeddah@gmail.com,toufik155@gmail.com"
                   className="flex items-center gap-2 rounded-2xl border border-sky-300/30 bg-gradient-to-br from-sky-400/15 to-slate-950/30 px-3 py-3 text-[10px] text-sky-100 shadow-lg shadow-sky-950/20 hover:border-sky-200/50 hover:bg-sky-400/20 transition-colors"

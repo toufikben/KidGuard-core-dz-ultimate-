@@ -190,7 +190,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               <p className="text-[10px] text-slate-500 mt-1">{lastKnownLocation ? `${t.incidentAccuracy} ±${Math.round(lastKnownLocation.point.accuracy)}m · ${lastKnownLocation.isStale ? t.incidentStale : t.incidentFresh}` : t.incidentLocWait}</p>
             </div>
             <div className="bg-slate-950/50 rounded-2xl p-3 border border-red-900/60">
-              <p className="text-slate-400">Check-in</p>
+              <p className="text-slate-400">{t.incidentCheckInTitle}</p>
               <p className="font-bold text-red-100 mt-1">
                 {checkIn?.status === 'PENDING'
                   ? t.incidentCheckInPending
