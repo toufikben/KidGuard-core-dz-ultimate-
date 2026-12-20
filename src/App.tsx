@@ -488,6 +488,8 @@ export default function App() {
         setGeoError(
           lang === 'ar'
             ? 'لم يتم منح صلاحية الموقع. لا يمكن تشغيل التتبع حتى تسمح بها من إعدادات Android.'
+            : lang === 'fr'
+            ? "Autorisation de localisation non accordée. Activez-la dans les paramètres Android pour démarrer le suivi."
             : 'Location permission was not granted. Enable it in Android settings to start tracking.'
         );
       }

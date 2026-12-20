@@ -160,9 +160,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         ok
           ? lang === 'ar'
             ? 'تم تجهيز ملف التصدير المنقّح ومشاركته.'
+            : lang === 'fr'
+            ? 'L’export expurgé a été préparé et partagé.'
             : 'The redacted export was prepared and shared.'
           : lang === 'ar'
             ? 'تعذّرت مشاركة ملف التصدير — لم يُحفظ شيء.'
+            : lang === 'fr'
+            ? 'Partage de l’export impossible — rien n’a été enregistré.'
             : 'Could not share the export — nothing was saved.'
       );
       return;
@@ -190,6 +194,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const confirmed = window.confirm(
       lang === 'ar'
         ? 'سيحذف هذا كل بيانات KidGuard المحلية، بما فيها المناطق والسجل. هل تريد المتابعة؟'
+        : lang === 'fr'
+        ? 'Cela supprimera toutes les données locales de KidGuard, y compris les zones et l’historique. Continuer ?'
         : 'This deletes all local KidGuard data, including zones and history. Continue?'
     );
     if (!confirmed) return;
@@ -342,6 +348,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <p className="text-xs text-slate-400">
                 {lang === 'ar'
                   ? 'التحكم في لغة التطبيق، المظهر، وسلوك التنبيهات المباشرة'
+                  : lang === 'fr'
+                  ? 'Langue de l’application, apparence, et comportement des alertes'
                   : 'Customize app language, theme appearance, and live alerts'}
               </p>
             </div>
