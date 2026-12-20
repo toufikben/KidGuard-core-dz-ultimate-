@@ -179,3 +179,20 @@ No open defects. Game-plan forbidden claims re-checked across `src/`, `strings.x
 - Play Console: created production release 18 (3.0), full rollout 100%, all targeted countries, no device support lost (12,485 phones / 4,539 tablets / 2 TV / 29 car / 1 XR).
 - Release notes published in en-US, ar and fr-FR only (Play placeholder blocks for the other 20 locales removed).
 - Pre-submit automated checks completed, then the change was submitted for review. Managed publishing is off, so the release auto-publishes once Google approves.
+
+## Promo films (Dec 20) — five films on GitHub Pages
+
+Five 16:9 promo films produced outside the app repo in the Lemo-Opuscar film library (`films/kidguard-promo/`), one shared visual kit and one shared score, published from `docs/promo107c/`.
+
+| Film | Style | Duration | Resolution | Audio |
+|---|---|---|---|---|
+| `p1-schedules.mp4` | Swiss motion / dataviz — the school-day timeline | 20.0 s | 1920x1080 | AAC 48 kHz stereo |
+| `p2-appblock.mp4` | Pictogram motion — one app, blocked then open | 19.0 s | 1920x1080 | AAC 48 kHz stereo |
+| `p3-safezone.mp4` | Map / blueprint — the safe-zone radius and its alert | 20.5 s | 1920x1080 | AAC 48 kHz stereo |
+| `p4-privacy.mp4` | Dark technical — what stays on the device | 18.0 s | 1920x1080 | AAC 48 kHz stereo |
+| `p5-routine.mp4` | Isometric dataviz — the week's screen time against the daily limit | 20.5 s | 1920x1080 | AAC 48 kHz stereo |
+
+- Rendered at 24 fps from canvas 2D + Cairo at native 1920x1080; audio is one procedurally generated score (kalimba, music box, harp, nylon guitar, koto, pizzicato bass) plus foley, the same four-chord D family across the set, mixed with `core/render/mux.sh` to -14 LUFS (measured -13.8 to -14.2 LUFS, peaks -1.4 to -3.7 dBFS).
+- The five finals were frame-reviewed at several timestamps each before publishing. An earlier 720x1280 render was discarded: the films are authored on a 1920x1080 canvas, so the narrow viewport cropped the layout.
+- Published in commit `089fdc3`. `https://toufikben.github.io/KidGuard-core-dz-ultimate-/promo107c/` returns 200, and all five MP4s return 200 with Content-Length matching the local files byte for byte.
+- Copy check: the films carry no forbidden claim — no "cannot be deleted or disabled", no stealth or hidden wording, no "#1" or "best", no guaranteed recovery, no remote-surveillance phrasing, and no claim that an SMS or email was sent. The gallery footer states the 18+ audience and device-only operation, matching the Play declarations.
