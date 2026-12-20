@@ -271,9 +271,10 @@ export class AlertPolicyManager {
     if (!this.config.batterySmsEnabled || batteryLevel > threshold || !this.config.parentPhone) return false;
     const now = Date.now();
     if (now - this.lastBatteryAlertTimestamp < 6 * 60 * 60 * 1000) return false;
+    const lang = readStoredLanguage();
     const result = await SmsService.getInstance().sendAlertSms(
       this.config.parentPhone,
-      this.config.childName,
+      displayChildName(this.config.childName, lang),
       pickLang(
         `انخفاض حاد في البطارية: ${batteryLevel}%`,
         `Batterie très faible : ${batteryLevel}%`,
