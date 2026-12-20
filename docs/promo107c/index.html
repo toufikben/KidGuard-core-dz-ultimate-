@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KidGuard — خمسة أفلام قصيرة</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0b1220; color:#e2e8f0; font:16px/1.7 "Cairo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:24px; }
+  main { width:min(1080px,100%); margin:0 auto; }
+  header { border-bottom:1px solid #1e293b; padding-bottom:18px; margin-bottom:22px; }
+  h1 { font-size:24px; margin:0 0 8px; }
+  p.sub { color:#94a3b8; margin:0; font-size:15px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(380px,1fr)); gap:18px; }
+  figure { margin:0; background:#111c30; border:1px solid #1e293b; border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  video { width:100%; aspect-ratio:16/9; display:block; background:#000; }
+  figcaption { padding:12px 14px; font-size:14px; color:#cbd5e1; }
+  figcaption b { display:block; color:#e2e8f0; font-size:15px; font-weight:700; margin-bottom:2px; }
+  footer { margin-top:26px; padding-top:16px; border-top:1px solid #1e293b; color:#64748b; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>KidGuard — خمسة أفلام قصيرة</h1>
+    <p class="sub">خمسة أفلام، كل واحد يشرح فكرة واحدة في نحو عشرين ثانية، بموسيقى أصلية مُولَّدة داخل الفيلم نفسه. الأرقام والنماذج توضيحية.</p>
+  </header>
+  <div class="grid">
+    <figure><video src="p1-schedules.mp4" controls playsinline preload="metadata"></video>
+      <figcaption><b>١ · الجدول اليومي</b>أوقات النوم والدراسة، وحدود يومية لكل تطبيق.</figcaption></figure>
+    <figure><video src="p2-appblock.mp4" controls playsinline preload="metadata"></video>
+      <figcaption><b>٢ · قائمة الحجب</b>تطبيق واحد محجوب في نافذة محددة، ثم يُرفع الحجب.</figcaption></figure>
+    <figure><video src="p3-safezone.mp4" controls playsinline preload="metadata"></video>
+      <figcaption><b>٣ · المنطقة الآمنة</b>دائرة حول المنزل، وتنبيه عند الخروج منها.</figcaption></figure>
+    <figure><video src="p4-privacy.mp4" controls playsinline preload="metadata"></video>
+      <figcaption><b>٤ · الخصوصية</b>البيانات تبقى على الجهاز، وبلا وصول إلى الكاميرا أو الميكروفون.</figcaption></figure>
+    <figure><video src="p5-routine.mp4" controls playsinline preload="metadata"></video>
+      <figcaption><b>٥ · روتين الأسبوع</b>أسبوع واحد من الاستخدام، ويوم واحد تجاوز الحد.</figcaption></figure>
+  </div>
+  <footer>
+    KidGuard · التطبيق يعمل على هذا الجهاز فقط · الإشعار الدائم ظاهر · جمهور ١٨+ ·
+    <a href="../privacy/" style="color:#7dd3fc">سياسة الخصوصية</a>
+  </footer>
+</main>
+</body>
+</html>
