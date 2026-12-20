@@ -99,7 +99,7 @@ Device-only findings (emulator QA could not surface these):
 
 Verified on device with 2.8 (CI build 48914442272, installed over 2.7): gate card shows enabled, "حجب التطبيقات: يعمل" chip, accessibility service enabled through Settings UI end-to-end (consent dialog → Downloaded apps → toggle → Allow), and the block screen (`هذا التطبيق غير متاح الآن`) over a blocked app. Temporary `KGDIAG` logcat diagnostics remain in 2.8 (gate status + secure-store open + policy presence); remove after the follow-up device pass if desired.
 
-## Round 4 (Dec 19-20) � pre-3.0 full-code sweep
+## Round 4 (Dec 19-20) — pre-3.0 full-code sweep
 
 Scope: every file under `src/` (42 TS/TSX) and every Java source under `android/app/src/main/java/`, read end to end across rounds 1-4. Each round ran after the previous round's fixes; round 4 is the first that closes with no new defect.
 
@@ -110,7 +110,7 @@ Scope: every file under `src/` (42 TS/TSX) and every Java source under `android/
 | 1 | i18n / services | `SmsService`, `EmailService`, `AlertPolicyManager`, `GeofenceMonitor` and the diagnostics panel emitted Arabic-only text regardless of the selected language, so a French/English parent saw Arabic alerts and Arabic last-known-position labels | Central `uiLanguage.ts` (`pickLang`/`localeFor`/`readStoredLanguage`, pushed from `App.tsx` via `setCurrentLanguage`); every non-React surface now renders ar/fr/en |
 | 2 | i18n / screens | Block screens (`BlockActivity`, `AppGateService` overlay), settings dedication block, check-in label and the safe-zone placeholder were fixed-language | Trilingual copy in the native block screens (reading `kidguard_lang` from the encrypted store, RTL only for Arabic), `tr(ar, fr, en)` in React surfaces |
 | 3 | Logic | `OUTSIDE_WINDOW` had no label, so a parent-visible block reason rendered blank | Reason added to both `DecisionEngine` label maps and both block screens |
-| 4 | Data honesty | A default child name was stored as the literal `'??? / Child'`, leaking an Arabic/English pair into French UI and into SMS/email bodies | `childName.ts` stores `''` when unset and resolves per language at display time; the legacy pair is treated as "not set" and replaced on first save |
+| 4 | Data honesty | A default child name was stored as the literal `'طفل / Child'`, leaking an Arabic/English pair into French UI and into SMS/email bodies | `childName.ts` stores `''` when unset and resolves per language at display time; the legacy pair is treated as "not set" and replaced on first save |
 | 5 | Zones | `SafeZoneForm` pre-filled 36.75/3.05 (Algiers) when the device had no fix, so a zone could be saved around the wrong place | Empty inputs without a real fix; `handleSaveSafeZone` rejects out-of-range coordinates and non-positive radius |
 | 6 | Handoff honesty | `sms:` / `mailto:` anchor clicks reported success on ROMs with no handler installed | Native-first `KidGuardShare.openUri` resolves the intent before reporting; browser keeps the anchor fallback |
 | 7 | Map | Drag hint promised a draggable pin that is not draggable; zone popup ignored language; stale trail survived a zone switch | Hint removed, popup localized, trail cleared, `lang` added to the effect deps |
@@ -120,12 +120,12 @@ Scope: every file under `src/` (42 TS/TSX) and every Java source under `android/
 
 ### CI resilience (not an app defect)
 
-`a6d15f8` failed on `Could not resolve all artifacts for configuration ':classpath'` � Maven Central answered HTTP 429. Gradle retries repository downloads only when configured, so a throttled minute became a failed release build. Fixed in `5078a92`: Aliyun mirrors first with `google()`/`mavenCentral()` as fallback, 8 retries with 1s exponential backoff, and a 3-attempt retry around the Gradle invocation itself.
+`a6d15f8` failed on `Could not resolve all artifacts for configuration ':classpath'` — Maven Central answered HTTP 429. Gradle retries repository downloads only when configured, so a throttled minute became a failed release build. Fixed in `5078a92`: Aliyun mirrors first with `google()`/`mavenCentral()` as fallback, 8 retries with 1s exponential backoff, and a 3-attempt retry around the Gradle invocation itself.
 
 ### Verification
 
 - `npx tsc --noEmit` clean.
-- `npm run test:all`: 9 suites green � core, entitlement, DecisionEngine (24), app columns, auto-block, SMS/email handoff honesty, translation parity (156 keys x 3), geofence, child name.
+- `npm run test:all`: 9 suites green — core, entitlement, DecisionEngine (24), app columns, auto-block, SMS/email handoff honesty, translation parity (156 keys x 3), geofence, child name.
 - `npx vite build` succeeds.
 - CI `5078a92`: Build & Release Pipeline + pages deployment both success.
 
@@ -133,20 +133,20 @@ Scope: every file under `src/` (42 TS/TSX) and every Java source under `android/
 
 Verified: dashboard, every settings section, local data deletion, email test refusal with no recipient, child tab, SOS siren, manual SMS path, permanent notification tap-through, full language switch to French.
 
-Not verified on this build: child-name resolution and the dedication block � both landed after the installed 2.9 APK was built, so they carry over to the next build verification.
+Not verified on this build: child-name resolution and the dedication block — both landed after the installed 2.9 APK was built, so they carry over to the next build verification.
 
-One non-defect recorded: the two remaining English strings seen in the French settings header ("App Settings & Policies", "Customize app language�") are the pre-fix 2.9 APK; the source at `SettingsModal.tsx:349-356` already has French.
+One non-defect recorded: the two remaining English strings seen in the French settings header ("App Settings & Policies", "Customize app language…") are the pre-fix 2.9 APK; the source at `SettingsModal.tsx:349-356` already has French.
 
-## Round 5 (Dec 20) � device verification of `e7d295a` and final i18n sweep
+## Round 5 (Dec 20) — device verification of `e7d295a` and final i18n sweep
 
 ### Defects found and fixed this round
 
 | # | Area | Defect | Fix |
 |---|------|--------|-----|
-| 1 | i18n / SMS | Three failure reasons in `SmsService` were hardcoded Arabic (`?? ???? ????? ?????�`, `??? ???? ?????? ??? ?????`, `??? ???? ?????? ??? ????`) and surfaced verbatim in `window.alert` from `App.tsx:888` | All three go through `pickLang(ar, fr, en)` |
-| 2 | i18n / mail | `EmailService` returned `'Could not open the mail app'` � English only, shown to French and Arabic parents | Localized via `pickLang` |
+| 1 | i18n / SMS | Three failure reasons in `SmsService` were hardcoded Arabic (`لا يوجد تطبيق رسائل…`, `رقم هاتف الوالد غير مكوّن`, `رقم هاتف الوالد غير صالح`) and surfaced verbatim in `window.alert` from `App.tsx:888` | All three go through `pickLang(ar, fr, en)` |
+| 2 | i18n / mail | `EmailService` returned `'Could not open the mail app'` — English only, shown to French and Arabic parents | Localized via `pickLang` |
 | 3 | i18n / battery alert | `sendBatteryAlert` built its SMS reason as a hardcoded Arabic string, so a French parent received Arabic inside the message body | Localized via `pickLang` |
-| 4 | i18n / battery alert | The same call passed `this.config.childName` raw, bypassing `displayChildName`, so the legacy `'??? / Child'` pair could reach the SMS body | Resolved through `displayChildName(config.childName, readStoredLanguage())` |
+| 4 | i18n / battery alert | The same call passed `this.config.childName` raw, bypassing `displayChildName`, so the legacy `'طفل / Child'` pair could reach the SMS body | Resolved through `displayChildName(config.childName, readStoredLanguage())` |
 
 All four are user-visible language leaks on the two paths where the app speaks to someone outside its own UI (system alert dialogs and outgoing message bodies), which is why they survived the earlier screen-by-screen passes.
 
@@ -154,27 +154,27 @@ All four are user-visible language leaks on the two paths where the app speaks t
 
 Installed over 2.9 (`versionCode 17`). Confirmed working:
 
-1. **Child name resolution** � the child tab renders `Enfant` in French and `???` in Arabic; the legacy `'??? / Child'` pair no longer appears anywhere.
-2. **Settings header** � `Param�tres de l'application` / `Langue de l�application, apparence, et comportement des alertes`. The two English leftovers reported in the previous round are gone; they were the pre-fix 2.9 APK.
-3. **Language & appearance block** � `Langue et apparence`, `Choisissez la langue d�affichage :`, `Choisissez le th�me :`, `Sombre`/`Clair`/`Syst�me`.
-4. **Policy settings** � `Param�tres de Politique d'Alerte`, `Nom de l'Enfant`, `Num�ro de T�l�phone du Parent (SMS)`, `Nouveau PIN parent (optionnel)`, `Confirmer le PIN parent`.
-5. **Dedication block** � `D�dicace`, French body text, `Concepteur : Ben Djeddah Toufik`, e-mail and WhatsApp rows, all rendered LTR with correct alignment.
-6. **Arabic switch** � the whole modal reverts to RTL with Arabic labels (`??????? ??????? ??????????`, `???? ??? ????? ???????:`, `??? ?????`), so the `dir` logic tracks the language in both directions.
-7. **Child tab footer** � `??????? ???? ??? ??? ?????? ??? � ????? ???? ??????` in Arabic, `Cette app fonctionne uniquement sur cet appareil � Notification toujours visible` in French.
+1. **Child name resolution** — the child tab renders `Enfant` in French and `طفل` in Arabic; the legacy `'طفل / Child'` pair no longer appears anywhere.
+2. **Settings header** — `Paramètres de l'application` / `Langue de l’application, apparence, et comportement des alertes`. The two English leftovers reported in the previous round are gone; they were the pre-fix 2.9 APK.
+3. **Language & appearance block** — `Langue et apparence`, `Choisissez la langue d’affichage :`, `Choisissez le thème :`, `Sombre`/`Clair`/`Système`.
+4. **Policy settings** — `Paramètres de Politique d'Alerte`, `Nom de l'Enfant`, `Numéro de Téléphone du Parent (SMS)`, `Nouveau PIN parent (optionnel)`, `Confirmer le PIN parent`.
+5. **Dedication block** — `Dédicace`, French body text, `Concepteur : Ben Djeddah Toufik`, e-mail and WhatsApp rows, all rendered LTR with correct alignment.
+6. **Arabic switch** — the whole modal reverts to RTL with Arabic labels (`إعدادات التطبيق والتنبيهات`, `اختر لغة واجهة التطبيق:`, `وضع الخطر`), so the `dir` logic tracks the language in both directions.
+7. **Child tab footer** — `التطبيق يعمل على هذا الجهاز فقط · إشعار ظاهر دائماً` in Arabic, `Cette app fonctionne uniquement sur cet appareil · Notification toujours visible` in French.
 
 ### Verification
 
 - `npx tsc --noEmit` clean; `npm run test:all` all suites green; `npx vite build` succeeds.
-- CI: `5078a92`, `2dc3cb2`, `e7d295a` � Build & Release Pipeline and pages deployment all success.
+- CI: `5078a92`, `2dc3cb2`, `e7d295a` — Build & Release Pipeline and pages deployment all success.
 
 ### Round verdict
 
-No open defects. Game-plan forbidden claims re-checked across `src/`, `strings.xml` and `README.md`: the only matches are the negations inside `Onboarding.tsx` ("No remote monitoring, no spying�") and the README's "No stealth, no Device Owner�", both of which are the policy required disclosure, not violations. The Java sources contain no hardcoded Arabic literals outside the `tr(ar, fr, en)` pattern. The codebase is at zero known defects for the fourth consecutive closing sweep.
+No open defects. Game-plan forbidden claims re-checked across `src/`, `strings.xml` and `README.md`: the only matches are the negations inside `Onboarding.tsx` ("No remote monitoring, no spying…") and the README's "No stealth, no Device Owner…", both of which are the policy required disclosure, not violations. The Java sources contain no hardcoded Arabic literals outside the `tr(ar, fr, en)` pattern. The codebase is at zero known defects for the fourth consecutive closing sweep.
 
-## Release 3.0 (Dec 20) � production submission
+## Release 3.0 (Dec 20) — production submission
 
 - `versionCode 18` / `versionName "3.0"` in `android/app/build.gradle`; `package.json` bumped to `3.0.0`. Commit `7c5c88a`.
-- CI run `50583313744` � Build & Release Pipeline success; `pages` success.
+- CI run `50583313744` — Build & Release Pipeline success; `pages` success.
 - Artifact verification: `aapt dump badging` on the CI APK reports `versionCode='18' versionName='3.0'`; `jarsigner -verify` on the CI AAB reports `jar verified` signed by `CN=KidGuard Developer, O=KidGuard, C=DZ` (SHA256withRSA 2048).
 - Play Console: created production release 18 (3.0), full rollout 100%, all targeted countries, no device support lost (12,485 phones / 4,539 tablets / 2 TV / 29 car / 1 XR).
 - Release notes published in en-US, ar and fr-FR only (Play placeholder blocks for the other 20 locales removed).
