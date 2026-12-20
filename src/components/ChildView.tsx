@@ -20,6 +20,7 @@ import {
   CheckInRequest,
 } from '../types';
 import { Language, translations } from '../translations';
+import { displayChildName } from '../services/childName';
 
 interface ChildViewProps {
   location: LocationPoint;
@@ -124,7 +125,7 @@ export const ChildView: React.FC<ChildViewProps> = ({
         </div>
 
         <div>
-          <h2 className="text-2xl font-black tracking-tight">{childName}</h2>
+          <h2 className="text-2xl font-black tracking-tight">{displayChildName(childName, lang)}</h2>
           <p
             className={`text-sm font-bold mt-1 ${
               isSafe ? 'text-emerald-400' : 'text-red-400'

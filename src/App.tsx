@@ -36,6 +36,7 @@ import { ProtectionCenter } from './components/ProtectionCenter';
 import { migrateLegacyStorage, secureGet, secureSet } from './services/SecureStore';
 import { PolicyStore } from './services/PolicyStore';
 import { setCurrentLanguage } from './services/uiLanguage';
+import { displayChildName } from './services/childName';
 import { isInternetBlockingSchedule } from './services/DecisionEngine';
 import { BlockEvent } from './types/protection';
 import {
@@ -873,7 +874,7 @@ export default function App() {
     }
     const result = await SmsService.getInstance().sendAlertSms(
       phone,
-      alertPolicy.childName,
+      displayChildName(alertPolicy.childName, lang),
       tr(
         'تنبيه يدوي من الطفل',
         'Alerte manuelle de l’enfant',
@@ -1212,7 +1213,7 @@ export default function App() {
             riskAssessment={riskAssessment}
             safeZones={safeZones}
             healthStatus={healthStatus}
-            childName={alertPolicy.childName}
+            childName={displayChildName(alertPolicy.childName, lang)}
             lang={lang}
             onTriggerSos={handleTriggerSos}
             onSendManualSms={handleSendManualSms}

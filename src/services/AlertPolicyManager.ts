@@ -4,7 +4,8 @@ import { EmailService } from './EmailService';
 import { AudioService } from './AudioService';
 import { randomHex } from './SecurityUtils';
 import { secureGet, secureSet } from './SecureStore';
-import { pickLang } from './uiLanguage';
+import { pickLang, readStoredLanguage } from './uiLanguage';
+import { displayChildName } from './childName';
 
 const ALERT_POLICY_KEY = 'kidguard_alert_policy';
 const BATTERY_ALERT_KEY = 'kidguard.battery.alert.v1';
@@ -208,7 +209,8 @@ export class AlertPolicyManager {
       assessment.riskFactors.length > 0
         ? assessment.riskFactors[0]
         : pickLang('خروج من المنطقة الآمنة', 'Sortie de la zone sûre', 'Left the safe zone');
-    const message = `${this.config.childName}: ${reason}`;
+    const child = displayChildName(this.config.childName, readStoredLanguage());
+    const message = `${child}: ${reason}`;
 
     this.triggerVibration();
     this.triggerSoundAlert();
@@ -219,7 +221,7 @@ export class AlertPolicyManager {
     if (this.config.emailEnabled && this.config.emailRecipient) {
       const res = await EmailService.getInstance().sendAlert(
         this.config.emailRecipient,
-        this.config.childName,
+        child,
         reason,
         location,
         'MAILTO'
@@ -229,7 +231,7 @@ export class AlertPolicyManager {
     }
     if (!emailHandedOff && this.config.smsEnabled && this.config.parentPhone) {
       // SMS remains an explicit composer fallback only; no direct SMS is sent.
-      const res = await SmsService.getInstance().sendAlertSms(this.config.parentPhone, this.config.childName, reason, location, 'CONFIRM');
+      const res = await SmsService.getInstance().sendAlertSms(this.config.parentPhone, child, reason, location, 'CONFIRM');
       smsHandedOff = res.handedOff;
     }
 

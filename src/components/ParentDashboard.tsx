@@ -35,6 +35,7 @@ import { MapView } from './MapView';
 import { SafeZoneForm } from './SafeZoneForm';
 import { HealthDiagnosticsModal } from './HealthDiagnosticsModal';
 import { ResponseCenter } from './ResponseCenter';
+import { displayChildName } from '../services/childName';
 
 interface ParentDashboardProps {
   location: LocationPoint;
@@ -237,7 +238,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       <ResponseCenter
         lastKnownLocation={lastKnownLocation}
         activeIncident={activeIncident}
-        childName={alertPolicy.childName}
+        childName={displayChildName(alertPolicy.childName, lang)}
         lang={lang}
         onStartIncident={onStartIncident}
         onRequestCheckIn={onRequestCheckIn}
@@ -256,7 +257,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold">{alertPolicy.childName}</h2>
+                <h2 className="text-xl font-bold">{displayChildName(alertPolicy.childName, lang)}</h2>
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-bold border shadow-sm ${getRiskColor(
                     riskAssessment.riskLevel
@@ -443,7 +444,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             location={location}
             safeZones={safeZones}
             kidState={riskAssessment.state}
-            childName={alertPolicy.childName}
+            childName={displayChildName(alertPolicy.childName, lang)}
             lang={lang}
             locationHistory={locationHistory}
             onSelectCoordinates={(lat, lng) => {

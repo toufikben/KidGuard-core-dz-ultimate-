@@ -35,6 +35,7 @@ import { AlertPolicyManager } from '../services/AlertPolicyManager';
 import { SmsService } from '../services/SmsService';
 import { EmailService } from '../services/EmailService';
 import { shareText } from '../services/NativeShareService';
+import { storedChildName } from '../services/childName';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -98,7 +99,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Local state for policy form
   const [parentPhone, setParentPhone] = useState(alertPolicy.parentPhone);
-  const [childName, setChildName] = useState(alertPolicy.childName);
+  const [childName, setChildName] = useState(
+    storedChildName(alertPolicy.childName)
+  );
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [smsEnabled, setSmsEnabled] = useState(alertPolicy.smsEnabled);
@@ -267,7 +270,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     onUpdateAlertPolicy({
       parentPhone: parentPhone.trim(),
-      childName: childName.trim(),
+      childName: storedChildName(childName),
       smsEnabled,
       firstExitAlertEnabled,
       triggerEmergencyOnExit,
