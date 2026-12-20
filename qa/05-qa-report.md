@@ -136,3 +136,37 @@ Verified: dashboard, every settings section, local data deletion, email test ref
 Not verified on this build: child-name resolution and the dedication block — both landed after the installed 2.9 APK was built, so they carry over to the next build verification.
 
 One non-defect recorded: the two remaining English strings seen in the French settings header ("App Settings & Policies", "Customize app language…") are the pre-fix 2.9 APK; the source at `SettingsModal.tsx:349-356` already has French.
+
+## Round 5 (Dec 20) — device verification of `e7d295a` and final i18n sweep
+
+### Defects found and fixed this round
+
+| # | Area | Defect | Fix |
+|---|------|--------|-----|
+| 1 | i18n / SMS | Three failure reasons in `SmsService` were hardcoded Arabic (`?? ???? ????? ?????…`, `??? ???? ?????? ??? ?????`, `??? ???? ?????? ??? ????`) and surfaced verbatim in `window.alert` from `App.tsx:888` | All three go through `pickLang(ar, fr, en)` |
+| 2 | i18n / mail | `EmailService` returned `'Could not open the mail app'` — English only, shown to French and Arabic parents | Localized via `pickLang` |
+| 3 | i18n / battery alert | `sendBatteryAlert` built its SMS reason as a hardcoded Arabic string, so a French parent received Arabic inside the message body | Localized via `pickLang` |
+| 4 | i18n / battery alert | The same call passed `this.config.childName` raw, bypassing `displayChildName`, so the legacy `'??? / Child'` pair could reach the SMS body | Resolved through `displayChildName(config.childName, readStoredLanguage())` |
+
+All four are user-visible language leaks on the two paths where the app speaks to someone outside its own UI (system alert dialogs and outgoing message bodies), which is why they survived the earlier screen-by-screen passes.
+
+### Device verification (RMX3910, `e7d295a` APK, CI run 50565144295)
+
+Installed over 2.9 (`versionCode 17`). Confirmed working:
+
+1. **Child name resolution** — the child tab renders `Enfant` in French and `???` in Arabic; the legacy `'??? / Child'` pair no longer appears anywhere.
+2. **Settings header** — `Paramètres de l'application` / `Langue de l’application, apparence, et comportement des alertes`. The two English leftovers reported in the previous round are gone; they were the pre-fix 2.9 APK.
+3. **Language & appearance block** — `Langue et apparence`, `Choisissez la langue d’affichage :`, `Choisissez le thème :`, `Sombre`/`Clair`/`Système`.
+4. **Policy settings** — `Paramètres de Politique d'Alerte`, `Nom de l'Enfant`, `Numéro de Téléphone du Parent (SMS)`, `Nouveau PIN parent (optionnel)`, `Confirmer le PIN parent`.
+5. **Dedication block** — `Dédicace`, French body text, `Concepteur : Ben Djeddah Toufik`, e-mail and WhatsApp rows, all rendered LTR with correct alignment.
+6. **Arabic switch** — the whole modal reverts to RTL with Arabic labels (`??????? ??????? ??????????`, `???? ??? ????? ???????:`, `??? ?????`), so the `dir` logic tracks the language in both directions.
+7. **Child tab footer** — `??????? ???? ??? ??? ?????? ??? · ????? ???? ??????` in Arabic, `Cette app fonctionne uniquement sur cet appareil · Notification toujours visible` in French.
+
+### Verification
+
+- `npx tsc --noEmit` clean; `npm run test:all` all suites green; `npx vite build` succeeds.
+- CI: `5078a92`, `2dc3cb2`, `e7d295a` — Build & Release Pipeline and pages deployment all success.
+
+### Round verdict
+
+No open defects. Game-plan forbidden claims re-checked across `src/`, `strings.xml` and `README.md`: the only matches are the negations inside `Onboarding.tsx` ("No remote monitoring, no spying…") and the README's "No stealth, no Device Owner…", both of which are the policy required disclosure, not violations. The Java sources contain no hardcoded Arabic literals outside the `tr(ar, fr, en)` pattern. The codebase is at zero known defects for the fourth consecutive closing sweep.
