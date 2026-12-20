@@ -135,7 +135,15 @@ Reason: ${reason}
           body,
           timestamp: Date.now(),
           method: 'sms_link',
-          ...(opened ? {} : { error: 'لا يوجد تطبيق رسائل على هذا الجهاز' }),
+          ...(opened
+            ? {}
+            : {
+                error: pickLang(
+                  'لا يوجد تطبيق رسائل على هذا الجهاز',
+                  'Aucune application de messagerie sur cet appareil',
+                  'No messaging app on this device'
+                ),
+              }),
         });
       } catch (err) {
         console.warn('[SmsService] native SMS handoff failed', err);
@@ -202,7 +210,11 @@ Reason: ${reason}
         phoneNumber,
         body,
         timestamp: Date.now(),
-        error: 'رقم هاتف الوالد غير مكوّن',
+        error: pickLang(
+          'رقم هاتف الوالد غير مكوّن',
+          'Le numéro du parent n’est pas configuré',
+          'Parent phone number is not configured'
+        ),
         method: 'simulated',
       };
     }
@@ -215,7 +227,11 @@ Reason: ${reason}
         phoneNumber,
         body,
         timestamp: Date.now(),
-        error: 'رقم هاتف الوالد غير صالح',
+        error: pickLang(
+          'رقم هاتف الوالد غير صالح',
+          'Le numéro du parent est invalide',
+          'Parent phone number is invalid'
+        ),
         method: 'simulated',
       };
     }

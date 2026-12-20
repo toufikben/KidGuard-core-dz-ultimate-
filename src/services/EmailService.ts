@@ -109,7 +109,15 @@ export class EmailService {
     return this.remember({
       success, handedOff: success, delivered: false,
       messageId, recipient, body, timestamp: Date.now(), method: 'mailto',
-      ...(success ? {} : { error: 'Could not open the mail app' }),
+      ...(success
+        ? {}
+        : {
+            error: pickLang(
+              'تعذّر فتح تطبيق البريد',
+              'Impossible d’ouvrir l’application e-mail',
+              'Could not open the mail app'
+            ),
+          }),
     });
   }
 

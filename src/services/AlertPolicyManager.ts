@@ -274,7 +274,11 @@ export class AlertPolicyManager {
     const result = await SmsService.getInstance().sendAlertSms(
       this.config.parentPhone,
       this.config.childName,
-      `انخفاض حاد في البطارية: ${batteryLevel}%`,
+      pickLang(
+        `انخفاض حاد في البطارية: ${batteryLevel}%`,
+        `Batterie très faible : ${batteryLevel}%`,
+        `Battery critically low: ${batteryLevel}%`
+      ),
       location,
       'CONFIRM'
     );
